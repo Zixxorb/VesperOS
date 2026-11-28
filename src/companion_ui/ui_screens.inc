@@ -117,8 +117,12 @@ void UITask::setTheme(int i) {
 }
 void UITask::applyBattery() {
   g_batt_icon = _ui_prefs.batt_icon;
+#ifdef VESPER_TDECK
+  g_chg_full_pct = 100;  // (no charge limit on the T-Deck)
+#else
   g_chg_full_pct = CHG_LIMITS[_ui_prefs.chg_limit % NUM_CHG_LIMITS];
   board.setChargeLimit(CHG_LIMIT_MV[_ui_prefs.chg_limit % NUM_CHG_LIMITS]);
+#endif
 }
 void UITask::applyStyle() {
   g_batt_colors = _ui_prefs.batt_colors;

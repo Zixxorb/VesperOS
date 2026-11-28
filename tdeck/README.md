@@ -73,3 +73,15 @@ with an MBR partition table: the T-Deck reads neither exFAT nor GPT.
 
 At 0 % (3.4 V on battery, three readings 10 s apart) it saves its data, shows "Battery empty"
 and powers off; started again within a minute it needs 3.5 V. It charges while off.
+
+**The battery %.** On battery it comes from the voltage, on a curve measured on this T-Deck's
+own full discharge (13 h from full to 3.4 V): it tracks the running time left to within ~6 %.
+(The textbook Li-ion curve said 10 % with 6 h still to go.) The voltage is averaged over a few
+minutes, since the screen, sending and the speaker pull it down for a moment.
+
+**On USB the battery can't be read**: the T-Deck's battery pin measures its supply rail, which
+on USB is the USB side (~4.5 V), and the charger (TP4065B) has no status line to the chip. So
+while plugged in the % is an estimate: from the last known charge, rising at the charger's pace
+(500 mA, ~3.5 h from empty). Unplugged, it's the measured value again at once. USB power is
+recognised from a phone charger too (a reading above 4.3 V, which no cell gives). There's no
+"Charge to" setting: the charger always charges to 4.2 V.

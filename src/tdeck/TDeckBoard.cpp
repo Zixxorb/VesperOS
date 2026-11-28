@@ -144,6 +144,20 @@ void TDeckBoard::loop() {
   else delay(sf32_loop_sleep_ms);  // 4 ms with the screen in use, else 25: the CPU idles meanwhile
 }
 
+// USB power (TDeckBoard.h): a PC talking to it, or the supply rail above any cell's voltage.
+// 4.30 V on, 4.25 V off (a weak USB port sags under load); read at most once a second.
+#define RAIL_USB_ON_MV  4300
+#define RAIL_USB_OFF_MV 4250
+bool TDeckBoard::isExternalPowered() {
+  if (HWCDC::isPlugged()) return true;
+  if (!_rail_at || millis() - _rail_at >= 1000) {
+    _rail_at = millis() | 1;
+    uint16_t mv = getBattMilliVolts();
+    _rail_usb = mv >= (_rail_usb ? RAIL_USB_OFF_MV : RAIL_USB_ON_MV);
+  }
+  return _rail_usb;
+}
+
 void TDeckBoard::checkBattery(bool at_start) {
   _batt_check_at = millis();
   bool after_empty = s_off_empty && esp_reset_reason() == ESP_RST_DEEPSLEEP && millis() < RESTART_WINDOW_MS;

@@ -42,8 +42,13 @@ public:
   void holdAwake(uint8_t reason, bool hold) { _awake = hold ? (_awake | reason) : (_awake & ~reason); }
   bool sleepSupported() const { return false; }
   uint32_t takeSleepStats(uint32_t* sleeps) { if (sleeps) *sleeps = 0; return 0; }
-  // USB: the T-Deck has no charger chip to ask, only whether a USB host is talking to it
-  bool isExternalPowered() override { return HWCDC::isPlugged(); }
+  // USB power. The T-Deck has no charger chip to ask, and its battery pin (GPIO4) doesn't read
+  // the cell: it reads the supply rail after the power path (LilyGo's schematic: RD2/RD3 on
+  // BAT, fed by VBUS through a 1N5819, or by the battery through Q5 when there's no USB). On
+  // USB that's ~4.4-4.6 V, above any Li-ion cell (4.2 V), so a reading over 4.3 V means USB
+  // power: a phone charger too, not only a PC talking to it. (While on USB the cell's own
+  // voltage can't be read at all; the UI estimates the charge then.)
+  bool isExternalPowered() override;
   void setChargeLimit(uint16_t) {}
   uint8_t chargeState() const { return 0; }
   bool isChargerActive() override { return false; }
@@ -60,6 +65,8 @@ public:
 private:
   bool _cpu_low = false, _boot_done = false;
   uint8_t _low_batt_count = 0;
+  bool _rail_usb = false;            // the last supply reading said USB (isExternalPowered)
+  unsigned long _rail_at = 0;        // when (read at most once a second)
   unsigned long _batt_check_at = 0;
   void checkBattery(bool at_start);
   uint8_t _awake = 0;

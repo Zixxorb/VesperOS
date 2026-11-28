@@ -12,8 +12,10 @@ void UITask::addBatteryRows(MenuScreen& m) {
   int w = BATT_WARN_LEVELS[_ui_prefs.batt_warn % NUM_BATT_WARN];
   if (w) sprintf(v, "%d%%", w); else strcpy(v, "Off");
   m.add("Low alert", ACT_BATT_WARN, v);
+#ifndef VESPER_TDECK  // (the T-Deck's charger always charges to 4.2 V: nothing to set)
   sprintf(v, "%d%%", CHG_LIMITS[_ui_prefs.chg_limit % NUM_CHG_LIMITS]);
   m.add("Charge", ACT_CHG_LIMIT, v);  // charge to
+#endif
   m.add("Usage", ACT_BATT_USE);  // what used the battery since unplugged (ui_usage.inc)
 }
 

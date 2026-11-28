@@ -68,7 +68,12 @@ public:
   void loop(uint16_t mv, bool usb) {  // when due()
     _next = millis() + BATT_LOG_PERIOD_S * 1000UL;
     if (mv == 0) return;
+#ifdef VESPER_TDECK
+    // (on USB the T-Deck reads its supply rail, not the cell: no voltage kept then)
+    push((uint8_t)sf32ShownPercent(mv) | (usb ? BATT_ON_USB : 0), usb ? 0 : mv, board.chipTempC());
+#else
     push((uint8_t)sf32ShownPercent(mv) | (usb ? BATT_ON_USB : 0), mv, board.chipTempC());
+#endif
     _d.last_t = clockNow();
     if (++_unsaved >= 4) save();
   }
@@ -109,7 +114,7 @@ public:
     // least squares: charge (%) against time (h)
     float sx = 0, sy = 0, sxx = 0, sxy = 0;
     for (int k = 0; k < n; k++) {
-      float x = k * BATT_LOG_PERIOD_S / 3600.0f, y = sf32BatteryPercentF(mvAt(start + k));
+      float x = k * BATT_LOG_PERIOD_S / 3600.0f, y = BOARD_PERCENT_F(mvAt(start + k));
       sx += x; sy += y; sxx += x * x; sxy += x * y;
     }
     float den = n * sxx - sx * sx;
@@ -121,6 +126,15 @@ public:
 };
 
 static BatteryHistory batt_history;
+#ifdef VESPER_TDECK
+static int sf32HistoryLastPercent() {  // (ui_theme.inc: where the charge estimate starts on USB)
+  for (int i = batt_history.count() - 1; i >= 0; i--) {
+    uint8_t v = batt_history.at(i);
+    if (v != BATT_NO_DATA) return v & ~BATT_ON_USB;
+  }
+  return -1;
+}
+#endif
 
 // The graph: 48 h across, newest at the right; plugged-in stretches in the "good" colour.
 // Settings > Battery > Graph: how far back the Battery page's graph goes

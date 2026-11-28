@@ -107,6 +107,26 @@ static float sf32BatteryPercentF(uint16_t mv) {
   return 0;
 }
 static int sf32BatteryPercent(uint16_t mv) { return (int)sf32BatteryPercentF(mv); }
+#ifdef VESPER_TDECK
+// The T-Deck's own charge: the share of its running time left before the empty-battery
+// power-off (3.40 V), from its voltage as read in use. Measured on this T-Deck's own full
+// discharge (2026-11-22: 4.09 V to 3.40 V in 13.0 h, screen mostly off, CPU 80/240 MHz by
+// turns): its cell runs lower than the textbook curve, so that curve showed 10 % at 3.62 V
+// with ~6 h still left. Here: 3.60 V ~47 %, 3.50 V ~18 %. (Other nodes keep the plain curve.)
+static float sf32OwnPercentF(uint16_t mv) {
+  static const uint16_t curve[][2] = {{4150, 100}, {4050, 97}, {3950, 89}, {3850, 79}, {3800, 71},
+                                      {3700, 61}, {3650, 52}, {3600, 47}, {3550, 38}, {3500, 18},
+                                      {3450, 6}, {SF32_BATT_EMPTY_MV, 0}};
+  if (mv >= curve[0][0]) return 100;
+  for (unsigned i = 1; i < sizeof(curve) / sizeof(curve[0]); i++) {
+    if (mv >= curve[i][0]) {
+      return curve[i][1] + (float)(mv - curve[i][0]) * (curve[i - 1][1] - curve[i][1]) / (curve[i - 1][0] - curve[i][0]);
+    }
+  }
+  return 0;
+}
+#define BOARD_PERCENT_F sf32OwnPercentF  // this board's charge, for rates and time left
+#else
 // This board's own charge: 0 % at its low-battery power-off (3550 mV, ~9.5 % on the curve
 // above), not at the cell's 3.3 V. (Other nodes' batteries keep the plain curve.)
 static float sf32OwnPercentF(uint16_t mv) {
@@ -114,6 +134,8 @@ static float sf32OwnPercentF(uint16_t mv) {
   float p = (sf32BatteryPercentF(mv) - empty) * 100.0f / (100.0f - empty);
   return p < 0 ? 0 : p;
 }
+#define BOARD_PERCENT_F sf32BatteryPercentF  // (the same hours as the scaled one: the scale cancels)
+#endif
 
 // The charge shown for this board's own battery (header, Battery page, warnings, log).
 // On battery it's the voltage. While charging the charger lifts the reading ~0.33 V (measured:
@@ -143,6 +165,47 @@ static const uint8_t BATT_WARN_LEVELS[] = {0, 10, 15, 20, 30};
 #define NUM_BATT_WARN 5
 static const uint8_t LP_AUTO_LEVELS[] = {0, 10, 15, 20, 30};  // low power mode on by itself at this % (0: never)
 #define NUM_LP_AUTO 5
+#ifdef VESPER_TDECK
+static int sf32HistoryLastPercent();  // ui_battery.inc: the newest sample's %, -1: none
+// The T-Deck's shown charge. On battery: the voltage, smoothed (a ~3 min average: the screen,
+// sending and the speaker pull it down for a moment, and around 3.5-3.6 V each 10 mV is ~4 %),
+// and not going back up by less than 3 % (a load just ended). On USB the cell can't be read
+// (TDeckBoard.h), so it's an estimate: from the last charge known (before USB, or the battery
+// history's newest sample after a restart), climbing at the charger's pace (TP4065B, 500 mA:
+// about 35 %/h, 15 %/h from 80 %, so ~3.5 h from empty). Unplugged, it's the voltage again
+// at once (no charger lift in this reading).
+static int sf32ShownPercent(uint16_t mv) {
+  static float est = -1, avg_mv = 0;  // -1: none yet
+  static unsigned long last = 0;
+  static bool was_usb = false;
+  if (mv == 0) return 0;
+  unsigned long now = millis();
+  float dt_h = last ? (now - last) / 3600000.0f : 0;
+  last = now;
+  bool usb = board.isExternalPowered();
+  if (usb) {
+    if (est < 0) {
+      int h = sf32HistoryLastPercent();
+      est = h >= 0 ? h : 0;  // (nothing known: from 0, corrected once unplugged)
+    }
+    while (dt_h > 0) {
+      float step = dt_h > 0.05f ? 0.05f : dt_h;
+      est += step * (est < 80 ? CHG_RATE_PCT_H : CHG_RATE_TOP_PCT_H);
+      dt_h -= step;
+    }
+    if (est > g_chg_full_pct) est = g_chg_full_pct;
+    avg_mv = 0;
+  } else {
+    float dt_s = dt_h * 3600.0f;
+    if (was_usb || avg_mv <= 0) avg_mv = mv;
+    else avg_mv += (mv - avg_mv) * (dt_s / (180.0f + dt_s));
+    float volt = sf32OwnPercentF((uint16_t)(avg_mv + 0.5f));
+    if (was_usb || est < 0 || volt < est || volt >= est + 3) est = volt;
+  }
+  was_usb = usb;
+  return (int)est;
+}
+#else
 static int sf32ShownPercent(uint16_t mv) {
   static float est = -1;  // -1: none yet
   static unsigned long last = 0, unplugged_at = 0;
@@ -177,6 +240,7 @@ static int sf32ShownPercent(uint16_t mv) {
   was_usb = usb;
   return (int)est;
 }
+#endif
 
 // ---- icons in the Glass style: drawn as smooth strokes, the big ones on a round pane ----
 enum ThemeIcon { ICON_ADVERT, ICON_POWER, ICON_BLUETOOTH, ICON_BLUETOOTH_OFF, ICON_BOT };
