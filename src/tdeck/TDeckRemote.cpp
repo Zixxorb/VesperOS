@@ -140,7 +140,7 @@ void tdeck_shot_poll() {
       for (int k = 0; f && f.available() && k < 65536; k++) Serial.printf("%02x", f.read());
       Serial.println();
     }
-    else if (strncmp(line, "cat /", 5) == 0 && strncmp(line + 4, "/identity", 9) != 0) {
+    else if (strncmp(line, "cat /", 5) == 0 && strncmp(line + 4, "/identity", 9) != 0 && strcmp(line + 4, "/sf32_wifi") != 0) {
       File f = SPIFFS.open(line + 4, "r");
       Serial.printf("CAT %d\n", f ? (int)f.size() : -1);
       while (f && f.available()) Serial.printf("%02x", f.read());

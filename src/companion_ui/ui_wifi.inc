@@ -268,6 +268,8 @@ void UITask::wifiLoop() {
   }
   bool wifi_menu = curr == menu && (_menu_kind == MENU_WIFI || _menu_kind == MENU_WIFI_NETS || _menu_kind == MENU_WIFI_SCAN);
   if (changed && wifi_menu) openMenu(_menu_kind);  // (a scan finished, a sync ended: rebuilt in place)
+  if (wifi_menu && tdeck_wifi::busy() && _display && _display->isOn())
+    _auto_off = millis() + autoOffMillis();  // watching a scan or sync: the screen stays on until it ends
   if (!wifi_menu && curr != text_screen) tdeck_wifi::scanDone();  // left the Add network list
 }
 #endif  // VESPER_TDECK

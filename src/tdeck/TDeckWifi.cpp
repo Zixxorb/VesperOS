@@ -144,10 +144,15 @@ static unsigned long s_last_try = 0;
 static bool s_last_ok = false;
 static volatile bool s_ntp_done = false;
 static bool s_hold = false;
-static unsigned long s_hold_retry = 0;
+static unsigned long s_hold_retry = 0, s_hold_gap = 10000;  // remote access: reconnect, backing off to 5 min
+static bool s_fail_logged = false;                          // one log line per run of failures
 
-static void radioOn() { if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA); }
+static void radioOn() {
+  WiFi.persistent(false);  // (the password stays only in /sf32_wifi: not copied into the chip's NVS)
+  if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+}
 static void radioOff() {
+  if (esp_sntp_enabled()) esp_sntp_stop();  // (no time requests left running with Wi-Fi off)
   WiFi.scanDelete();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
@@ -201,6 +206,7 @@ static bool batteryOk() { return board.isExternalPowered() || board.getBattMilli
 void hold(bool on) {
   s_hold = on;
   s_hold_retry = 0;
+  s_hold_gap = 10000;
   if (!on && s_state == HELD) { radioOff(); s_state = IDLE; setStatus("Off"); }
 }
 bool connected() { return WiFi.status() == WL_CONNECTED && (s_state == HELD || s_state == NTP); }
@@ -215,12 +221,12 @@ void syncNow() {
     configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
     s_state = NTP;
     s_at = millis();
-    setStatus("Getting the time...");
+    setStatus("Getting time");
     return;
   }
   if (s_state != IDLE) return;
   s_last_try = millis() | 1;
-  if (s_saved.n == 0) { setStatus("No network saved"); return; }
+  if (s_saved.n == 0) { setStatus("None saved"); return; }
   if (!batteryOk()) { setStatus("Battery too low"); return; }
   radioOn();
   WiFi.scanNetworks(true);
@@ -240,7 +246,8 @@ static void fail(const char* why) {
   radioOff();
   s_state = IDLE;
   s_hold_retry = millis() | 1;
-  board.logEvent("Wi-Fi clock: failed", why);
+  if (s_hold_gap < 300000UL) s_hold_gap *= 2;  // (remote access with no network in reach: scan less and less often)
+  if (!s_fail_logged) { s_fail_logged = true; board.logEvent("Wi-Fi: failed", why); }  // (not every retry: the log keeps 20)
 }
 
 bool loop() {
@@ -252,7 +259,7 @@ bool loop() {
       return false;
     case IDLE: {
       load();
-      if (s_hold && (!s_hold_retry || now - s_hold_retry > 10000UL)) {  // remote access: (re)connect
+      if (s_hold && (!s_hold_retry || now - s_hold_retry > s_hold_gap)) {  // remote access: (re)connect
         s_hold_retry = now | 1;
         syncNow();
         return true;
@@ -284,7 +291,7 @@ bool loop() {
           if (name == s_saved.nets[k].ssid && WiFi.RSSI(i) > best_rssi) { best = k; best_rssi = WiFi.RSSI(i); }
       }
       WiFi.scanDelete();
-      if (best < 0) { fail("No saved network here"); return true; }
+      if (best < 0) { fail("No saved net"); return true; }
       WiFi.begin(s_saved.nets[best].ssid, s_saved.nets[best].pass);
       s_state = CONNECT;
       s_at = now;
@@ -299,11 +306,11 @@ bool loop() {
         configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
         s_state = NTP;
         s_at = now;
-        setStatus("Getting the time...");
+        setStatus("Getting time");
         return true;
       }
-      if (st == WL_CONNECT_FAILED) { fail("Wrong password?"); return true; }
-      if (now - s_at > CONNECT_MS) { fail(st == WL_NO_SSID_AVAIL ? "Network gone" : "Couldn't connect"); return true; }
+      if (st == WL_CONNECT_FAILED) { fail("Wrong password"); return true; }
+      if (now - s_at > CONNECT_MS) { fail(st == WL_NO_SSID_AVAIL ? "Network gone" : "Can't connect"); return true; }
       return false;
     }
     case NTP: {
@@ -316,6 +323,8 @@ bool loop() {
       rtc_clock.setCurrentTime((uint32_t)t);
       s_last_sync = (uint32_t)t;
       s_last_ok = true;
+      s_fail_logged = false;
+      s_hold_gap = 10000;
       if (!s_saved.no_zone) lookUpZone();
       if (s_hold) s_state = HELD;  // remote access: stays connected
       else { radioOff(); s_state = IDLE; }

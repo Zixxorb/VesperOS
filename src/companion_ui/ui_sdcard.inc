@@ -47,11 +47,16 @@ struct SdBuf {
   char* b;
   uint16_t cap, n;
 };
+#ifdef VESPER_TDECK  // (the T-Deck: in PSRAM, allocated when the UI starts: its internal RAM is what Wi-Fi needs)
+#define SD_BUF_MEM(n) NULL
+#else
 static char s_sd_ev_b[1536], s_sd_bt_b[1024], s_sd_lr_b[512];
+#define SD_BUF_MEM(n) n
+#endif
 static SdBuf s_sd_bufs[3] = {
-  {SD_EVENTS, "# time | event | uptime s, battery mV, ... (as Settings > Logs)\n", s_sd_ev_b, sizeof(s_sd_ev_b), 0},
-  {SD_BATT, "time,uptime_s,battery_mv,percent,usb,screen\n", s_sd_bt_b, sizeof(s_sd_bt_b), 0},
-  {SD_LORA, "time,network,mhz,sf,bw_khz,rssi_dbm\n", s_sd_lr_b, sizeof(s_sd_lr_b), 0},
+  {SD_EVENTS, "# time | event | uptime s, battery mV, ... (as Settings > Logs)\n", SD_BUF_MEM(s_sd_ev_b), 1536, 0},
+  {SD_BATT, "time,uptime_s,battery_mv,percent,usb,screen\n", SD_BUF_MEM(s_sd_bt_b), 1024, 0},
+  {SD_LORA, "time,network,mhz,sf,bw_khz,rssi_dbm\n", SD_BUF_MEM(s_sd_lr_b), 512, 0},
 };
 enum { SD_BUF_EVENTS, SD_BUF_BATT, SD_BUF_LORA };
 
@@ -110,6 +115,7 @@ static void sdTimeText(uint32_t utc, char* out, size_t n, bool seconds = true) {
 static void sdQueue(int which, const char* line) {
   if (!s_sd_prefs.logs || s_sd_failed) return;
   SdBuf& b = s_sd_bufs[which];
+  if (!b.b) return;  // (T-Deck: not allocated yet)
   size_t len = strlen(line);
   SD_LOCK();
   if (b.n + len <= b.cap) {
@@ -153,9 +159,15 @@ static void sdFlush() {
   s_sd_flush_wanted = false;
   s_sd_flushed_at = millis();
   if (!sdcard::mounted()) return;
+#ifdef VESPER_TDECK
+  static char* tmp = NULL;
+  if (!tmp) tmp = (char*)malloc(1536);
+  if (!tmp) return;
+#else
   static char tmp[1536];
+#endif
   for (SdBuf& b : s_sd_bufs) {
-    if (b.n == 0) continue;
+    if (!b.b || b.n == 0) continue;
     uint16_t n;
     {
       SD_LOCK();
@@ -261,13 +273,19 @@ static void sdPruneBackups() {
 
 // one chunk of the backup (main loop)
 static void sdBackupStep() {
+#ifdef VESPER_TDECK
+  static uint8_t* chunk = NULL;
+  if (!chunk) chunk = (uint8_t*)malloc(SD_CHUNK);
+  if (!chunk) return;
+#else
   static uint8_t chunk[SD_CHUNK];
+#endif
   while (s_sd_backup.file < SD_NUM_BACKUP_FILES) {
     const char* src = SD_BACKUP_FILES[s_sd_backup.file];
     File f = InternalFS.open(src, "r");
     int n = 0;
     if (f) {
-      if (s_sd_backup.off == 0 || f.seek(s_sd_backup.off)) n = f.read(chunk, sizeof(chunk));
+      if (s_sd_backup.off == 0 || f.seek(s_sd_backup.off)) n = f.read(chunk, SD_CHUNK);
       f.close();
     }
     if (n <= 0) {  // missing or done: the next file
@@ -298,7 +316,13 @@ static void sdShutdown() {
 
 void UITask::sdLoop() {
   unsigned long now = millis();
-  if (!s_sd_ui) { s_sd_ui = this; sdLoadPrefs(); }
+  if (!s_sd_ui) {
+    s_sd_ui = this;
+    sdLoadPrefs();
+#ifdef VESPER_TDECK
+    for (SdBuf& b : s_sd_bufs) b.b = (char*)malloc(b.cap);  // (over 256 bytes: PSRAM)
+#endif
+  }
   if (!s_sd_tried) {
     if (now < SD_FIRST_MS) return;
     sdMountNow();
