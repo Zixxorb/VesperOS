@@ -7,12 +7,20 @@
 //   fakemsg         a pretend direct message (sf32_fake_msg)
 //   fakemeet HEX    a pretend nearby Starlit's hello (sf32_fake_meet)
 //   tune N          the panel set up again with tuning groups N (TDeckPanel.cpp), to compare
+//   sdls PATH       the microSD card: a folder's entries, "SDLS n" then "name size" lines, "END"
+//   sdcat PATH      a file on the card, in hex like cat ("SDCAT n"; at most 64 KB)
 //   cat PATH        a data file, in hex: "CAT n" then the bytes (UI settings and the like; not
 //                   the identity: /identity is refused)
 #ifdef TDECK_SHOT
 #include <Arduino.h>
 #include "compat/rtthread.h"
 #include <SPIFFS.h>
+#include <SD.h>
+#include "sd_diskio.h"
+#include "ff.h"
+#include "diskio.h"  // (FatFs: disk_initialize)
+#include "SF32SDCard.h"
+
 #include "TDeckColor.h"
 
 extern "C" uint16_t* volatile sf32_shown_fb;  // SF32Display.cpp: the frame on the panel
@@ -60,6 +68,47 @@ void tdeck_shot_poll() {
       Serial.printf("OK color %d lut %p\n", tdeckColorPreset(), tdeck_color_lut);
     }
     else if (strncmp(line, "tune ", 5) == 0) { tdeck_panel_retune(atoi(line + 5)); Serial.println("OK"); }
+    else if (strcmp(line, "sdtry") == 0) {  // a mount attempt by hand, with what the card says
+      extern SPIClass tdeck_spi;
+      if (sdcard::mounted()) sdcard::unmount();
+      for (uint32_t hz : {20000000UL, 4000000UL, 400000UL}) {
+        bool ok = SD.begin(PIN_SD_CS, tdeck_spi, hz, "/sd", 4, false);
+        Serial.printf("SDTRY %lu Hz: begin %d type %d size %llu MB\n", (unsigned long)hz, ok, (int)SD.cardType(),
+                      (unsigned long long)(SD.cardSize() >> 20));
+        SD.end();
+      }
+      // below the file system: does the card answer, and what's on it
+      uint8_t pd = sdcard_init(PIN_SD_CS, &tdeck_spi, 4000000);
+      if (pd == 0xFF) Serial.println("SDTRY low level: no answer from the card");
+      else {
+        Serial.printf("SDTRY disk_initialize: %d\n", (int)disk_initialize(pd));
+        Serial.printf("SDTRY low level: type %d, %lu sectors (%lu MB)\n", (int)sdcard_type(pd),
+                      (unsigned long)sdcard_num_sectors(pd), (unsigned long)(sdcard_num_sectors(pd) / 2048));
+        static uint8_t sec[512];
+        if (sd_read_raw(pd, sec, 0)) {
+          uint32_t lba = sec[0x1C6] | sec[0x1C7] << 8 | sec[0x1C8] << 16 | (uint32_t)sec[0x1C9] << 24;
+          Serial.printf("SDTRY sector 0: sig %02x%02x, partition 1 type 0x%02x at %lu; starts '%.8s'\n", sec[510], sec[511],
+                        sec[0x1C2], (unsigned long)lba, (const char*)sec + 3);
+          if (lba && sd_read_raw(pd, sec, lba)) Serial.printf("SDTRY partition 1 starts '%.8s' / '%.8s'\n", (const char*)sec + 3, (const char*)sec + 82);
+        } else Serial.println("SDTRY sector 0: read failed");
+        sdcard_uninit(pd);
+      }
+      Serial.printf("SDTRY mount() %d\n", sdcard::mount());
+      Serial.println("END");
+    }
+    else if (strncmp(line, "sdls /", 6) == 0) {
+      File d = sdcard::mounted() ? SD.open(line + 5) : File();
+      Serial.printf("SDLS %d\n", d ? 1 : -1);
+      if (d && d.isDirectory())
+        for (File e = d.openNextFile(); e; e = d.openNextFile()) Serial.printf("%s%s %u\n", e.name(), e.isDirectory() ? "/" : "", (unsigned)e.size());
+      Serial.println("END");
+    }
+    else if (strncmp(line, "sdcat /", 7) == 0) {
+      File f = sdcard::mounted() ? SD.open(line + 6, FILE_READ) : File();
+      Serial.printf("SDCAT %d\n", f ? (int)f.size() : -1);
+      for (int k = 0; f && f.available() && k < 65536; k++) Serial.printf("%02x", f.read());
+      Serial.println();
+    }
     else if (strncmp(line, "cat /", 5) == 0 && strncmp(line + 4, "/identity", 9) != 0) {
       File f = SPIFFS.open(line + 4, "r");
       Serial.printf("CAT %d\n", f ? (int)f.size() : -1);

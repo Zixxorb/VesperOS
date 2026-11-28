@@ -262,7 +262,8 @@ public:
 
   // SF32: menus and settings
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
-                  MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH };  // Settings' sections
+                  MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
+                  MENU_SDCARD };
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -363,6 +364,9 @@ private:
   uint32_t _use_ms = 0, _use_tx0 = 0;
   unsigned long _use_last = 0, _use_usb_at = 0;
   void usageLoop();
+  void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
+  void buildSdMenu(MenuScreen& m);
+  bool sdAction(uint8_t act);
   void buildUsageMenu(MenuScreen& m);
   MenuKind _left_kind = MENU_PAGE;      // the menu a screen (Logs, Color, pickers) was opened from
   int _left_sel = 0;                    //   and its row, to come back to

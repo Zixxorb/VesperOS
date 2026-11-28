@@ -53,6 +53,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | Feature | What it does |
 |---|---|
 | **7 clock faces** | Color, Sun (sun and moon on the sky's arc), Starlit, Digital, Analog, Big, Info. Hold the clock to switch |
+| **microSD card** | Logs every event, the battery each minute and the LoRa networks heard; daily backup of contacts, channels and settings (never the private key). Settings > SD card |
 | **Signal tools** | Signal tester, repeater **finder** (warmer/colder), 902-928 MHz **band scan**, **LoRa networks** nearby (Meshtastic, MeshCore, LoRaWAN) |
 | **Mesh at a glance** | Activity graph, heard nodes, **My Nodes**, one **card per node** (details, path-hash size, battery on request, ping a repeater) |
 | **Battery** | 48 h history graph, time left, what used it (Usage), low-battery protection |
@@ -248,7 +249,7 @@ space is short the bolt, leaf and moon come before the %, mail and Bluetooth aft
 <details>
 <summary><b>All the menus</b></summary>
 
-Settings has six sections: **Screen**, **Sound**, **Power**, **Mesh**, **Starlit** and **Logs**. Swipe right (or Back) goes up one level, onto the row you came from.
+Settings has seven sections: **Screen**, **Sound**, **Power**, **Mesh**, **Starlit**, **Logs** and **SD card**. Swipe right (or Back) goes up one level, onto the row you came from.
 
 | Section | Menu | Contains |
 |---|---|---|
@@ -271,6 +272,7 @@ Settings has six sections: **Screen**, **Sound**, **Power**, **Mesh**, **Starlit
 |  | **SOS to** | The channel Mesh SOS goes to (#emergency by default) |
 | **Starlit** | **Starlit** | Its sounds, reset (fresh needs, the same look) |
 | **Logs** | **Logs** | The last 20 events; tap one for a board snapshot |
+| **SD card** | **SD card** | The card's size and free space (or Retry), Logs on / off, Daily backup on / off, Back up now: see [microSD card](#everything-else) |
 
 A page's swipe-up menu has that page's actions, and a "... menu" row for its settings
 (the same submenu as in Settings; Back returns to where you came from).
@@ -506,6 +508,29 @@ menu > Advert menu > **Hold** picks what its icon hold sends.
 </details>
 
 ### Everything else
+
+<details>
+<summary><b>microSD card: logs and backups</b></summary>
+
+With a microSD card in (FAT32 with an MBR partition table, as cards come from the shop; the
+SF32 also reads exFAT), Vesper keeps a folder **`vesper`** on it and touches nothing else. It
+never formats a card. Settings > SD card shows its size and free space; a card put in later
+is found when that page opens (or with Retry).
+
+- **Logs** (on by default): `events.log` has every event-log line (the board itself keeps the
+  last 20), `battery.csv` the battery once a minute (time, uptime, mV, %, USB, screen on: for
+  power tests), `lora.csv` the LoRa networks the finder heard (each at most once a minute).
+  Lines wait in memory and go to the card every 10 minutes and before powering off, so the
+  card is rarely woken. A log over 4 MB is renamed `.old`.
+- **Daily backup** (on by default, once the clock is known): the contacts, channels, node
+  settings and Vesper's settings go to `vesper/backup/YYYYMMDD`; the last 7 days are kept.
+  **Never the node's private key**, so a lost card can't be used to copy the node (keep your
+  own export of it). Restoring is done from a PC. **Back up now** makes one at once.
+
+Cards formatted on a PC often get a GPT partition table, which neither board can read: make a
+new MS-DOS (MBR) partition table with one FAT32 partition.
+
+</details>
 
 <details>
 <summary><b>Share QR, flashlight, rotation</b></summary>

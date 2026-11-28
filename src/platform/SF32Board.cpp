@@ -504,6 +504,9 @@ static void boot_write(const char* state) {
 #define LOG_LINE 160
 #define LOG_SEP  '\x1f'
 
+// the companion UI's copy for the microSD card (ui_sdcard.inc); other firmwares: none
+extern "C" __attribute__((weak)) void sf32_sd_event(const char* line) { (void)line; }
+
 void SF32Board::logEvent(const char* text, const char* extra) {
   static char buf[LOG_MAX * LOG_LINE];
   int n = 0;
@@ -541,6 +544,7 @@ void SF32Board::logEvent(const char* text, const char* extra) {
     f.write((const uint8_t*)start, strlen(start));
     f.write((const uint8_t*)line, strlen(line));
   }
+  sf32_sd_event(line);
 }
 
 int SF32Board::readLog(uint32_t* times, char (*texts)[48], int max, char (*snaps)[LOG_SNAP_LEN]) {

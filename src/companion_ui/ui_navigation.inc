@@ -115,6 +115,7 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Mesh", ACT_G_MESH);       // Bluetooth, PC link, adverts, resend, bot, SOS
     m->add("Starlit", ACT_GAMES_MENU);
     m->add("Logs", ACT_LOGS);
+    m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
   } else if (kind == MENU_G_SCREEN) {
     m->begin("Screen");
     m->add("Theme", ACT_THEME_MENU);
@@ -270,6 +271,11 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_SDCARD) {
+    buildSdMenu(*m);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
   } else if (kind == MENU_BATT_USE) {
     buildUsageMenu(*m);
     m->setSelected(keep_sel);
@@ -420,6 +426,10 @@ void UITask::menuAction(uint8_t action) {
         the_mesh.savePrefs();
       }
       openMenu(_menu_kind);
+      break;
+    case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
+    case ACT_SD_RETRY: case ACT_SD_LOGS: case ACT_SD_BACKUPS: case ACT_SD_BACKUP_NOW:
+      if (sdAction(action)) openMenu(_menu_kind);
       break;
     case ACT_SET_RESEND:
       _ui_prefs.resend = (_ui_prefs.resend + 1) % NUM_RESEND;

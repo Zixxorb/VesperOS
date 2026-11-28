@@ -335,6 +335,7 @@ void UITask::exitAOD() {
 extern "C" void sf32_before_poweroff(int reason) {
   if (reason != 1) return;
   batt_history.save();
+  sdShutdown();  // (the T-Deck cuts the card's power next)
   pet.save();
   hash_sizes.save();
   today_finds.save();

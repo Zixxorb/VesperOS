@@ -10,6 +10,8 @@ ENV=tdeck_debug ./flash.sh). Steps run in order:
   vdrag X Y0 Y1 MS       finger dragged up or down (scrolls a list)
   fakemsg | fakemeet HEX a pretend message / nearby Starlit
   cat /FILE              a data file in hex (not the identity)
+  sdls /PATH             a folder on the microSD card
+  sdcat /PATH            a file on the microSD card, as text
   tune N                 the panel's tuning groups N (TDeckPanel.cpp), to compare colours
   .                      wait 1.2 s
 e.g. remote.py press . up . shot ../shots/menu.png"""
@@ -93,6 +95,33 @@ while i < len(args):
         s.write(b"cat %s\n" % args[i + 1].encode())
         n = int(answer("CAT ").split()[1])
         print(args[i + 1], n, s.readline().decode().strip() if n >= 0 else "(none)")
+        i += 2
+    elif a == "sdls":
+        s.reset_input_buffer()
+        s.write(b"sdls %s\n" % args[i + 1].encode())
+        answer("SDLS ")
+        while True:
+            l = s.readline().decode("ascii", "replace").rstrip()
+            if l == "END" or not l:
+                break
+            print(l)
+        i += 2
+    elif a == "sdtry":
+        s.reset_input_buffer()
+        s.write(b"sdtry\n")
+        while True:
+            l = s.readline().decode("ascii", "replace").rstrip()
+            if l == "END" or (not l and False):
+                break
+            if l.startswith("SDTRY"):
+                print(l)
+        i += 1
+    elif a == "sdcat":
+        s.reset_input_buffer()
+        s.write(b"sdcat %s\n" % args[i + 1].encode())
+        n = int(answer("SDCAT ").split()[1])
+        data = bytes.fromhex(s.readline().decode().strip()) if n >= 0 else b""
+        sys.stdout.write(data.decode("utf-8", "replace") if n >= 0 else "(none)\n")
         i += 2
     elif a == "tune":
         s.write(b"tune %s\n" % args[i + 1].encode()); answer("OK"); i += 2

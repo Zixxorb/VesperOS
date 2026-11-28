@@ -35,7 +35,7 @@ static const LoraNet LORA_NETS[] = {
 
 class LoraScreen : public UIScreen {
   UITask* _task;
-  struct S { unsigned long seen; uint16_t hits; int8_t rssi; uint8_t rot; } _s[NUM_LORA_NETS];
+  struct S { unsigned long seen, logged; uint16_t hits; int8_t rssi; uint8_t rot; } _s[NUM_LORA_NETS];
   int _next = 0;
   uint32_t _probes = 0;
 
@@ -83,6 +83,10 @@ public:
         _s[i].seen = millis() | 1;
         if (_s[i].hits < 9999) _s[i].hits++;
         _s[i].rssi = (int8_t)(rssi < -127 ? -127 : rssi > 0 ? 0 : rssi);
+        if (!_s[i].logged || millis() - _s[i].logged >= 60000UL) {  // the SD card's lora.csv: once a minute each
+          _s[i].logged = millis() | 1;
+          sdLoraSeen(LORA_NETS[i].name, hz, sf, bw, _s[i].rssi);
+        }
       }
     } while (millis() - t0 < LORA_BUDGET_MS);
     radio_driver.restoreParams();  // back to our channel, listening

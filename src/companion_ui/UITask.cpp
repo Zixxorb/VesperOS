@@ -335,6 +335,7 @@ static uint32_t findsToday() {
 
 #include "ui_qr.inc"  // share contact as a QR code
 #include "ui_scan.inc"  // band scan (Radio page)
+#include "ui_sdcard.inc"  // microSD card: logs, daily backups (Settings > SD card)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
 #include "ui_sos.inc"  // Mesh SOS: countdown, send to a channel, repeat
 
@@ -608,6 +609,7 @@ void UITask::setCurrScreen(UIScreen* c) {
 */
 void UITask::shutdown(bool restart){
   batt_history.save();  // SF32
+  sdShutdown();         // SF32: the card's logs written, the card let go (ui_sdcard.inc)
   pet.save();
   hash_sizes.save();
   today_finds.save();
@@ -652,6 +654,7 @@ void UITask::loop() {
   if (_alert_expiry && !popupUp(_alert_expiry)) _alert_expiry = 0;     // SF32: (popupUp)
   if (_banner_expiry && !popupUp(_banner_expiry)) _banner_expiry = 0;
   usageLoop();         // SF32: battery use per part (ui_usage.inc)
+  sdLoop();            // SF32: microSD logs and backups (ui_sdcard.inc)
   eventLoop();         // SF32: phone and charger sounds (ui_sounds.inc)
   echo_tracker.loop(RESEND_TRIES[_ui_prefs.resend % NUM_RESEND]);  // SF32: heard repeats, resend (low power too: SOS turns it on)
   botEchoLoop();       // SF32: the bot's reply: heard repeated? (its log entry)
