@@ -442,7 +442,7 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
 #ifdef VESPER_TDECK
-    case ACT_WIFI_MENU: case ACT_WIFI_AUTO: case ACT_WIFI_SYNC: case ACT_WIFI_NETS: case ACT_WIFI_ADD: case ACT_WIFI_OTHER: case ACT_WIFI_ZONE:
+    case ACT_WIFI_MENU: case ACT_WIFI_AUTO: case ACT_WIFI_SYNC: case ACT_WIFI_NETS: case ACT_WIFI_ADD: case ACT_WIFI_OTHER: case ACT_WIFI_ZONE: case ACT_WIFI_REMOTE:
       wifiAction(action);
       break;
 #endif

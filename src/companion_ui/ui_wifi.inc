@@ -6,6 +6,7 @@
 #ifdef VESPER_TDECK
 #include "TDeckWifi.h"
 #include "TDeckKeys.h"
+#include "TDeckNetRemote.h"
 
 // A line of text typed on the keyboard: Enter (or a trackball press) is done, Backspace deletes
 // (on an empty field: cancel), swipe right cancels.
@@ -129,6 +130,16 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
     m.add("Sync now", ACT_WIFI_SYNC, tdeck_wifi::busy() ? "..." : "");
     sprintf(tmp, "%d saved", tdeck_wifi::count());
     m.add("Networks", ACT_WIFI_NETS, tmp);
+    // remote access over Wi-Fi (TDeckNetRemote): off unless switched on here; while on, how to reach it
+    m.add("Remote access", ACT_WIFI_REMOTE, tdeck_remote::on() ? "On" : "Off");
+    if (tdeck_remote::on()) {
+      if (tdeck_wifi::connected()) { tdeck_wifi::ip(tmp, sizeof(tmp)); m.add("Address", ACT_INFO, tmp); }
+      else m.add("Address", ACT_INFO, "connecting...");
+      m.add("Key", ACT_INFO, tdeck_remote::key());
+      if (tdeck_remote::clientConnected()) strcpy(tmp, "PC connected");
+      else sprintf(tmp, "off in %lu min", (unsigned long)tdeck_remote::minutesLeft());
+      m.add("Remote", ACT_INFO, tmp);
+    }
   } else if (kind == MENU_WIFI_NETS) {
     m.begin("Networks");
     for (int i = 0; i < tdeck_wifi::count(); i++)
@@ -180,6 +191,11 @@ bool UITask::wifiAction(uint8_t act) {
     case ACT_WIFI_MENU: _wifi_forget = -1; openMenu(MENU_WIFI); return true;
     case ACT_WIFI_AUTO: tdeck_wifi::setAutoSync(!tdeck_wifi::autoSync()); openMenu(MENU_WIFI); return true;
     case ACT_WIFI_ZONE: tdeck_wifi::setAutoZone(!tdeck_wifi::autoZone()); openMenu(MENU_WIFI); return true;
+    case ACT_WIFI_REMOTE:
+      if (!tdeck_remote::on() && tdeck_wifi::count() == 0) { showAlert("Add a network first", 1500); return true; }
+      tdeck_remote::setOn(!tdeck_remote::on());
+      openMenu(MENU_WIFI);
+      return true;
     case ACT_WIFI_SYNC: tdeck_wifi::syncNow(); openMenu(MENU_WIFI); return true;
     case ACT_WIFI_NETS: _wifi_forget = -1; openMenu(MENU_WIFI_NETS); return true;
     case ACT_WIFI_ADD: tdeck_wifi::startScan(); openMenu(MENU_WIFI_SCAN); return true;
@@ -233,6 +249,14 @@ void UITask::applyWifiZone() {
 void UITask::wifiLoop() {
   bool changed = tdeck_wifi::loop();
   if (changed) applyWifiZone();
+  static bool was_on = false, was_pc = false;
+  static unsigned long shown_at = 0;
+  tdeck_remote::loop();
+  bool r_on = tdeck_remote::on(), r_pc = tdeck_remote::clientConnected();
+  if (r_on != was_on || r_pc != was_pc) { changed = true; _next_refresh = 0; }  // (the dot, the rows)
+  if (r_on && millis() - shown_at > 30000) { shown_at = millis(); changed = true; }  // ("off in N min")
+  was_on = r_on;
+  was_pc = r_pc;
   bool typing = curr == text_screen && text_screen;
   tdeckKeysText(typing);
   if (typing) {

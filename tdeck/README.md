@@ -40,6 +40,30 @@ Wi-Fi is off except for a few seconds while it's used. It sets the clock from th
 Saved networks and passwords are in `/sf32_wifi` on the device; they are not in the SD card's
 backups.
 
+## Remote access over Wi-Fi (Settings > Wi-Fi > Remote access)
+
+For reaching the T-Deck from a PC on the same network when USB isn't available (a busy or
+flaky cable). Off unless switched on there, and never on after a restart. While it's on, the
+menu shows its **Address**, a **Key** (new each time) and how long until it turns itself off
+(1 hour unused), and an orange dot sits in the screen's top-left corner.
+
+```
+./wremote.py 192.168.1.42 ABCD-EFGH shot screen.png      # screenshot
+./wremote.py 192.168.1.42 ABCD-EFGH log                  # the event log
+./wremote.py 192.168.1.42 ABCD-EFGH ota .pio/build/tdeck_companion/firmware.bin
+```
+
+(`wremote.py` with no arguments lists the rest: taps, swipes, keys, typing, files, the SD
+card, backup, reboot.)
+
+- The key never crosses the network: a challenge-response proves it, and the session is
+  encrypted and authenticated (ChaCha20-Poly1305, a key per session). 5 wrong keys turn it off.
+- It never hands out the identity (the private key) or the Wi-Fi passwords.
+- **Firmware updates**: `wremote.py` first saves every data file it can read into
+  `../board-logs/`, then sends the firmware. The new firmware goes into the second program slot
+  and is only started once it's complete and its SHA-256 matches; a debug build is refused (by
+  the PC tool and again by the T-Deck), so the debug tools never reach it over Wi-Fi.
+
 ## microSD card
 
 Logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32

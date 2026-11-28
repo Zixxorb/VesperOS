@@ -34,6 +34,10 @@ static uint32_t s_rt[32];
 static int s_rt_head = 0, s_rt_n = 0;
 #endif
 
+// Debug builds carry this: remote access refuses to install a firmware that has it
+// (TDeckNetRemote.cpp), so debug tools never reach the T-Deck over Wi-Fi.
+extern "C" __attribute__((used)) const char tdeck_debug_build_mark[] = "VESPER-DEBUG-BUILD-MARK";
+
 static void shot() {
   if (!sf32_shown_fb) return;
   Serial.printf("SHOT %d %d\n", LCD_HOR_RES_MAX, LCD_VER_RES_MAX);
@@ -49,6 +53,7 @@ static void shot() {
 }
 
 void tdeck_shot_poll() {
+  if (Serial.available() == -1234) Serial.print(tdeck_debug_build_mark);  // (never true: keeps the mark in the image)
 #ifdef SF32_REMOTE_TOUCH
   if (s_rt_n && sf32_remote_touch == 0) {  // the last one is taken: the next
     sf32_remote_touch = s_rt[s_rt_head];

@@ -54,7 +54,7 @@ bool SF32TouchInput::begin() {
 // press (as a tap with the screen off), 7 finger down and held at (x, y), 8 it lifts.
 // Cleared once taken.
 // Debug builds only (SF32_REMOTE_TOUCH=1 ./build.sh companion): not in normal firmware.
-#ifdef SF32_REMOTE_TOUCH
+#if defined(SF32_REMOTE_TOUCH) || defined(VESPER_TDECK)  // (T-Deck: remote access over Wi-Fi, TDeckNetRemote)
 extern "C" volatile uint32_t sf32_remote_touch = 0;
 #endif
 
@@ -62,7 +62,7 @@ extern "C" volatile uint32_t sf32_remote_touch = 0;
 void SF32TouchInput::update() {
   if (!_dev && !_tried) begin();
   if (_dev) setLowPower(!display.isOn() && !_tap_wake);
-#ifdef SF32_REMOTE_TOUCH
+#if defined(SF32_REMOTE_TOUCH) || defined(VESPER_TDECK)  // (T-Deck: remote access over Wi-Fi, TDeckNetRemote)
   uint32_t rc = sf32_remote_touch;
   if (rc) {
     sf32_remote_touch = 0;

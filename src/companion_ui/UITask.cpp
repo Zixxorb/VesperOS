@@ -1179,6 +1179,12 @@ void UITask::loop() {
       }
       // SF32: the banner's end needs a frame too
       if (popupUp(_banner_expiry) && (long)(_next_refresh - _banner_expiry) > 0) _next_refresh = _banner_expiry;
+#ifdef VESPER_TDECK
+      if (tdeck_remote::on()) {  // remote access is on: an orange dot in the corner, on every screen
+        _display->setColor((ColorVal)0xFD20);
+        _display->fillRect(0, 0, 4, 4);
+      }
+#endif
       _display->endFrame();
 #ifdef SF32_FRAME_LOG
       static rt_tick_t last_frame = 0;

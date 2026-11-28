@@ -40,6 +40,12 @@ bool busy();           // scanning or syncing
 void status(char* out, int n);
 uint32_t lastSync();   // RTC time of the last good sync (0: none since start-up)
 
+// Stay connected (remote access): connects if needed (and sets the clock on the way), stays on
+// until hold(false), reconnects if the connection drops. connected(): up now; ip(): its address.
+void hold(bool on);
+bool connected();
+void ip(char* out, int n);
+
 // call every main loop pass; true when something shown changed (a scan finished, a sync ended)
 bool loop();
 

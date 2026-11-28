@@ -89,6 +89,11 @@ char tdeckTakeChar() {
   return c;
 }
 
+static char s_inject[8];
+static uint8_t s_inject_n = 0;
+void tdeckKeysInject(char k) { if (k && s_inject_n < sizeof(s_inject)) s_inject[s_inject_n++] = k; }
+void tdeckKeysInjectChar(char c) { if (s_text && s_chars_n < sizeof(s_chars)) s_chars[s_chars_n++] = c; }
+
 static char keyboardKey() {
   static unsigned long next = 0;
   if (!s_active || !keyboardThere() || (long)(millis() - next) < 0) return 0;
@@ -124,6 +129,11 @@ static char keyboardKey() {
 }
 
 char tdeckTakeKey() {
+  if (s_inject_n) {  // (remote access)
+    char k = s_inject[0];
+    memmove(s_inject, s_inject + 1, --s_inject_n);
+    return k;
+  }
   char k = ballKey();
   if (!k) k = keyboardKey();
 #ifdef TDECK_TOUCH_LOG

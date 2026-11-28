@@ -132,7 +132,7 @@ void setAutoSync(bool on) { load(); s_saved.auto_sync = on; save(); }
 
 // ---- the radio, the scan, the sync ----
 
-enum State : uint8_t { IDLE, SCAN, SYNC_SCAN, CONNECT, NTP };
+enum State : uint8_t { IDLE, SCAN, SYNC_SCAN, CONNECT, NTP, HELD };
 static State s_state = IDLE;
 static unsigned long s_at = 0;               // when this step began
 static bool s_list_wanted = false;           // "Add network" is showing the scan results
@@ -143,6 +143,8 @@ static uint32_t s_last_sync = 0;
 static unsigned long s_last_try = 0;
 static bool s_last_ok = false;
 static volatile bool s_ntp_done = false;
+static bool s_hold = false;
+static unsigned long s_hold_retry = 0;
 
 static void radioOn() { if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA); }
 static void radioOff() {
@@ -196,8 +198,26 @@ static void ntpSynced(struct timeval*) { s_ntp_done = true; }  // (lwIP's thread
 
 static bool batteryOk() { return board.isExternalPowered() || board.getBattMilliVolts() >= MIN_BATT_MV; }
 
+void hold(bool on) {
+  s_hold = on;
+  s_hold_retry = 0;
+  if (!on && s_state == HELD) { radioOff(); s_state = IDLE; setStatus("Off"); }
+}
+bool connected() { return WiFi.status() == WL_CONNECTED && (s_state == HELD || s_state == NTP); }
+void ip(char* out, int n) { snprintf(out, n, "%s", WiFi.localIP().toString().c_str()); }
+
 void syncNow() {
   load();
+  if (s_state == HELD) {  // connected already: just the time (and zone) again
+    s_last_try = millis() | 1;
+    s_ntp_done = false;
+    sntp_set_time_sync_notification_cb(ntpSynced);
+    configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+    s_state = NTP;
+    s_at = millis();
+    setStatus("Getting the time...");
+    return;
+  }
   if (s_state != IDLE) return;
   s_last_try = millis() | 1;
   if (s_saved.n == 0) { setStatus("No network saved"); return; }
@@ -216,16 +236,27 @@ uint32_t lastSync() { return s_last_sync; }
 static void fail(const char* why) {
   s_last_ok = false;
   setStatus(why);
+  if (s_hold && WiFi.status() == WL_CONNECTED) { s_state = HELD; return; }  // (the time failed: stay connected)
   radioOff();
   s_state = IDLE;
+  s_hold_retry = millis() | 1;
   board.logEvent("Wi-Fi clock: failed", why);
 }
 
 bool loop() {
   unsigned long now = millis();
   switch (s_state) {
+    case HELD:
+      if (!s_hold) { radioOff(); s_state = IDLE; return true; }
+      if (WiFi.status() != WL_CONNECTED) { radioOff(); s_state = IDLE; setStatus("Connection lost"); s_hold_retry = now | 1; return true; }
+      return false;
     case IDLE: {
       load();
+      if (s_hold && (!s_hold_retry || now - s_hold_retry > 10000UL)) {  // remote access: (re)connect
+        s_hold_retry = now | 1;
+        syncNow();
+        return true;
+      }
       if (!s_saved.auto_sync || s_saved.n == 0) return false;
       // the first ~20 s after start-up, then: daily; a failure while the clock isn't known: hourly
       unsigned long gap = s_last_ok || rtc_clock.timeKnown() ? DAILY_MS : RETRY_MS;
@@ -286,8 +317,8 @@ bool loop() {
       s_last_sync = (uint32_t)t;
       s_last_ok = true;
       if (!s_saved.no_zone) lookUpZone();
-      radioOff();
-      s_state = IDLE;
+      if (s_hold) s_state = HELD;  // remote access: stays connected
+      else { radioOff(); s_state = IDLE; }
       struct tm tmv;
       gmtime_r(&t, &tmv);
       char st[40];

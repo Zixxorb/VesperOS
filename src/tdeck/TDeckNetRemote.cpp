@@ -1,0 +1,356 @@
+// Remote access over Wi-Fi (see TDeckNetRemote.h). The protocol, for tdeck/wremote.py:
+//
+//   T-Deck -> PC   "VSPR1" + 16 random bytes (sn)
+//   PC -> T-Deck   16 random bytes (cn) + HMAC-SHA256(key, "auth" + sn + cn)
+//   then both use the session key HMAC-SHA256(key, "sess" + sn + cn) and send frames:
+//   2-byte length (little endian) + ChaCha20-Poly1305(data) + 16-byte tag; nonce = direction
+//   byte (0 PC -> T-Deck, 1 back), 3 zero bytes, 8-byte frame counter (little endian).
+//   key = the 8 characters shown on the T-Deck (no dash, capitals).
+//
+// Commands (one per frame, text), answers in frames:
+//   shot                 "SHOT w h n", the shown frame (RGB565 LE) in frames, "END"
+//   rt HEX               a touch (SF32TouchInput's remote touch codes), queued: "OK"
+//   key HEX              a key (KEY_ENTER, KEY_UP, ... as the trackball/keyboard give): "OK"
+//   type TEXT            characters into an open text field: "OK"
+//   ls                   the data files "name size" lines, "END"
+//   cat PATH             a data file: "CAT n", its bytes in frames, "END" (never /identity*, /sf32_wifi)
+//   sdls PATH, sdcat PATH  the same for the microSD card
+//   ota SIZE SHA256HEX   then SIZE bytes in frames: written to the other program slot, checked
+//                        (SHA-256, not a debug build), then it restarts into it: "OK"/"ERR ..."
+//   reboot, bye
+#include "TDeckNetRemote.h"
+#include <Arduino.h>
+#include <WiFi.h>
+#include <SPIFFS.h>
+#include <SD.h>
+#include <Update.h>
+#include <SHA256.h>
+#include <ChaChaPoly.h>
+#include "compat/rtthread.h"  // (LCD_HOR_RES_MAX, LCD_VER_RES_MAX)
+#include "TDeckWifi.h"
+#include "TDeckKeys.h"
+#include "SF32SDCard.h"
+#include "target.h"
+
+extern "C" uint16_t* volatile sf32_shown_fb;      // SF32Display.cpp: the frame on the panel
+extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (zeroed) by the UI
+
+namespace tdeck_remote {
+
+#define IDLE_OFF_MS   (60UL * 60 * 1000)  // unused this long: off
+#define AUTH_MS       5000UL              // a new connection proves the key this soon
+#define MAX_FAILS     5
+#define FRAME_MAX     4096
+#define KEY_CHARS     "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  // (no 0/O, 1/I/L)
+
+static WiFiServer s_server(PORT);
+static WiFiClient s_client;
+static bool s_on = false, s_listening = false, s_authed = false;
+static char s_key[10] = "";       // "ABCD-EFGH"
+static uint8_t s_kb[8];           // the key's 8 characters
+static uint8_t s_sn[16], s_sk[32];
+static uint64_t s_rx_ctr = 0, s_tx_ctr = 0;
+static unsigned long s_last_use = 0, s_accepted_at = 0;
+static uint8_t s_fails = 0;
+static uint8_t* s_rx = nullptr;   // a frame coming in (2 + FRAME_MAX + 16)
+static uint8_t* s_buf = nullptr;  // a frame's data / an answer (FRAME_MAX + 16)
+static uint8_t* s_chunk = nullptr; // a file's piece / the update's look-back window (64 + FRAME_MAX)
+// (all three malloc'd: over 256 bytes, so in PSRAM, not the internal RAM Wi-Fi needs)
+static size_t s_rx_n = 0;
+static uint32_t s_touch_q[32];
+static uint8_t s_touch_head = 0, s_touch_n = 0;
+// a firmware update in progress
+static struct { bool on; uint32_t left, size; uint8_t sha[32]; SHA256 hash; char tail[32]; bool debug; } s_ota;
+
+bool on() { return s_on; }
+bool clientConnected() { return s_on && s_authed && s_client.connected(); }
+const char* key() { return s_on ? s_key : ""; }
+uint32_t minutesLeft() {
+  if (!s_on) return 0;
+  unsigned long used = millis() - s_last_use;
+  return used >= IDLE_OFF_MS ? 0 : (IDLE_OFF_MS - used) / 60000 + 1;
+}
+
+static void dropClient() {
+  if (s_ota.on) { Update.abort(); s_ota.on = false; }
+  s_client.stop();
+  s_authed = false;
+  s_rx_n = 0;
+}
+
+void setOn(bool on) {
+  if (on == s_on) return;
+  s_on = on;
+  if (on) {
+    if (!s_rx) s_rx = (uint8_t*)malloc(2 + FRAME_MAX + 16);
+    if (!s_buf) s_buf = (uint8_t*)malloc(FRAME_MAX + 16);
+    if (!s_chunk) s_chunk = (uint8_t*)malloc(64 + FRAME_MAX);
+    if (!s_rx || !s_buf || !s_chunk) { s_on = false; return; }
+    for (int i = 0; i < 8; i++) s_kb[i] = KEY_CHARS[esp_random() % (sizeof(KEY_CHARS) - 1)];
+    snprintf(s_key, sizeof(s_key), "%.4s-%.4s", (const char*)s_kb, (const char*)s_kb + 4);
+    s_fails = 0;
+    s_last_use = millis();
+    tdeck_wifi::hold(true);
+    board.logEvent("Remote access on");
+  } else {
+    dropClient();
+    if (s_listening) { s_server.end(); s_listening = false; }
+    tdeck_wifi::hold(false);
+    memset(s_kb, 0, sizeof(s_kb));
+    s_key[0] = 0;
+    board.logEvent("Remote access off");
+  }
+}
+
+// ---- frames ----
+static void nonce(uint8_t iv[12], uint8_t dir, uint64_t ctr) {
+  memset(iv, 0, 12);
+  iv[0] = dir;
+  memcpy(iv + 4, &ctr, 8);
+}
+static bool sendFrame(const void* data, size_t n) {
+  if (n > FRAME_MAX || !s_client.connected()) return false;
+  uint8_t iv[12];
+  nonce(iv, 1, s_tx_ctr++);
+  ChaChaPoly c;
+  c.setKey(s_sk, 32);
+  c.setIV(iv, 12);
+  c.encrypt(s_buf, (const uint8_t*)data, n);
+  c.computeTag(s_buf + n, 16);
+  c.clear();
+  uint8_t len[2] = {(uint8_t)((n + 16) & 0xFF), (uint8_t)((n + 16) >> 8)};
+  return s_client.write(len, 2) == 2 && s_client.write(s_buf, n + 16) == n + 16;
+}
+static bool sendText(const char* s) { return sendFrame(s, strlen(s)); }
+static void sendFile(File& f, const char* head) {
+  char h[32];
+  snprintf(h, sizeof(h), "%s %d", head, f ? (int)f.size() : -1);
+  sendText(h);
+  while (f && f.available()) {
+    int n = f.read(s_chunk, FRAME_MAX);
+    if (n <= 0 || !sendFrame(s_chunk, n)) break;
+  }
+  sendText("END");
+}
+
+static bool refused(const char* path) {  // never the private key or the Wi-Fi passwords
+  return strncmp(path, "/identity", 9) == 0 || strcmp(path, "/sf32_wifi") == 0 || strstr(path, "..");
+}
+
+// ---- a firmware update ----
+static void otaData(const uint8_t* d, size_t n) {
+  if (n > s_ota.left) n = s_ota.left;
+  if (Update.write((uint8_t*)d, n) != n) { Update.abort(); s_ota.on = false; sendText("ERR write"); return; }
+  s_ota.hash.update(d, n);
+  // a debug build carries this mark (TDeckRemote.cpp): look across frame edges too. (Made at
+  // run time, so this firmware doesn't carry it itself.)
+  char mark[32];
+  strcpy(mark, "VESPER-DEBUG");
+  strcat(mark, "-BUILD-MARK");
+  size_t ml = strlen(mark), tl = strlen(s_ota.tail);
+  uint8_t* win = s_chunk;
+  memcpy(win, s_ota.tail, tl);
+  memcpy(win + tl, d, n);
+  if (!s_ota.debug && memmem(win, tl + n, mark, ml)) s_ota.debug = true;
+  size_t keep = tl + n < ml - 1 ? tl + n : ml - 1;
+  memcpy(s_ota.tail, win + tl + n - keep, keep);
+  s_ota.tail[keep] = 0;  // (the image may hold 0 bytes: the tail is only for the mark's letters)
+  for (size_t i = 0; i < keep; i++) if (!s_ota.tail[i]) s_ota.tail[i] = 1;
+  s_ota.left -= n;
+  if (s_ota.left) return;
+  uint8_t got[32];
+  s_ota.hash.finalize(got, 32);
+  s_ota.on = false;
+  if (s_ota.debug) { Update.abort(); sendText("ERR a debug build: not over Wi-Fi"); return; }
+  if (memcmp(got, s_ota.sha, 32) != 0) { Update.abort(); sendText("ERR checksum"); return; }
+  if (!Update.end(true)) { sendText("ERR not accepted"); return; }
+  board.logEvent("Firmware updated over Wi-Fi");
+  sendText("OK restarting");
+  s_client.flush();
+  delay(300);
+  ESP.restart();
+}
+
+static bool hexBytes(const char* hex, uint8_t* out, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    unsigned v;
+    if (sscanf(hex + 2 * i, "%2x", &v) != 1) return false;
+    out[i] = (uint8_t)v;
+  }
+  return true;
+}
+
+// ---- commands ----
+static void command(const char* in) {
+  char line[256];  // (a copy: answers reuse the frame buffer)
+  snprintf(line, sizeof(line), "%s", in);
+  s_last_use = millis();
+  if (strcmp(line, "shot") == 0) {
+    char h[40];
+    size_t n = (size_t)LCD_HOR_RES_MAX * LCD_VER_RES_MAX * 2;
+    snprintf(h, sizeof(h), "SHOT %d %d %u", LCD_HOR_RES_MAX, LCD_VER_RES_MAX, (unsigned)n);
+    sendText(h);
+    const uint8_t* p = (const uint8_t*)sf32_shown_fb;
+    for (size_t off = 0; p && off < n; off += FRAME_MAX)
+      if (!sendFrame(p + off, n - off < FRAME_MAX ? n - off : FRAME_MAX)) return;
+    sendText("END");
+  } else if (strncmp(line, "rt ", 3) == 0) {
+    if (s_touch_n < 32) s_touch_q[(s_touch_head + s_touch_n++) % 32] = strtoul(line + 3, NULL, 16);
+    sendText("OK");
+  } else if (strncmp(line, "key ", 4) == 0) {
+    tdeckKeysInject((char)strtoul(line + 4, NULL, 16));
+    sendText("OK");
+  } else if (strncmp(line, "type ", 5) == 0) {
+    for (const char* c = line + 5; *c; c++) tdeckKeysInjectChar(*c);
+    sendText("OK");
+  } else if (strcmp(line, "ls") == 0) {
+    File root = SPIFFS.open("/");
+    char l[96];
+    for (File f = root.openNextFile(); f; f = root.openNextFile()) {
+      snprintf(l, sizeof(l), "%s %u", f.path(), (unsigned)f.size());
+      sendText(l);
+    }
+    sendText("END");
+  } else if (strncmp(line, "cat /", 5) == 0) {
+    if (refused(line + 4)) { sendText("ERR refused"); return; }
+    File f = SPIFFS.open(line + 4, "r");
+    sendFile(f, "CAT");
+  } else if (strncmp(line, "sdls /", 6) == 0) {
+    File d = sdcard::mounted() ? SD.open(line + 5) : File();
+    char l[96];
+    if (d && d.isDirectory())
+      for (File e = d.openNextFile(); e; e = d.openNextFile()) {
+        snprintf(l, sizeof(l), "%s%s %u", e.name(), e.isDirectory() ? "/" : "", (unsigned)e.size());
+        sendText(l);
+      }
+    sendText("END");
+  } else if (strncmp(line, "sdcat /", 7) == 0) {
+    File f = sdcard::mounted() ? SD.open(line + 6, FILE_READ) : File();
+    sendFile(f, "SDCAT");
+  } else if (strncmp(line, "ota ", 4) == 0) {
+    unsigned long size = strtoul(line + 4, NULL, 10);
+    const char* hex = strchr(line + 4, ' ');
+    if (!size || !hex || !hexBytes(hex + 1, s_ota.sha, 32)) { sendText("ERR ota SIZE SHA256"); return; }
+    if (!Update.begin(size, U_FLASH)) { sendText("ERR no room"); return; }
+    s_ota.on = true;
+    s_ota.left = s_ota.size = size;
+    s_ota.hash.reset();
+    s_ota.tail[0] = 0;
+    s_ota.debug = false;
+    board.logEvent("Firmware update over Wi-Fi: receiving");
+    sendText("OK send");
+  } else if (strcmp(line, "reboot") == 0) {
+    sendText("OK");
+    s_client.flush();
+    delay(200);
+    ESP.restart();
+  } else if (strcmp(line, "bye") == 0) {
+    sendText("OK");
+    dropClient();
+  } else {
+    sendText("ERR unknown");
+  }
+}
+
+// a whole frame from the PC (s_rx: its length and the sealed data)
+static void frameIn(size_t n) {
+  if (n < 16) { dropClient(); return; }
+  uint8_t iv[12];
+  nonce(iv, 0, s_rx_ctr++);
+  ChaChaPoly c;
+  c.setKey(s_sk, 32);
+  c.setIV(iv, 12);
+  c.decrypt(s_buf, s_rx + 2, n - 16);
+  bool ok = c.checkTag(s_rx + 2 + n - 16, 16);
+  c.clear();
+  if (!ok) { board.logEvent("Remote access: a bad frame, dropped"); dropClient(); return; }
+  if (s_ota.on) { otaData(s_buf, n - 16); return; }
+  s_buf[n - 16] = 0;
+  command((char*)s_buf);
+}
+
+static void hmac(const uint8_t* msg, size_t n, uint8_t out[32]) {
+  SHA256 h;
+  h.resetHMAC(s_kb, 8);
+  h.update(msg, n);
+  h.finalizeHMAC(s_kb, 8, out, 32);
+}
+
+// the PC's answer to the challenge (48 bytes in s_rx)
+static void authIn() {
+  uint8_t msg[4 + 32], mac[32];
+  memcpy(msg, "auth", 4);
+  memcpy(msg + 4, s_sn, 16);
+  memcpy(msg + 20, s_rx, 16);
+  hmac(msg, sizeof(msg), mac);
+  uint8_t diff = 0;
+  for (int i = 0; i < 32; i++) diff |= mac[i] ^ s_rx[16 + i];
+  if (diff) {
+    s_fails++;
+    char extra[24];
+    snprintf(extra, sizeof(extra), "%d of %d", s_fails, MAX_FAILS);
+    board.logEvent("Remote access: wrong key", extra);
+    dropClient();
+    if (s_fails >= MAX_FAILS) setOn(false);
+    return;
+  }
+  memcpy(msg, "sess", 4);
+  hmac(msg, sizeof(msg), s_sk);
+  s_authed = true;
+  s_rx_ctr = s_tx_ctr = 0;
+  s_rx_n = 0;
+  s_last_use = millis();
+  char who[40];
+  snprintf(who, sizeof(who), "%s", s_client.remoteIP().toString().c_str());
+  board.logEvent("Remote access: connected", who);
+  sendText("OK Vesper T-Deck");
+}
+
+void loop() {
+  if (!s_on) return;
+  unsigned long now = millis();
+  if (now - s_last_use > IDLE_OFF_MS && !s_ota.on) { setOn(false); return; }
+  // touches: one at a time, as the UI takes them
+  if (s_touch_n && sf32_remote_touch == 0) {
+    sf32_remote_touch = s_touch_q[s_touch_head];
+    s_touch_head = (s_touch_head + 1) % 32;
+    s_touch_n--;
+  }
+  if (!tdeck_wifi::connected()) {
+    if (s_client) dropClient();
+    if (s_listening) { s_server.end(); s_listening = false; }
+    return;
+  }
+  if (!s_listening) { s_server.begin(); s_server.setNoDelay(true); s_listening = true; }
+  if (!s_client || !s_client.connected()) {
+    if (s_client) dropClient();
+    WiFiClient c = s_server.available();
+    if (!c) return;
+    s_client = c;
+    s_client.setNoDelay(true);
+    s_authed = false;
+    s_rx_n = 0;
+    s_accepted_at = now;
+    for (int i = 0; i < 16; i++) s_sn[i] = (uint8_t)esp_random();
+    s_client.write((const uint8_t*)"VSPR1", 5);
+    s_client.write(s_sn, 16);
+    return;
+  }
+  if (!s_authed && now - s_accepted_at > AUTH_MS) { dropClient(); return; }
+  // what's come in: the challenge answer, then frames
+  for (int guard = 0; guard < 8 && s_client.available(); guard++) {
+    size_t want = !s_authed ? 48 : s_rx_n < 2 ? 2 : 2 + (s_rx[0] | s_rx[1] << 8);
+    if (s_authed && s_rx_n >= 2 && want > 2 + FRAME_MAX + 16) { dropClient(); return; }
+    int got = s_client.read(s_rx + s_rx_n, want - s_rx_n);
+    if (got <= 0) break;
+    s_rx_n += got;
+    if (s_rx_n < want) continue;
+    if (!s_authed) { authIn(); continue; }
+    if (want == 2) continue;  // (the length: now the frame)
+    frameIn(want - 2);
+    s_rx_n = 0;
+    if (!s_client.connected()) return;
+  }
+}
+
+}  // namespace tdeck_remote
