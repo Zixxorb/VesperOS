@@ -370,6 +370,9 @@ void UITask::goBack() {
   else if (curr == qr_screen) closeQr();
   else if (curr == scan_screen) closeScan();
   else if (curr == lora_screen) closeLora();
+#ifdef VESPER_TDECK
+  else if (curr == text_screen) textDone(false);  // (typing: cancelled)
+#endif
   else if (curr == friends_screen) { if (!((FriendsScreen*)friends_screen)->back()) closeFriends(); }
   else if (curr == about_screen) closeAbout();
   else if (curr == logs_screen) { if (((LogScreen*)logs_screen)->inDetail()) ((LogScreen*)logs_screen)->closeDetail(); else closeLogs(); }  // an entry: back to the list

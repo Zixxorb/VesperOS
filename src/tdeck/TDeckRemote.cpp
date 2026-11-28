@@ -16,6 +16,8 @@
 #include "compat/rtthread.h"
 #include <SPIFFS.h>
 #include <SD.h>
+#include <WiFi.h>
+#include <esp_heap_caps.h>
 #include "sd_diskio.h"
 #include "ff.h"
 #include "diskio.h"  // (FatFs: disk_initialize)
@@ -68,6 +70,30 @@ void tdeck_shot_poll() {
       Serial.printf("OK color %d lut %p\n", tdeckColorPreset(), tdeck_color_lut);
     }
     else if (strncmp(line, "tune ", 5) == 0) { tdeck_panel_retune(atoi(line + 5)); Serial.println("OK"); }
+    else if (strcmp(line, "wifitest") == 0) {  // Wi-Fi next to Bluetooth: internal memory before / during / after a scan
+      auto heap = [](const char* when) {
+        Serial.printf("WIFITEST %s: free %u min %u largest %u psram %u\n", when,
+                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+      };
+      heap("before");
+      unsigned long t0 = millis();
+      bool on = WiFi.mode(WIFI_STA);
+      Serial.printf("WIFITEST mode STA %d in %lu ms\n", on, millis() - t0);
+      heap("wifi on");
+      WiFi.scanNetworks(true);
+      int n = WIFI_SCAN_RUNNING;
+      for (t0 = millis(); millis() - t0 < 8000 && (n = WiFi.scanComplete()) == WIFI_SCAN_RUNNING; ) delay(50);
+      int best = -127;
+      for (int i = 0; i < n; i++) if (WiFi.RSSI(i) > best) best = WiFi.RSSI(i);
+      Serial.printf("WIFITEST scan: %d networks, strongest %d dBm, %lu ms\n", n, best, millis() - t0);
+      heap("after scan");
+      WiFi.scanDelete();
+      WiFi.mode(WIFI_OFF);
+      delay(200);
+      heap("wifi off");
+      Serial.println("END");
+    }
     else if (strcmp(line, "sdtry") == 0) {  // a mount attempt by hand, with what the card says
       extern SPIClass tdeck_spi;
       if (sdcard::mounted()) sdcard::unmount();

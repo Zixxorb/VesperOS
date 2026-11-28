@@ -116,6 +116,9 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Starlit", ACT_GAMES_MENU);
     m->add("Logs", ACT_LOGS);
     m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
+#ifdef VESPER_TDECK
+    m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet (ui_wifi.inc)
+#endif
   } else if (kind == MENU_G_SCREEN) {
     m->begin("Screen");
     m->add("Theme", ACT_THEME_MENU);
@@ -271,6 +274,13 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+#ifdef VESPER_TDECK
+  } else if (kind == MENU_WIFI || kind == MENU_WIFI_NETS || kind == MENU_WIFI_SCAN) {
+    buildWifiMenu(*m, kind);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+#endif
   } else if (kind == MENU_SDCARD) {
     buildSdMenu(*m);
     m->setSelected(keep_sel);
@@ -360,6 +370,9 @@ void UITask::menuAction(uint8_t action) {
     openMenu(MENU_PAGE_ORDER);
     return;
   }
+#ifdef VESPER_TDECK
+  if (action >= ACT_WIFI_SAVED && action < ACT_WIFI_FOUND + WIFI_FOUND_ROWS) { wifiAction(action); return; }  // Wi-Fi lists
+#endif
   if (action >= ACT_PAGE_TOGGLE && action < ACT_PAGE_TOGGLE + HomeScreen::pageCount()) {  // Settings > Pages
     _ui_prefs.hidden_pages ^= (uint16_t)(1u << (action - ACT_PAGE_TOGGLE));
     saveUIPrefs();
@@ -428,6 +441,11 @@ void UITask::menuAction(uint8_t action) {
       openMenu(_menu_kind);
       break;
     case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
+#ifdef VESPER_TDECK
+    case ACT_WIFI_MENU: case ACT_WIFI_AUTO: case ACT_WIFI_SYNC: case ACT_WIFI_NETS: case ACT_WIFI_ADD: case ACT_WIFI_OTHER: case ACT_WIFI_ZONE:
+      wifiAction(action);
+      break;
+#endif
     case ACT_SD_RETRY: case ACT_SD_LOGS: case ACT_SD_BACKUPS: case ACT_SD_BACKUP_NOW:
       if (sdAction(action)) openMenu(_menu_kind);
       break;

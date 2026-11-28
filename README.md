@@ -695,6 +695,8 @@ Working: all three firmwares, Bluetooth pairing, touch UI, sleep, sound, motion,
 - **WiFi**: needs the T-SF32-Keyboard expansion's ESP32-C6 (per LilyGo).
 - Noise floor reads about -103 to -106 dBm vs -115 on a T1000-E nearby (broadband; a spur at
   912 MHz from the board's own clock).
+- **microSD on the SF32**: built in (Settings > SD card, SPI SD + FAT/exFAT) but not yet tried
+  with a card in the board; the T-Deck's is tested.
 
 ## Development
 

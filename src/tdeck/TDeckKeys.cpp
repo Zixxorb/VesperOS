@@ -78,6 +78,17 @@ static char ballKey() {
   return keys[best];
 }
 
+static bool s_text = false;
+static char s_chars[16];
+static uint8_t s_chars_n = 0;
+void tdeckKeysText(bool on) { if (on != s_text) { s_text = on; s_chars_n = 0; } }
+char tdeckTakeChar() {
+  if (!s_chars_n) return 0;
+  char c = s_chars[0];
+  memmove(s_chars, s_chars + 1, --s_chars_n);
+  return c;
+}
+
 static char keyboardKey() {
   static unsigned long next = 0;
   if (!s_active || !keyboardThere() || (long)(millis() - next) < 0) return 0;
@@ -85,6 +96,14 @@ static char keyboardKey() {
   if (Wire.requestFrom(KB_ADDR, 1) != 1) return 0;
   char k = Wire.read();
   if (s_flush) { s_flush = false; return 0; }
+  if (s_text) {  // typing: the character itself (tdeckTakeChar), nothing for navigation
+    char t = k == '\n' ? '\r' : k;
+    if ((t >= 32 && t < 127) || t == '\b' || t == '\r') {
+      if (s_chars_n < sizeof(s_chars)) s_chars[s_chars_n++] = t;
+      return TDECK_KEY_ACTIVITY;  // (still the user: keeps the screen on)
+    }
+    return 0;
+  }
 #ifdef TDECK_TOUCH_LOG
   if (k) Serial.printf("keyboard 0x%02x\n", (uint8_t)k);
 #endif

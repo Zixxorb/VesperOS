@@ -106,14 +106,14 @@ while i < len(args):
                 break
             print(l)
         i += 2
-    elif a == "sdtry":
+    elif a in ("sdtry", "wifitest"):
         s.reset_input_buffer()
-        s.write(b"sdtry\n")
+        s.write(a.encode() + b"\n")
         while True:
             l = s.readline().decode("ascii", "replace").rstrip()
             if l == "END" or (not l and False):
                 break
-            if l.startswith("SDTRY"):
+            if l.startswith("SDTRY") or l.startswith("WIFITEST"):
                 print(l)
         i += 1
     elif a == "sdcat":

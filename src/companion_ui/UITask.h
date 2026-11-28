@@ -263,7 +263,7 @@ public:
   // SF32: menus and settings
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
                   MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
-                  MENU_SDCARD };
+                  MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN };
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -367,6 +367,20 @@ private:
   void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
   void buildSdMenu(MenuScreen& m);
   bool sdAction(uint8_t act);
+#ifdef VESPER_TDECK  // Wi-Fi and typing (ui_wifi.inc)
+public:
+  void textDone(bool ok);
+private:
+  UIScreen* text_screen = NULL;
+  MenuKind _text_return_kind = MENU_SETTINGS;
+  char _wifi_ssid[33] = "";
+  int8_t _wifi_forget = -1;
+  void openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start = "");
+  void buildWifiMenu(MenuScreen& m, int kind);
+  bool wifiAction(uint8_t act);
+  void wifiLoop();
+  void applyWifiZone();
+#endif
   void buildUsageMenu(MenuScreen& m);
   MenuKind _left_kind = MENU_PAGE;      // the menu a screen (Logs, Color, pickers) was opened from
   int _left_sel = 0;                    //   and its row, to come back to

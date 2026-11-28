@@ -11,3 +11,7 @@ void tdeckKeysBegin();
 char tdeckTakeKey();  // 0: none
 bool tdeckKeysPending();  // the trackball has rolled (not taken yet)
 void tdeckKeysActive(bool on);  // off: the keyboard isn't asked (screen off)
+// Typing (a text field is open): the keyboard's characters as they are, for tdeckTakeChar(),
+// not as navigation keys (Space, Backspace, digits...). The trackball still navigates.
+void tdeckKeysText(bool on);
+char tdeckTakeChar();  // 0: none; printable ASCII, '\b' (Backspace) or '\r' (Enter)

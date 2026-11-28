@@ -1,5 +1,6 @@
 // Based on MeshCore's variants/lilygo_tdeck/TDeckBoard.cpp (MIT, see TDeckBoard.h).
 #include "TDeckBoard.h"
+#include <esp_heap_caps.h>
 #include "TDeckContacts.h"
 #include <SPIFFS.h>
 #include "SF32RTCClock.h"
@@ -44,6 +45,10 @@ static void checkPowerOnHold() {
 
 void TDeckBoard::begin() {
   checkPowerOnHold();
+  // Allocations over 256 bytes go to the 8 MB PSRAM, not the ~320 KB internal RAM (the
+  // framework's default: 4 KB). Bluetooth's and MeshCore's buffers made from here on land
+  // there, leaving the internal RAM for what must be in it (Wi-Fi, DMA).
+  heap_caps_malloc_extmem_enable(256);
 
   // The screen, LoRa radio and microSD share one SPI bus: every chip select high (idle)
   // before anything talks on it, or a floating CS lets two chips answer at once.
