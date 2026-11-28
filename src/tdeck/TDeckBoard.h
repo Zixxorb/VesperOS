@@ -11,7 +11,7 @@
 
 #define PIN_VBAT_READ 4  // battery through a 1:2 divider
 
-// On battery below this the UI shows 0 % (SF32Board.h's name; the T-Deck doesn't power off on it yet)
+// On battery below this the UI shows 0 %, and the T-Deck powers off (SF32Board.h's name)
 #define SF32_BATT_EMPTY_MV 3400
 
 class SF32RTCClock;
@@ -59,6 +59,9 @@ public:
 
 private:
   bool _cpu_low = false, _boot_done = false;
+  uint8_t _low_batt_count = 0;
+  unsigned long _batt_check_at = 0;
+  void checkBattery(bool at_start);
   uint8_t _awake = 0;
   const char* _poweroff_reason = "command";
   SF32RTCClock* _rtc = nullptr;

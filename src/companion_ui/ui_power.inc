@@ -347,7 +347,11 @@ extern "C" void sf32_before_poweroff(int reason) {
   display.setTextSize(1);
   display.setColor(UIColor::secondary_txt);
   display.drawTextCentered(UI_CX, 66, "Powering off to protect it.");
+#ifdef VESPER_TDECK
+  display.drawTextCentered(UI_CX, 78, "Charge, then hold the trackball.");
+#else
   display.drawTextCentered(UI_CX, 78, "Charge, then press D to start.");
+#endif
   display.endFrame();
   delay(4000);
 }

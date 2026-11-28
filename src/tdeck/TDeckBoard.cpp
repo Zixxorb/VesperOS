@@ -11,6 +11,19 @@
 
 #define ON_HOLD_MS 1000  // powered off: the trackball held this long turns it on
 
+// Empty battery: on battery below SF32_BATT_EMPTY_MV for 3 checks 10 s apart, power off (as
+// the SF32 does), so the cell isn't run down until the chip browns out and restarts over and
+// over (2026-11-22: it went on doing that down to ~2.4 V). Off, the charger still charges it.
+// Started again soon after (a resting cell creeps back up), it needs RESTART_BATT_MV for the
+// first minute; at the very start one low reading is enough (a power dip restart).
+#define LOW_BATT_MV       SF32_BATT_EMPTY_MV
+#define RESTART_BATT_MV   (LOW_BATT_MV + 100)
+#define RESTART_WINDOW_MS 60000UL
+#define BATT_CHECK_MS     10000UL
+#define LOW_BATT_CHECKS   3
+RTC_DATA_ATTR static bool s_off_empty = false;  // powered off on an empty battery (kept while off)
+extern "C" void sf32_before_poweroff(int reason);  // the companion UI (ui_power.inc)
+
 // Woken from "off" by the trackball: on only if it's held down a second (a knock in a pocket
 // goes back to sleep at once)
 static void checkPowerOnHold() {
@@ -101,7 +114,9 @@ void TDeckBoard::loop() {
       case ESP_RST_BROWNOUT: logEvent("restarted: power dip"); break;
       default: break;
     }
+    checkBattery(true);
   }
+  if (millis() - _batt_check_at >= BATT_CHECK_MS) checkBattery(false);
   // the touch chip and the keyboard are asked over I2C only while the screen is on (or taps
   // wake it): with it off, nothing they say is used
   bool screen = !_display || _display->isOn() || touch_input.tapWake();
@@ -124,7 +139,24 @@ void TDeckBoard::loop() {
   else delay(sf32_loop_sleep_ms);  // 4 ms with the screen in use, else 25: the CPU idles meanwhile
 }
 
+void TDeckBoard::checkBattery(bool at_start) {
+  _batt_check_at = millis();
+  bool after_empty = s_off_empty && esp_reset_reason() == ESP_RST_DEEPSLEEP && millis() < RESTART_WINDOW_MS;
+  uint16_t limit = after_empty || esp_reset_reason() == ESP_RST_BROWNOUT ? RESTART_BATT_MV : LOW_BATT_MV;
+  uint16_t mv = getBattMilliVolts();
+  if (isExternalPowered() || mv == 0 || mv >= limit) { _low_batt_count = 0; return; }
+  if (at_start && esp_reset_reason() == ESP_RST_BROWNOUT) _low_batt_count = LOW_BATT_CHECKS;  // (it just browned out)
+  else if (++_low_batt_count < LOW_BATT_CHECKS) return;
+  char extra[24];
+  snprintf(extra, sizeof(extra), "%u mV", (unsigned)mv);
+  logEvent("Power off: battery empty", extra);
+  sf32_before_poweroff(1);  // the UI saves its data and says so
+  setPowerOffReason("battery empty");
+  powerOff();
+}
+
 void TDeckBoard::powerOff() {
+  s_off_empty = strcmp(_poweroff_reason, "battery empty") == 0;
 #ifdef DISPLAY_CLASS
   display.turnOff();
 #endif
