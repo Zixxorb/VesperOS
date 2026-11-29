@@ -12,6 +12,7 @@
 //   cat PATH        a data file, in hex: "CAT n" then the bytes (UI settings and the like; not
 //                   the identity: /identity is refused)
 #ifdef TDECK_SHOT
+volatile bool sf32_sd_backup_now = false;  // ui_sdcard.inc: a backup now (remote.py sdbackup)
 #include <Arduino.h>
 #include "compat/rtthread.h"
 #include <SPIFFS.h>
@@ -80,6 +81,7 @@ void tdeck_shot_poll() {
     }
     else if (strncmp(line, "scrolltest ", 11) == 0) { extern void tdeck_panel_scroll_test(int); tdeck_panel_scroll_test(atoi(line + 11)); Serial.println("OK"); }
     else if (strncmp(line, "madctl ", 7) == 0) { extern void tdeck_panel_madctl(uint8_t); tdeck_panel_madctl((uint8_t)strtoul(line + 7, NULL, 0)); Serial.println("OK"); }
+    else if (strcmp(line, "sdbackup") == 0) { sf32_sd_backup_now = true; Serial.println("OK"); }
     else if (strcmp(line, "scantest") == 0) { extern void tdeck_panel_scan_test(); tdeck_panel_scan_test(); }
     else if (strcmp(line, "plogon") == 0) { extern void tdeck_panel_log_start(); tdeck_panel_log_start(); Serial.println("OK"); }
     else if (strcmp(line, "plog") == 0) {

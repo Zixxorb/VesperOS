@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <SD.h>
 #include <SPI.h>
+#include <SPIFFS.h>
 
 extern SPIClass tdeck_spi;  // target.cpp
 
@@ -102,6 +103,47 @@ int listDirs(const char* path, char (*names)[16], int max) {
     }
   }
   d.close();
+  return n;
+}
+
+int copyStep(const char* src, const char* dst, uint8_t* buf, int cap) {
+  static File in, out;
+  static char cur[48] = "";
+  auto done = [&](int r) { if (in) in.close(); if (out) out.close(); cur[0] = 0; return r; };
+  if (!s_mounted) return done(-1);
+  if (strcmp(cur, src) != 0) {
+    done(0);
+    unsigned long t0 = millis();
+    in = SPIFFS.open(src, "r");
+    unsigned long t1 = millis();
+    if (!in) {
+#ifdef TDECK_SHOT
+      Serial.printf("COPY %s missing, %lu ms\n", src, t1 - t0);
+#endif
+      return 0;  // missing: nothing to copy
+    }
+    out = SD.open(dst, FILE_WRITE, true);
+#ifdef TDECK_SHOT
+    Serial.printf("COPY %s %u bytes: open %lu ms, card open %lu ms\n", src, (unsigned)in.size(), t1 - t0, millis() - t1);
+#endif
+    if (!out) return done(-1);
+    strncpy(cur, src, sizeof(cur) - 1);
+    cur[sizeof(cur) - 1] = 0;
+  }
+  unsigned long t0 = millis();
+  int n = in.read(buf, cap);
+  unsigned long t1 = millis();
+  if (n <= 0) {
+    int r = done(0);
+#ifdef TDECK_SHOT
+    Serial.printf("COPY close %lu ms\n", millis() - t1);
+#endif
+    return r;
+  }
+  if (out.write(buf, n) != (size_t)n) return done(-1);
+#ifdef TDECK_SHOT
+  if (millis() - t0 > 30) Serial.printf("COPY step: read %lu ms, write %lu ms\n", t1 - t0, millis() - t1);
+#endif
   return n;
 }
 

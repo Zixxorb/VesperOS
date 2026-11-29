@@ -272,14 +272,43 @@ static void sdPruneBackups() {
 }
 
 // one chunk of the backup (main loop)
-static void sdBackupStep() {
 #ifdef VESPER_TDECK
+// (T-Deck: 4 KB a pass with both files kept open, ~10-20 ms a pass. Reopening and seeking for
+// each 1 KB chunk took ~400 ms a pass: the first backup after midnight, 2026-11-29, made the
+// screen near unresponsive for ~100 s. The log entry says how long it took.)
+#define SD_BACKUP_STEP 4096
+static void sdBackupStep() {
   static uint8_t* chunk = NULL;
-  if (!chunk) chunk = (uint8_t*)malloc(SD_CHUNK);
+  static unsigned long started = 0, longest = 0;
+  static uint32_t bytes = 0;
+  if (!chunk) chunk = (uint8_t*)malloc(SD_BACKUP_STEP);
   if (!chunk) return;
+  if (s_sd_backup.file == 0 && s_sd_backup.off == 0) { started = millis(); longest = 0; bytes = 0; }
+  unsigned long t0 = millis();
+  while (s_sd_backup.file < SD_NUM_BACKUP_FILES) {
+    const char* src = SD_BACKUP_FILES[s_sd_backup.file];
+    char dst[64];
+    snprintf(dst, sizeof(dst), "%s%s", s_sd_backup.dir, src);
+    int n = sdcard::copyStep(src, dst, chunk, SD_BACKUP_STEP);
+    if (n < 0) { s_sd_backup.on = false; sdcard::unmount(); s_sd_failed = true; return; }
+    if (n == 0) { s_sd_backup.file++; s_sd_backup.off = 0; continue; }
+    s_sd_backup.off += n;
+    bytes += n;
+    if (millis() - t0 > longest) longest = millis() - t0;
+    return;  // one chunk per pass
+  }
+  s_sd_backup.on = false;
+  sdPruneBackups();
+  uint32_t day = sdToday();
+  if (day) { s_sd_prefs.last_backup_day = day; sdSavePrefs(); }
+  char extra[48];
+  snprintf(extra, sizeof(extra), "%lu KB in %lu ms, step %lu ms", (unsigned long)(bytes / 1024),
+           (unsigned long)(millis() - started), longest);
+  board.logEvent("SD card: backup saved", extra);
+}
 #else
+static void sdBackupStep() {
   static uint8_t chunk[SD_CHUNK];
-#endif
   while (s_sd_backup.file < SD_NUM_BACKUP_FILES) {
     const char* src = SD_BACKUP_FILES[s_sd_backup.file];
     File f = InternalFS.open(src, "r");
@@ -306,6 +335,7 @@ static void sdBackupStep() {
   if (day) { s_sd_prefs.last_backup_day = day; sdSavePrefs(); }
   board.logEvent("SD card: backup saved");
 }
+#endif
 
 // before powering off: everything onto the card, then let go of it
 static void sdShutdown() {
@@ -338,7 +368,22 @@ void UITask::sdLoop() {
     sdQueue(SD_BUF_BATT, line);
   }
   if (s_sd_flush_wanted || now - s_sd_flushed_at >= SD_FLUSH_MS) sdFlush();
+#ifdef TDECK_SHOT
+  extern volatile bool sf32_sd_backup_now;  // debug: remote.py sdbackup
+  if (sf32_sd_backup_now && !s_sd_backup.on) { sf32_sd_backup_now = false; sdStartBackup(); }
+#endif
+#ifdef VESPER_TDECK
+  // T-Deck: only while the screen is off (3 s on): opening a file on the data partition takes
+  // 0.1-1.6 s each with ~1100 files on it (measured 2026-11-29), so a backup with the screen on
+  // froze touch for seconds at a time. It waits, and pauses when the screen comes on.
+  static unsigned long screen_off_at = 0;
+  bool screen_on = _display && _display->isOn();
+  if (screen_on) screen_off_at = 0;
+  else if (!screen_off_at) screen_off_at = now | 1;
+  if (s_sd_backup.on) { if (!screen_on && now - screen_off_at >= 3000) sdBackupStep(); }
+#else
   if (s_sd_backup.on) sdBackupStep();
+#endif
   else if (s_sd_prefs.backups && now > SD_BACKUP_AFTER_MS) {
     uint32_t day = sdToday();
     if (day && day != s_sd_prefs.last_backup_day) sdStartBackup();

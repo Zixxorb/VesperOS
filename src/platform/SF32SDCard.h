@@ -24,5 +24,11 @@ bool removeDir(const char* path);                            // a folder and its
 bool rename(const char* from, const char* to);
 // the folders in path (names only, at most max, each up to 15 chars), unsorted
 int listDirs(const char* path, char (*names)[16], int max);
+#ifdef VESPER_TDECK
+// A step of copying a data-partition file onto the card: up to cap bytes, through buf, both files
+// kept open between steps (reopening and seeking for each chunk took ~400 ms a step). Bytes
+// copied; 0: that file is done (or missing); -1: the card failed.
+int copyStep(const char* src, const char* dst, uint8_t* buf, int cap);
+#endif
 
 }  // namespace sdcard

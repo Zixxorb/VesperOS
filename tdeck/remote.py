@@ -14,6 +14,7 @@ ENV=tdeck_debug ./flash.sh). Steps run in order:
   sdcat /PATH            a file on the microSD card, as text
   tune N                 the panel's tuning groups N (TDeckPanel.cpp), to compare colours
   anim                   the last slide: its time and frames
+  sdbackup               the daily SD backup now (the log says how long it took)
   plogon, plog FILE      log what's sent to the panel (writes, fills, scrolls), then save it
   hwslide 0|1            sideways slides the old way (0) or by the panel's scrolling (1)
   scrollsign 1|-1        which way the panel's scrolling moves
@@ -132,6 +133,8 @@ while i < len(args):
         s.write(b"tune %s\n" % args[i + 1].encode()); answer("OK"); i += 2
     elif a in ("hwslide", "scrollsign", "madctl"):
         s.write(b"%s %s\n" % (a.encode(), args[i + 1].encode())); answer("OK"); i += 2
+    elif a == "sdbackup":
+        s.write(b"sdbackup\n"); answer("OK"); i += 1
     elif a == "scantest":
         s.reset_input_buffer(); s.write(b"scantest\n")
         while True:
