@@ -12,10 +12,13 @@
 //   cat PATH        a data file, in hex: "CAT n" then the bytes (UI settings and the like; not
 //                   the identity: /identity is refused)
 #ifdef TDECK_SHOT
-volatile bool sf32_sd_backup_now = false;  // ui_sdcard.inc: a backup now (remote.py sdbackup)
+volatile bool sf32_sd_backup_now = false;
+volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  // ui_sdcard.inc: a backup now (remote.py sdbackup)
 #include <Arduino.h>
 #include "compat/rtthread.h"
 #include <SPIFFS.h>
+#include <sys/stat.h>
+#include <stdio.h>
 #include <SD.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
@@ -81,6 +84,20 @@ void tdeck_shot_poll() {
     }
     else if (strncmp(line, "scrolltest ", 11) == 0) { extern void tdeck_panel_scroll_test(int); tdeck_panel_scroll_test(atoi(line + 11)); Serial.println("OK"); }
     else if (strncmp(line, "madctl ", 7) == 0) { extern void tdeck_panel_madctl(uint8_t); tdeck_panel_madctl((uint8_t)strtoul(line + 7, NULL, 0)); Serial.println("OK"); }
+    else if (strcmp(line, "fsbench") == 0) {  // where opening a data file spends its time
+      for (const char* f : {"/contacts3", "/sf32_ui", "/sf32_snd"}) {
+        char full[48]; snprintf(full, sizeof(full), "/spiffs%s", f);
+        struct stat st; unsigned long t0 = micros();
+        int r1 = stat(full, &st); unsigned long t1 = micros();
+        FILE* fp = fopen(full, "r"); unsigned long t2 = micros(); if (fp) fclose(fp);
+        unsigned long t3 = micros(); bool ex = SPIFFS.exists(f); unsigned long t4 = micros();
+        File af = SPIFFS.open(f, "r"); unsigned long t5 = micros(); bool ok = (bool)af; af.close();
+        Serial.printf("FS %s: stat %d %lu us, fopen %s %lu us, exists %d %lu us, SPIFFS.open %d %lu us\n", f, r1, t1 - t0,
+                      fp ? "ok" : "no", t2 - t1, ex, t4 - t3, ok, t5 - t4);
+      }
+      Serial.println("END");
+    }
+    else if (strcmp(line, "tidygo") == 0) { sf32_tidy_dry = false; extern void sf32_tidy_restart(); sf32_tidy_restart(); Serial.println("OK"); }
     else if (strcmp(line, "sdbackup") == 0) { sf32_sd_backup_now = true; Serial.println("OK"); }
     else if (strcmp(line, "scantest") == 0) { extern void tdeck_panel_scan_test(); tdeck_panel_scan_test(); }
     else if (strcmp(line, "plogon") == 0) { extern void tdeck_panel_log_start(); tdeck_panel_log_start(); Serial.println("OK"); }

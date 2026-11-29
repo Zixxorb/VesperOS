@@ -337,6 +337,7 @@ static uint32_t findsToday() {
 #include "ui_scan.inc"  // band scan (Radio page)
 #include "ui_sdcard.inc"  // microSD card: logs, daily backups (Settings > SD card)
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
+#include "ui_tidy.inc"  // T-Deck: the data partition tidied (old contact files)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
 #include "ui_sos.inc"  // Mesh SOS: countdown, send to a channel, repeat
 
@@ -658,6 +659,7 @@ void UITask::loop() {
   sdLoop();            // SF32: microSD logs and backups (ui_sdcard.inc)
 #ifdef VESPER_TDECK
   wifiLoop();          // T-Deck: Wi-Fi clock, typing (ui_wifi.inc)
+  tidyLoop();          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
 #endif
   eventLoop();         // SF32: phone and charger sounds (ui_sounds.inc)
   echo_tracker.loop(RESEND_TRIES[_ui_prefs.resend % NUM_RESEND]);  // SF32: heard repeats, resend (low power too: SOS turns it on)

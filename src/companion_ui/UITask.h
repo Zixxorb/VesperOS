@@ -380,6 +380,7 @@ private:
   bool wifiAction(uint8_t act);
   void wifiLoop();
   void applyWifiZone();
+  void tidyLoop();   // the data partition: old contact files removed (ui_tidy.inc)
 #endif
   void buildUsageMenu(MenuScreen& m);
   MenuKind _left_kind = MENU_PAGE;      // the menu a screen (Logs, Color, pickers) was opened from

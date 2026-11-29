@@ -133,6 +133,8 @@ while i < len(args):
         s.write(b"tune %s\n" % args[i + 1].encode()); answer("OK"); i += 2
     elif a in ("hwslide", "scrollsign", "madctl"):
         s.write(b"%s %s\n" % (a.encode(), args[i + 1].encode())); answer("OK"); i += 2
+    elif a == "tidygo":
+        s.write(b"tidygo\n"); answer("OK"); i += 1
     elif a == "sdbackup":
         s.write(b"sdbackup\n"); answer("OK"); i += 1
     elif a == "scantest":
