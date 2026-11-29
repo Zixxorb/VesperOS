@@ -135,10 +135,12 @@ void UITask::powerCare() {
     applyBrightness();
   }
 
+#ifndef VESPER_TDECK  // (the T-Deck's IPS LCD doesn't burn in: the layout stays put)
   // burn-in: move the whole layout a little every few minutes
   static const int8_t SHIFTS[][2] = {{0, 0}, {3, 1}, {1, -3}, {-3, -1}, {-1, 3}, {2, -2}, {-2, 2}};
   int k = (now / SHIFT_PERIOD_MS) % (sizeof(SHIFTS) / sizeof(SHIFTS[0]));
   ((SF32Display*)_display)->setPixelShift(SHIFTS[k][0], SHIFTS[k][1]);
+#endif
 
   // "never (USB)" and the cable comes out: the screen goes off a minute later (its deadline
   // was a day away while on USB)

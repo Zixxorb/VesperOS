@@ -1833,12 +1833,74 @@ void SF32Display::animate(Transition dir) {
 #endif
     slideTo(dir, (int)(e * ((dir == TRANSITION_LEFT || dir == TRANSITION_RIGHT) ? W : Hh) + 0.5f));
   }
+#ifdef VESPER_TDECK
+  if (dir == TRANSITION_LEFT || dir == TRANSITION_RIGHT) slideTo(dir, W);  // all the way (no scroll left)
+#endif
 }
+
+#ifdef VESPER_TDECK
+// T-Deck: sideways slides by the panel's scrolling (TDeckPanel.cpp). The panel's memory column c
+// holds column c of the incoming page once it's in view (the s_rev columns from the edge it comes
+// in at), else of the shown one; the scroll puts them in place. Back at no scroll at the end.
+#include <Arduino.h>
+extern "C" void tdeck_panel_reveal(bool on);
+extern "C" void tdeck_panel_scroll(int o);
+extern "C" bool tdeck_panel_wait_line(int lo, int hi, uint32_t max_us);
+extern "C" void tdeck_panel_wait_gap();
+extern "C" volatile bool tdeck_hw_slide;
+static int s_rev = 0;  // panel columns holding the incoming page
+static SF32Display::Transition s_rev_dir = SF32Display::TRANSITION_NONE;
+static bool s_rev_stale = false;  // the incoming page was drawn again (dragFrameDone)
+#endif
 
 // One frame of a slide: the new frame `off` panel pixels in. The first part waits for the panel's sync.
 bool SF32Display::s_cap30 = false;
 void SF32Display::slideTo(Transition dir, int off) {
   const int W = PANEL_W, Hh = PANEL_H;
+#ifdef VESPER_TDECK
+  if (tdeck_hw_slide && (dir == TRANSITION_LEFT || dir == TRANSITION_RIGHT)) {
+    if (off < 0) off = 0;
+    if (off > W) off = W;
+    const bool left = dir == TRANSITION_LEFT;  // the incoming page's columns: [0, off) or [W - off, W)
+    tdeck_panel_reveal(true);
+    if (dir != s_rev_dir || s_rev_stale) {  // the other way, or a new incoming page: from the shown page again
+      if (s_rev > 0) {
+        int a = s_rev_dir == TRANSITION_LEFT ? 0 : W - s_rev;
+        sendPart(s_shown, a, 0, a, 0, s_rev, Hh, false);
+      }
+      s_rev = 0;
+      s_rev_dir = dir;
+      s_rev_stale = false;
+    }
+    // The columns changing page sit at the edge they're leaving until the scroll moves them to
+    // the edge they come in at, so the panel mustn't draw them in between. The panel takes a new
+    // scroll only at its next frame (filmed in slow motion, 2026-11-28: written first, the strip
+    // showed at the leaving edge for a whole frame, every step). So: the scroll set while a frame
+    // is being drawn, then the strip written in the gap after it (lengthened for this:
+    // TDeckPanel.cpp, ~6.4 ms), before the frame that uses the new scroll. At most
+    // SLIDE_STEP_COLS a frame; one step a call (the slide's clock gives the next place: even
+    // steps), all the way only at an end (0 or W: the slide's last step, letting go). ~65 steps
+    // a second, never seen half done.
+    const int SLIDE_STEP_COLS = 36;
+    const bool to_end = off == 0 || off == W;
+    while (s_rev != off) {
+      int to = off > s_rev ? (off - s_rev > SLIDE_STEP_COLS ? s_rev + SLIDE_STEP_COLS : off)
+                           : (s_rev - off > SLIDE_STEP_COLS ? s_rev - SLIDE_STEP_COLS : off);
+      int a, n;
+      const uint16_t* src;
+      if (to > s_rev) { a = left ? s_rev : W - to; n = to - s_rev; src = s_fb; }
+      else { a = left ? to : W - s_rev; n = s_rev - to; src = s_shown; }
+      tdeck_panel_wait_line(150, 999, 40000);  // a frame being drawn: the new scroll takes effect from the next
+      tdeck_panel_scroll(left ? to : W - to);
+      tdeck_panel_wait_gap();                  // then the strip, while nothing is drawn
+      sendPart(src, a, 0, a, 0, n, Hh, false);
+      s_rev = to;
+      if (!to_end) break;
+    }
+    tdeck_panel_reveal(false);
+    return;
+  }
+#endif
   if (s_cap30) {  // low power mode: at most 30 frames a second (a slide is timed by the clock: same length)
     static rt_tick_t last = 0;
     int32_t wait = (int32_t)(last + rt_tick_from_millisecond(33) - rt_tick_get());
@@ -1865,6 +1927,9 @@ void SF32Display::slideTo(Transition dir, int off) {
 // move only sends the two frames at a new offset, as a slide does ----
 void SF32Display::dragFrameDone() {
   waitFlush();
+#ifdef VESPER_TDECK
+  s_rev_stale = true;
+#endif
   mpu_dcache_clean((void*)s_fb, FB_PIXELS * 2);
   _band_y0 = _band_y1 = -1;
   _transition = TRANSITION_NONE;
@@ -1899,6 +1964,9 @@ void SF32Display::dragSettle(int off, bool next, bool commit) {
     slideTo(dir, off + (int)((to - off) * e));
   }
   // and exactly there
+#ifdef VESPER_TDECK
+  slideTo(dir, to);  // (the panel's scroll back at 0, its memory the page that stays)
+#endif
   flush(commit ? s_fb : s_shown);
   waitFlush();
   if (commit) {
@@ -1921,6 +1989,9 @@ void SF32Display::waitFlush() {
 
 void SF32Display::flush(const uint16_t* buf, int py0, int py1) {
   if (py1 < 0) py1 = PANEL_H - 1;
+#ifdef VESPER_TDECK
+  if (py0 == 0 && py1 == PANEL_H - 1) { s_rev = 0; s_rev_dir = TRANSITION_NONE; }  // (the whole frame: as sent)
+#endif
   waitFlush();
   rt_sem_control(&s_flush_done, RT_IPC_CMD_RESET, 0);  // (a late finish of one that timed out mustn't count for this one)
   // full-width rows are contiguous in the frame buffer: send just that band

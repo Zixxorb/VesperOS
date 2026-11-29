@@ -535,7 +535,11 @@ public:
     sprintf(tmp, "%d", unread);
     int min_x = unread > 0 ? 23 + display.getTextWidth(tmp) + 3 : 4;
     themeStatus(display, bx - 3 - tw - 3, 8, min_x, g_status & ~ST_MAIL);
+#ifdef VESPER_TDECK
+    if (mv > 0 && !board.isExternalPowered()) {  // (on USB it reads the USB supply, not the battery: TDeckBoard.h)
+#else
     if (mv > 0) {  // voltage under the battery, small
+#endif
       display.setTextSize(1);
       display.setColor(UIColor::secondary_txt);
       sprintf(tmp, "%d.%02dV", mv / 1000, (mv % 1000) / 10);
@@ -773,7 +777,7 @@ public:
     }
     if (_page == HomePage::NODES) {  // a node's row: its card (Starlit, details, battery on request)
       ContactInfo fav[NODES_MAX];
-      int n = my_nodes.favourites(fav, NODES_MAX), shown = n < NODES_MAX ? n : NODES_MAX;
+      int n = my_nodes.favourites(fav, NODES_MAX), shown = n <= NODES_MAX ? n : NODES_MAX - 1;  // (as drawn)
       int row = (y - 27) / 24;
       if (y < 27 || row >= shown) return false;
       _task->openNodeCard(fav[row]);
@@ -1136,6 +1140,9 @@ public:
       display.setCursor(tx + nw + 3, 30);
       display.print("F");
       sprintf(tmp, "%d.%02d V", mv / 1000, (mv % 1000) / 10);
+#ifdef VESPER_TDECK
+      if (usb) strcpy(tmp, "USB");  // (the battery can't be read on USB: TDeckBoard.h)
+#endif
       display.drawTextRightAlign(tx - 5, 30, tmp);
       float rate = batt_history.drainPerHour();
       if (usb) strcpy(tmp, board.chargeState() == 3 || pct >= g_chg_full_pct ? "charged" : "charging");
@@ -1219,7 +1226,7 @@ public:
     } else if (_page == HomePage::NODES) {
       themeHeader(display, "Nodes", mv);
       ContactInfo fav[NODES_MAX];
-      int total = my_nodes.favourites(fav, NODES_MAX), shown = total < NODES_MAX ? total : NODES_MAX;
+      int total = my_nodes.favourites(fav, NODES_MAX), shown = total <= NODES_MAX ? total : NODES_MAX - 1;  // (more: a line for them)
       if (total == 0) {
         display.setTextSize(1);
         display.setColor(UIColor::secondary_txt);
@@ -1270,12 +1277,12 @@ public:
           display.drawTextRightAlign(UI_RX(120), y + 12, age);
         }
       }
-      if (total > shown) {
+      if (total > shown) {  // in the last row's place (below the cards it ran into the page dots)
         char more[32];
         sprintf(more, "+%d more starred", total - shown);
         display.setTextSize(1);
         display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(W / 2, 27 + shown * 24, more);
+        display.drawTextCentered(W / 2, 27 + shown * 24 + 7, more);
       }
       next_render = my_nodes.waiting() ? 1000 : 30000;
     } else if (_page == HomePage::ACTIVITY) {
@@ -1351,7 +1358,7 @@ public:
       themeHeader(display, "Signal", mv);
       SignalTester& st = signal_tester;
       if (!st.running && st.pings == 0 && st.hist_n == 0) {
-        themeBigIcon(display, ICON_ADVERT, advert_icon, THEME_ACCENT);
+        themeBigIcon(display, ICON_SIGNAL, signal_icon, THEME_ACCENT);
         display.setTextSize(2);
         display.setColor(UIColor::primary_txt);
         display.drawTextCentered(W / 2, 83, "Signal test");
@@ -1442,8 +1449,9 @@ public:
         int multi, one, nudges;
         hash_sizes.counts(multi, one, nudges);
         if (multi + one > 0) {
-          if (nudges) sprintf(tmp, "2-byte: %d  1-byte: %d  nudged: %d", multi, one, nudges);
-          else sprintf(tmp, "known: %d on 2-byte, %d on 1-byte", multi, one);
+          // (OK: 2- or 3-byte path hashes; 1-byte: the ones the bot asks to switch)
+          if (nudges) sprintf(tmp, "%d OK, %d on 1-byte, %d reminded", multi, one, nudges);
+          else sprintf(tmp, "%d nodes OK, %d on 1-byte", multi, one);
           display.setColor(one ? UIColor::warning_txt : THEME_DIM);
           display.drawTextCentered(W / 2, 108, tmp);
         }
@@ -1480,7 +1488,7 @@ public:
           display.drawTextRightAlign(UI_RX(119), y, snr_s);
         }
       } else {
-        themeBigIcon(display, ICON_ADVERT, advert_icon, scanning ? UIColor::warning_txt : THEME_ACCENT);
+        themeBigIcon(display, ICON_DISCOVER, discover_icon, scanning ? UIColor::warning_txt : THEME_ACCENT);
         display.setTextSize(2);
         display.setColor(scanning ? UIColor::warning_txt : UIColor::primary_txt);
         display.drawTextCentered(W / 2, 83, scanning ? "Scanning..." : "Repeaters");

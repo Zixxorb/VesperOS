@@ -67,12 +67,163 @@ static void backlight(uint8_t level) {
   s_level = level;
 }
 
+// Page slides by the panel's own scrolling (SF32Display.cpp, slideTo). The ST7789 scrolls along
+// its 320 gate lines, which in this landscape mode run across the screen: VSCSAD = o shows memory
+// column (x + o) mod 320 at screen column x (or x - o: tdeck_scroll_sign). A slide then only
+// sends the strip of the incoming page that's newly in view and moves the scroll, instead of
+// sending both pages whole each step (~42 ms a step over SPI, 5 steps a slide, and the old
+// page's edge showed twice until the new part arrived: it looked stretched). Every other write
+// puts the scroll back to 0 first.
+// MADCTL: landscape (MV + MX). (ML, 0x10, reverses the refresh order and the scroll with it:
+// tried 2026-11-28, no use.)
+static uint8_t s_madctl = 0x60;
+static int s_scroll = 0;      // the scroll now (panel columns)
+static bool s_reveal = false; // writes are a slide's strips: keep the scroll
+extern "C" {
+volatile bool tdeck_hw_slide = true;  // (debug: remote.py hwslide 0 for the old slides)
+volatile int tdeck_scroll_sign = 1;   // (debug: remote.py scrollsign -1)
+}
+#ifdef TDECK_SHOT
+// debug firmware (remote.py panellog): every write, fill and scroll sent to the panel, timed, to
+// replay a slide on the PC (what the panel's memory and scroll were at each moment)
+struct PanelOp { uint32_t t0, t1; char op; uint16_t x0, y0, x1, y1; uint32_t ptr; uint16_t v; };
+#define PANEL_LOG_N 600
+static PanelOp* s_plog = nullptr;
+static int s_plog_n = 0;
+static bool s_plog_on = false;
+static void plog(char op, int x0, int y0, int x1, int y1, const void* ptr, uint16_t v, uint32_t t0) {
+  if (!s_plog_on || !s_plog || s_plog_n >= PANEL_LOG_N) return;
+  s_plog[s_plog_n++] = {t0, (uint32_t)micros(), op, (uint16_t)x0, (uint16_t)y0, (uint16_t)x1, (uint16_t)y1, (uint32_t)ptr, v};
+}
+void tdeck_panel_log_start() {
+  if (!s_plog) s_plog = (PanelOp*)malloc(sizeof(PanelOp) * PANEL_LOG_N);
+  s_plog_n = 0;
+  s_plog_on = true;
+}
+void tdeck_panel_log_dump() {  // "PLOG n", then a line per op, then "END"
+  s_plog_on = false;
+  Serial.printf("PLOG %d\n", s_plog_n);
+  for (int i = 0; i < s_plog_n; i++) {
+    const PanelOp& o = s_plog[i];
+    Serial.printf("%c %lu %lu %u %u %u %u %lx %u\n", o.op, (unsigned long)o.t0, (unsigned long)o.t1, o.x0, o.y0, o.x1, o.y1,
+                  (unsigned long)o.ptr, o.v);
+  }
+  Serial.println("END");
+}
+#define PLOG(op, x0, y0, x1, y1, ptr, v, t0) plog(op, x0, y0, x1, y1, ptr, v, t0)
+#else
+#define PLOG(op, x0, y0, x1, y1, ptr, v, t0)
+#endif
+static void scroll_to(int o) {
+  o %= TFT_W;
+  if (o < 0) o += TFT_W;
+  if (o == s_scroll) return;
+  if (s_scroll == 0) {  // the scroll area: all 320 lines, no fixed parts
+    const uint8_t def[] = {0, 0, (uint8_t)(TFT_W >> 8), (uint8_t)TFT_W, 0, 0};
+    command(0x33, def, 6);
+  }
+  uint32_t t0 = micros();
+  const uint8_t sa[] = {(uint8_t)(o >> 8), (uint8_t)o};
+  command(0x37, sa, 2);
+  s_scroll = o;
+  PLOG('S', 0, 0, 0, 0, nullptr, (uint16_t)o, t0);
+}
+// The line the panel is refreshing now (RDSCL, 45h): its SDO is on the shared MISO (LilyGo's
+// schematic, P2 pin 7). Read slowly (the ST7789's reads are slower than its writes). Raw: the
+// three bytes after the command.
+// Reads come back on SDA (the MOSI pin; the panel doesn't drive SDO in this mode): the command
+// through the SPI hardware, then SCK and MOSI by hand for `bits` clocks, MOSI as an input, then
+// both pins back to the SPI hardware. CS stays low throughout.
+static uint32_t read_reg_raw(uint8_t reg, int bits = 25) {
+  tdeck_spi.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(PIN_TFT_CS, LOW);
+  digitalWrite(TFT_DC, LOW);
+  tdeck_spi.transfer(reg);
+  digitalWrite(TFT_DC, HIGH);
+  pinMode(P_LORA_MOSI, INPUT);
+  pinMode(P_LORA_SCLK, OUTPUT);
+  digitalWrite(P_LORA_SCLK, LOW);
+  uint32_t v = 0;
+  for (int i = 0; i < bits; i++) {
+    digitalWrite(P_LORA_SCLK, HIGH);
+    v = (v << 1) | (digitalRead(P_LORA_MOSI) ? 1 : 0);
+    digitalWrite(P_LORA_SCLK, LOW);
+  }
+  digitalWrite(PIN_TFT_CS, HIGH);
+  spiAttachSCK(tdeck_spi.bus(), P_LORA_SCLK);
+  spiAttachMOSI(tdeck_spi.bus(), P_LORA_MOSI);
+  tdeck_spi.endTransaction();
+  return v;
+}
+static uint32_t read_scan_raw() { return read_reg_raw(0x45); }
+// The line being refreshed: 1..~325, held at 1 in the gap between frames (~1.4 ms; a frame is
+// ~17.4 ms). The answer has a dummy bit first (as the ID's: 0x858552). -1: no sensible answer.
+static int scan_line() {
+  int n = (int)((read_scan_raw() >> 8) & 0x3FF);
+  return n < 1000 ? n : -1;  // (all ones: no answer)
+}
+// Wait (at most max_us) until the refresh is on a line in [lo, hi]; false if it never was.
+extern "C" bool tdeck_panel_wait_line(int lo, int hi, uint32_t max_us) {
+  uint32_t t0 = micros();
+  int in_a_row = 0;  // two answers in a row in range (one can be misread)
+  for (;;) {
+    int n = scan_line();
+    if (n < 0) return false;
+    in_a_row = n >= lo && n <= hi ? in_a_row + 1 : 0;
+    if (in_a_row >= 2) return true;
+    if (micros() - t0 > max_us) return false;
+  }
+}
+// Until the start of the gap between frames: the last lines, then the gap (the scan line reads 1
+// through it). Without sensible answers from the panel: no waiting.
+extern "C" void tdeck_panel_wait_gap() {
+  if (tdeck_panel_wait_line(200, 1000, 40000)) tdeck_panel_wait_line(0, 1, 40000);
+}
+#ifdef TDECK_SHOT
+// remote.py scrolltest N: 10 px bars across the screen (white every 80 px, between them red,
+// orange, yellow, green, cyan, blue, magenta), then the scroll at N for 20 s (blocking), then back
+static void fill_cols(int x, int w, uint16_t color) {
+  const uint8_t ca[] = {(uint8_t)(x >> 8), (uint8_t)x, (uint8_t)((x + w - 1) >> 8), (uint8_t)(x + w - 1)};
+  const uint8_t ra[] = {0, 0, (uint8_t)((TFT_H - 1) >> 8), (uint8_t)(TFT_H - 1)};
+  command(0x2A, ca, 4);
+  command(0x2B, ra, 4);
+  static uint16_t chunk[TFT_W];
+  for (int i = 0; i < TFT_W; i++) chunk[i] = __builtin_bswap16(color);
+  begin_tx();
+  digitalWrite(TFT_DC, LOW);
+  tdeck_spi.write(0x2C);
+  digitalWrite(TFT_DC, HIGH);
+  for (int left = w * TFT_H; left > 0; left -= TFT_W) tdeck_spi.writeBytes((const uint8_t*)chunk, (left < TFT_W ? left : TFT_W) * 2);
+  end_tx();
+}
+void tdeck_panel_scroll_test(int n) {
+  static const uint16_t cols[] = {0xFFFF, 0xF800, 0xFC00, 0xFFE0, 0x07E0, 0x07FF, 0x001F, 0xF81F};
+  scroll_to(0);
+  for (int b = 0; b < TFT_W / 10; b++) fill_cols(b * 10, 10, cols[b % 8]);
+  scroll_to(n);
+  delay(20000);
+  scroll_to(0);
+}
+void tdeck_panel_madctl(uint8_t m) { s_madctl = m; command(0x36, &s_madctl, 1); }  // remote.py madctl 0x60/0x70
+void tdeck_panel_scan_test() {
+  Serial.printf("SCAN id04 %06lx st09 %06lx madctl0b %06lx\n", (unsigned long)read_reg_raw(0x04), (unsigned long)read_reg_raw(0x09), (unsigned long)read_reg_raw(0x0B));  // remote.py scantest: 60 readings with their times
+  uint32_t t[60], v[60];
+  for (int i = 0; i < 60; i++) { t[i] = micros(); v[i] = read_scan_raw(); delayMicroseconds(400); }
+  for (int i = 0; i < 60; i++) Serial.printf("SCAN %lu %06lx\n", (unsigned long)(t[i] - t[0]), (unsigned long)v[i]);
+  Serial.println("END");
+}
+#endif
+extern "C" void tdeck_panel_reveal(bool on) { s_reveal = on; }
+extern "C" void tdeck_panel_scroll(int o) { scroll_to(tdeck_scroll_sign >= 0 ? o : TFT_W - o); }
+
 static void set_window(rt_uint16_t x1, rt_uint16_t y1, rt_uint16_t x2, rt_uint16_t y2) {
   s_x0 = x1; s_y0 = y1; s_x1 = x2; s_y1 = y2;
 }
 
 // the panel wants each pixel high byte first; the frame buffers hold them little endian
 static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
+  uint32_t t_start = micros();
+  if (s_scroll && !s_reveal) scroll_to(0);  // (not a slide's strip: the frame as it is)
   const uint8_t ca[] = {(uint8_t)(s_x0 >> 8), (uint8_t)s_x0, (uint8_t)(s_x1 >> 8), (uint8_t)s_x1};
   const uint8_t ra[] = {(uint8_t)(s_y0 >> 8), (uint8_t)s_y0, (uint8_t)(s_y1 >> 8), (uint8_t)s_y1};
   command(0x2A, ca, 4);
@@ -96,6 +247,7 @@ static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
     }
   }
   end_tx();
+  PLOG('W', s_x0, s_y0, s_x1, s_y1, pixels, 0, t_start);
   if (s_done) s_done(&tdeck_lcd_device, (void*)pixels);
 }
 
@@ -111,8 +263,8 @@ rt_err_t rt_device_set_tx_complete(rt_device_t, rt_err_t (*done)(rt_device_t, vo
 void HAL_LCDC_WriteU32Reg(LCDC_HandleTypeDef*, uint32_t cmd, uint8_t* data, int n) {
   uint8_t reg = (cmd >> 8) & 0xFF;
   if (reg == 0x36 && n == 1) {  // MADCTL: the SF32's rotations are from its panel's portrait;
-    // the T-Deck's own landscape is 0x60. Its quarter turns: (not used yet: rotation 0 only)
-    uint8_t m = 0x60;
+    // the T-Deck's own landscape is 0x60 (+ ML: s_madctl). Its quarter turns: (not used yet: rotation 0 only)
+    uint8_t m = s_madctl;
     command(0x36, &m, 1);
     return;
   }
@@ -150,11 +302,18 @@ static const uint8_t TUNING[] = {  // group, command, length, data
 
 static void panel_setup() {
   command(0x01); delay(150);                         // software reset
+  s_scroll = 0;                                      // (the reset clears the scroll)
   command(0x11); delay(120);                         // out of sleep
   const uint8_t colmod = 0x55;  command(0x3A, &colmod, 1);  // 16 bits per pixel
-  const uint8_t madctl = 0x60;  command(0x36, &madctl, 1);  // landscape
+  command(0x36, &s_madctl, 1);                       // landscape (s_madctl)
   for (size_t i = 0; i < sizeof(TUNING); i += 3 + TUNING[i + 2])
     if (TUNING[i] & s_tuning) command(TUNING[i + 1], &TUNING[i + 3], TUNING[i + 2]);
+  // A long gap between frames, for page slides (SF32Display.cpp, slideTo): the strip changing
+  // page and the scroll are both sent in it, while the panel draws nothing. Porches 127 + 127
+  // lines (default 12 + 12) at a faster line rate (FRCTRL2 RTNA 1, default 15): a frame of
+  // 574 lines of ~26.6 us, ~15.3 ms (65 Hz), ~6.8 ms of it the gap.
+  { const uint8_t porch[] = {0x7F, 0x7F, 0x00, 0x33, 0x33}; command(0xB2, porch, 5); }
+  { const uint8_t frctrl = 0x01; command(0xC6, &frctrl, 1); }
   command(0x21);                                     // inversion on (this IPS panel needs it)
   command(0x13);                                     // normal mode
 }

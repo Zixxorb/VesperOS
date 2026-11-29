@@ -13,6 +13,11 @@ ENV=tdeck_debug ./flash.sh). Steps run in order:
   sdls /PATH             a folder on the microSD card
   sdcat /PATH            a file on the microSD card, as text
   tune N                 the panel's tuning groups N (TDeckPanel.cpp), to compare colours
+  anim                   the last slide: its time and frames
+  plogon, plog FILE      log what's sent to the panel (writes, fills, scrolls), then save it
+  hwslide 0|1            sideways slides the old way (0) or by the panel's scrolling (1)
+  scrollsign 1|-1        which way the panel's scrolling moves
+  madctl 0x70|0x60       the panel's refresh order: left to right (0x70) or right to left
   .                      wait 1.2 s
 e.g. remote.py press . up . shot ../shots/menu.png"""
 import glob, os, sys, time
@@ -125,6 +130,28 @@ while i < len(args):
         i += 2
     elif a == "tune":
         s.write(b"tune %s\n" % args[i + 1].encode()); answer("OK"); i += 2
+    elif a in ("hwslide", "scrollsign", "madctl"):
+        s.write(b"%s %s\n" % (a.encode(), args[i + 1].encode())); answer("OK"); i += 2
+    elif a == "scantest":
+        s.reset_input_buffer(); s.write(b"scantest\n")
+        while True:
+            l = s.readline().decode("ascii", "replace").strip()
+            if not l or l == "END": break
+            if l.startswith("SCAN"): print(l)
+        i += 1
+    elif a == "plogon":
+        s.write(b"plogon\n"); answer("OK"); i += 1
+    elif a == "plog":  # the panel log, to a file
+        s.reset_input_buffer(); s.write(b"plog\n")
+        lines = [answer("SHOWN ")]
+        lines.append(answer("PLOG "))
+        while True:
+            l = s.readline().decode("ascii", "replace").strip()
+            if not l or l == "END": break
+            lines.append(l)
+        open(args[i + 1], "w").write("\n".join(lines) + "\n"); print("saved", args[i + 1], len(lines) - 2, "ops"); i += 2
+    elif a == "anim":
+        s.reset_input_buffer(); s.write(b"anim\n"); print(answer("ANIM ")); i += 1
     elif a == "fakemsg":
         s.write(b"fakemsg\n"); answer("OK"); i += 1
     elif a == "fakemeet":

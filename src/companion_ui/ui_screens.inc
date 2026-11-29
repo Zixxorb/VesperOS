@@ -355,6 +355,9 @@ public:
       row("Up for", tmp);
       if (v[1] > 0) sprintf(tmp, "%ld.%02ld V  %d%%", v[1] / 1000, (v[1] % 1000) / 10, (int)sf32OwnPercentF((uint16_t)v[1]));
       else strcpy(tmp, "none");
+#ifdef VESPER_TDECK
+      if (v[1] >= 4300) strcpy(tmp, "on USB");  // (the USB supply, not the battery: TDeckBoard.h)
+#endif
       row("Battery", tmp);
       static const char* const chg[] = {"not charging", "pre-charge", "charging", "charged"};
       if (v[2] < 0) strcpy(tmp, "unknown");

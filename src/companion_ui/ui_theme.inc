@@ -243,7 +243,7 @@ static int sf32ShownPercent(uint16_t mv) {
 #endif
 
 // ---- icons in the Glass style: drawn as smooth strokes, the big ones on a round pane ----
-enum ThemeIcon { ICON_ADVERT, ICON_POWER, ICON_BLUETOOTH, ICON_BLUETOOTH_OFF, ICON_BOT };
+enum ThemeIcon { ICON_ADVERT, ICON_POWER, ICON_BLUETOOTH, ICON_BLUETOOTH_OFF, ICON_BOT, ICON_DISCOVER, ICON_SIGNAL };
 
 static void iconArc(SF32Display& d, float cx, float cy, float r, float from_deg, float to_deg, float width) {
   const int N = 18;
@@ -258,6 +258,69 @@ static void iconArc(SF32Display& d, float cx, float cy, float r, float from_deg,
 
 // The icons used big on a page: a pane and strokes in Glass, the bitmap otherwise. In the
 // colour given; greys would be lost on glass, so they go a step lighter.
+#ifdef VESPER_TDECK
+// (T-Deck: always the strokes, 1.4x to the bitmap's size: the 32 px bitmap at 1.5 comes out at
+// 2.8 panel px per pixel there, so its rows and columns are uneven, 2 and 3 px.)
+static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, const uint8_t* bits, ColorVal color) {
+  SF32Display& d = (SF32Display&)display;
+  const bool glass = d.glassOn();
+  const float k = 1.4f, cx = UI_CX, cy = 54;
+  auto line = [&](float x0, float y0, float x1, float y1, float w) {
+    d.drawLineAA(cx + x0 * k, cy + y0 * k, cx + x1 * k, cy + y1 * k, w * k);
+  };
+  auto arc = [&](float dy, float r, float a0, float a1, float w) { iconArc(d, cx, cy + dy * k, r * k, a0, a1, w * k); };
+  if (glass) {
+    d.glassBadge(UI_CX - 26, 28, 52);
+    display.setColor(color == UIColor::secondary_txt ? UIColor::primary_txt : (color == THEME_DIM ? UIColor::secondary_txt : color));
+  } else {
+    display.setColor(color);
+  }
+  switch (icon) {
+    case ICON_ADVERT:
+      line(0, 0, 0, 0, 6.5f);
+      arc(0, 10, 52, 128, 2.6f);
+      arc(0, 10, -52, -128, 2.6f);
+      arc(0, 17, 56, 124, 2.6f);
+      arc(0, 17, -56, -124, 2.6f);
+      break;
+    case ICON_POWER:
+      arc(1, 13, 38, 322, 3);
+      line(0, -15, 0, -2, 3);
+      break;
+    case ICON_BLUETOOTH_OFF:
+      line(-13, -13, 13, 13, 2.6f);
+      // fall through: the same symbol, struck out
+    case ICON_BLUETOOTH:
+      line(-8, -8, 8, 8, 2.8f);
+      line(8, 8, 0, 16, 2.8f);
+      line(0, 16, 0, -16, 2.8f);
+      line(0, -16, 8, -8, 2.8f);
+      line(8, -8, -8, 8, 2.8f);
+      break;
+    case ICON_BOT:
+      line(-12, -6, 12, -6, 2.6f);
+      line(12, -6, 12, 12, 2.6f);
+      line(12, 12, -12, 12, 2.6f);
+      line(-12, 12, -12, -6, 2.6f);
+      line(0, -6, 0, -13, 2.6f);
+      line(0, -15, 0, -15, 4.5f);
+      line(-5, 1, -5, 1, 4.5f);
+      line(5, 1, 5, 1, 4.5f);
+      line(-4, 7, 4, 7, 2);
+      break;
+    case ICON_DISCOVER:  // a magnifying glass
+      iconArc(d, cx - 3 * k, cy - 3 * k, 8.5f * k, 0, 360, 3 * k);
+      line(3.6f, 3.6f, 10.5f, 10.5f, 4.2f);
+      break;
+    case ICON_SIGNAL:  // signal bars
+      line(-9, 7, -9, 9, 4);
+      line(-3, 2, -3, 9, 4);
+      line(3, -3, 3, 9, 4);
+      line(9, -8, 9, 9, 4);
+      break;
+  }
+}
+#else
 static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, const uint8_t* bits, ColorVal color) {
   SF32Display& d = (SF32Display&)display;
   if (!d.glassOn()) {
@@ -301,8 +364,19 @@ static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, const uint8_t* 
       d.drawLineAA(cx + 5, cy + 1, cx + 5, cy + 1, 4.5f);
       d.drawLineAA(cx - 4, cy + 7, cx + 4, cy + 7, 2);
       break;
+    case ICON_DISCOVER:  // a magnifying glass
+      iconArc(d, cx - 3, cy - 3, 8.5f, 0, 360, 3);
+      d.drawLineAA(cx + 3.6f, cy + 3.6f, cx + 10.5f, cy + 10.5f, 4.2f);
+      break;
+    case ICON_SIGNAL:  // signal bars
+      d.drawLineAA(cx - 9, cy + 7, cx - 9, cy + 9, 4);
+      d.drawLineAA(cx - 3, cy + 2, cx - 3, cy + 9, 4);
+      d.drawLineAA(cx + 3, cy - 3, cx + 3, cy + 9, 4);
+      d.drawLineAA(cx + 9, cy - 8, cx + 9, cy + 9, 4);
+      break;
   }
 }
+#endif
 
 // The small charging bolt (8 x 8 at x, y) and the unread envelope (16 x 12): smooth in Glass.
 static void themeBolt(DisplayDriver& display, int x, int y) {

@@ -69,6 +69,29 @@ void tdeck_shot_poll() {
     line[n] = 0;
     n = 0;
     if (strcmp(line, "shot") == 0) shot();
+    else if (strncmp(line, "hwslide ", 8) == 0) {  // sideways slides by the panel's scrolling (1) or the old way (0)
+      extern volatile bool tdeck_hw_slide;
+      tdeck_hw_slide = atoi(line + 8) != 0;
+      Serial.println("OK");
+    } else if (strncmp(line, "scrollsign ", 11) == 0) {  // which way the panel's scroll moves (1 / -1)
+      extern volatile int tdeck_scroll_sign;
+      tdeck_scroll_sign = atoi(line + 11) < 0 ? -1 : 1;
+      Serial.println("OK");
+    }
+    else if (strncmp(line, "scrolltest ", 11) == 0) { extern void tdeck_panel_scroll_test(int); tdeck_panel_scroll_test(atoi(line + 11)); Serial.println("OK"); }
+    else if (strncmp(line, "madctl ", 7) == 0) { extern void tdeck_panel_madctl(uint8_t); tdeck_panel_madctl((uint8_t)strtoul(line + 7, NULL, 0)); Serial.println("OK"); }
+    else if (strcmp(line, "scantest") == 0) { extern void tdeck_panel_scan_test(); tdeck_panel_scan_test(); }
+    else if (strcmp(line, "plogon") == 0) { extern void tdeck_panel_log_start(); tdeck_panel_log_start(); Serial.println("OK"); }
+    else if (strcmp(line, "plog") == 0) {
+      extern void tdeck_panel_log_dump();
+      extern uint16_t* volatile sf32_shown_fb;
+      Serial.printf("SHOWN %lx\n", (unsigned long)sf32_shown_fb);
+      tdeck_panel_log_dump();
+    }
+    else if (strcmp(line, "anim") == 0) {  // the last slide: how long, how many frames (SF32Display.cpp)
+      extern volatile uint32_t sf32_anim_ms, sf32_anim_frames, sf32_drag_sends;
+      Serial.printf("ANIM %u ms %u frames %u drag\n", (unsigned)sf32_anim_ms, (unsigned)sf32_anim_frames, (unsigned)sf32_drag_sends);
+    }
     else if (strncmp(line, "color", 5) == 0) {  // "color" or "color N": the colour preset
       extern void tdeck_panel_resend();
       if (line[5] == ' ') { tdeckColorSet(atoi(line + 6)); tdeck_panel_resend(); }

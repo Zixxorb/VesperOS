@@ -812,6 +812,11 @@ bool MenuScreen::handleInput(char c) {
 #define PAGE_DRAG_FLICK  0.35f  // panel px per ms
 #define PAGE_SWIPE_MIN   60     // panel px: a quick touch this far is a swipe, whatever was shown
 #define PAGE_SWIPE_MS    350
+#ifdef VESPER_TDECK
+#define PAGE_PANEL_W     320    // the panel's width: a page is dragged at most this far
+#else
+#define PAGE_PANEL_W     480
+#endif
 #define MENU_SWIPE_MIN   60     // panel px up or down on a page: the menu opens, finger still down
 // The Games page: a finger moving over the pet strokes it (a pet every ~70 px of movement).
 // Taken over at once, so the stroke doesn't also open a menu or count as a tap.
@@ -875,7 +880,7 @@ void UITask::pageDrag() {
     int dx = touch_input.fingerX() - touch_input.fingerX0();
     int off = abs(dx) - PAGE_DRAG_SLOP;  // from where it took hold: no jump
     if (off < 0) off = 0;
-    if (off > 478) off = 478;
+    if (off > PAGE_PANEL_W - 2) off = PAGE_PANEL_W - 2;
     int dir = dx < 0 ? 1 : -1;  // finger going left: the next page
     if (dir != _drag_dir && off > 0) {  // the page on this side, drawn once
       if (_drag_dir) h->dragStep(-_drag_dir);
@@ -916,7 +921,7 @@ void UITask::pageDrag() {
   if (v == 0 && ms > 0) v = (float)dx / ms;
   bool flick = _drag_dir > 0 ? v < -PAGE_DRAG_FLICK : v > PAGE_DRAG_FLICK;
   bool back_flick = _drag_dir > 0 ? v > PAGE_DRAG_FLICK : v < -PAGE_DRAG_FLICK;
-  bool past = dir == _drag_dir && abs(dx) - PAGE_DRAG_SLOP > 480 / 3;
+  bool past = dir == _drag_dir && abs(dx) - PAGE_DRAG_SLOP > PAGE_PANEL_W / 3;
   bool commit = !back_flick && (flick || past || (quick && dir == _drag_dir));
   d->dragSettle(_drag_off, _drag_dir > 0, commit);
   if (commit) touch_input.click(2);
