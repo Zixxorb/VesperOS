@@ -39,7 +39,7 @@ static bool tidyFind() {
   if (!s_tidy_names) { free(keys); return false; }
   s_tidy_n = 0;
   int seen = 0;
-  DIR* d = opendir("/spiffs/bl");
+  DIR* d = opendir("/littlefs/bl");
   if (d) {
     struct dirent* e;
     while ((e = readdir(d)) != NULL && s_tidy_n < TIDY_MAX) {

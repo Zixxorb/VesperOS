@@ -18,6 +18,7 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include "compat/rtthread.h"
 #include <SPIFFS.h>
 #include <sys/stat.h>
+#include <mbedtls/sha256.h>
 #include <stdio.h>
 #include <SD.h>
 #include <WiFi.h>
@@ -84,9 +85,20 @@ void tdeck_shot_poll() {
     }
     else if (strncmp(line, "scrolltest ", 11) == 0) { extern void tdeck_panel_scroll_test(int); tdeck_panel_scroll_test(atoi(line + 11)); Serial.println("OK"); }
     else if (strncmp(line, "madctl ", 7) == 0) { extern void tdeck_panel_madctl(uint8_t); tdeck_panel_madctl((uint8_t)strtoul(line + 7, NULL, 0)); Serial.println("OK"); }
+    else if (strcmp(line, "idhash") == 0) {  // the identity file's SHA-256 only (never its contents): did it survive?
+      File f = SPIFFS.open("/identity/_main.id", "r");
+      uint8_t buf[128], h[32];
+      size_t n = f ? f.read(buf, sizeof(buf)) : 0;
+      if (f) f.close();
+      mbedtls_sha256(buf, n, h, 0);
+      Serial.printf("IDHASH %u ", (unsigned)n);
+      for (uint8_t b : h) Serial.printf("%02x", b);
+      Serial.println();
+    }
+    else if (strcmp(line, "fsdry") == 0) { extern void tdeckStorageDryRun(); tdeckStorageDryRun(); }
     else if (strcmp(line, "fsbench") == 0) {  // where opening a data file spends its time
       for (const char* f : {"/contacts3", "/sf32_ui", "/sf32_snd"}) {
-        char full[48]; snprintf(full, sizeof(full), "/spiffs%s", f);
+        char full[48]; snprintf(full, sizeof(full), "/littlefs%s", f);
         struct stat st; unsigned long t0 = micros();
         int r1 = stat(full, &st); unsigned long t1 = micros();
         FILE* fp = fopen(full, "r"); unsigned long t2 = micros(); if (fp) fclose(fp);

@@ -69,6 +69,17 @@ card, backup, reboot.)
 Logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32
 with an MBR partition table: the T-Deck reads neither exFAT nor GPT.
 
+## Storage
+
+The data (identity, contacts, channels, settings) is on LittleFS, like the SF32's. It was SPIFFS
+until 2026-11-29: SPIFFS scanned its whole 3.4 MB partition to find a file (0.1-0.4 s each
+time), which showed as pauses whenever something was saved. The first start of a firmware from
+then on moved the files over once (src/tdeck/TDeckStorage.cpp: every file read, the partition
+reformatted, every file written back and compared; it stops rather than start the mesh if
+anything isn't right, so a new identity is never made by accident). Going back to an older
+firmware needs the SPIFFS copy written back first (board-logs/, esptool at 0xC90000).
+`flash.sh` still saves the partition before flashing; `unpack_data.py` reads a copy.
+
 ## Power
 
 At 0 % (3.4 V on battery, three readings 10 s apart) it saves its data, shows "Battery empty"

@@ -133,6 +133,13 @@ while i < len(args):
         s.write(b"tune %s\n" % args[i + 1].encode()); answer("OK"); i += 2
     elif a in ("hwslide", "scrollsign", "madctl"):
         s.write(b"%s %s\n" % (a.encode(), args[i + 1].encode())); answer("OK"); i += 2
+    elif a in ("fsdry", "fsbench"):  # the data partition: what a move to LittleFS would take / open timings
+        s.reset_input_buffer(); s.write(b"%s\n" % a.encode())
+        while True:
+            l = s.readline().decode("ascii", "replace").strip()
+            if not l or l == "END": break
+            print(l)
+        i += 1
     elif a == "tidygo":
         s.write(b"tidygo\n"); answer("OK"); i += 1
     elif a == "sdbackup":

@@ -2,6 +2,7 @@
 #include "TDeckBoard.h"
 #include <esp_heap_caps.h>
 #include "TDeckContacts.h"
+#include "TDeckStorage.h"
 #include <SPIFFS.h>
 #include "SF32RTCClock.h"
 #include "TDeckDevices.h"
@@ -43,6 +44,11 @@ static void checkPowerOnHold() {
   }
 }
 
+static bool storageOnUsb() { return board.isExternalPowered(); }
+static void storageNote(const char* title, const char* line) {  // (the screen isn't up yet: serial)
+  Serial.printf("%s: %s\n", title, line);
+}
+
 void TDeckBoard::begin() {
   checkPowerOnHold();
   // Allocations over 256 bytes go to the 8 MB PSRAM, not the ~320 KB internal RAM (the
@@ -74,6 +80,9 @@ void TDeckBoard::begin() {
   // Bring-up: give a USB serial monitor up to 2 s to connect, so the boot messages are seen.
   for (uint32_t t = millis(); !Serial && millis() - t < 2000; ) delay(10);
 
+  // the data partition: LittleFS, moved over from SPIFFS once (TDeckStorage.cpp); never returns
+  // if it can't be made safe, so MeshCore never starts on an empty partition
+  _storage = tdeckStorageBegin(storageOnUsb, storageNote);
   tdeckTrimContacts();  // before MeshCore loads them (see TDeckContacts.h)
   tdeckKeysBegin();
 }
@@ -118,6 +127,13 @@ void TDeckBoard::loop() {
       case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: logEvent("restarted: watchdog"); break;
       case ESP_RST_BROWNOUT: logEvent("restarted: power dip"); break;
       default: break;
+    }
+    if (_storage.moved) {  // the data partition moved to LittleFS just now (TDeckStorage.cpp)
+      char extra[48];
+      snprintf(extra, sizeof(extra), "%d files, %u KB, %lu s", _storage.files, (unsigned)(_storage.bytes / 1024), _storage.ms / 1000);
+      logEvent("Storage moved to LittleFS", extra);
+    } else if (_storage.fresh) {
+      logEvent("Storage: new LittleFS");
     }
     checkBattery(true);
   }

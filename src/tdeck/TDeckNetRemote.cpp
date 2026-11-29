@@ -181,6 +181,17 @@ static bool hexBytes(const char* hex, uint8_t* out, size_t n) {
 }
 
 // ---- commands ----
+static void lsDir(const char* path) {  // "ls": every file, folders included (not the identity)
+  File d = SPIFFS.open(path);
+  if (!d || !d.isDirectory()) return;
+  char l[96];
+  for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+    if (f.isDirectory()) { char sub[64]; strncpy(sub, f.path(), sizeof(sub) - 1); sub[sizeof(sub) - 1] = 0; f.close(); lsDir(sub); continue; }
+    snprintf(l, sizeof(l), "%s %u", f.path(), (unsigned)f.size());
+    sendText(l);
+  }
+}
+
 static void command(const char* in) {
   char line[256];  // (a copy: answers reuse the frame buffer)
   snprintf(line, sizeof(line), "%s", in);
@@ -204,12 +215,7 @@ static void command(const char* in) {
     for (const char* c = line + 5; *c; c++) tdeckKeysInjectChar(*c);
     sendText("OK");
   } else if (strcmp(line, "ls") == 0) {
-    File root = SPIFFS.open("/");
-    char l[96];
-    for (File f = root.openNextFile(); f; f = root.openNextFile()) {
-      snprintf(l, sizeof(l), "%s %u", f.path(), (unsigned)f.size());
-      sendText(l);
-    }
+    lsDir("/");  // (LittleFS has real folders: each one listed in turn)
     sendText("END");
   } else if (strncmp(line, "cat /", 5) == 0) {
     if (refused(line + 4)) { sendText("ERR refused"); return; }

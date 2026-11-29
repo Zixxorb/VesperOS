@@ -8,6 +8,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <helpers/ESP32Board.h>
+#include "TDeckStorage.h"
 
 #define PIN_VBAT_READ 4  // battery through a 1:2 divider
 
@@ -64,6 +65,7 @@ public:
 
 private:
   bool _cpu_low = false, _boot_done = false;
+  TDeckStorageResult _storage = {};  // the data partition at start-up (logged once the clock is up)
   uint8_t _low_batt_count = 0;
   bool _rail_usb = false;            // the last supply reading said USB (isExternalPowered)
   unsigned long _rail_at = 0;        // when (read at most once a second)

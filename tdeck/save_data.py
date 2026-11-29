@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Save the T-Deck's data partition (SPIFFS: identity, contacts, channels, settings) before a
-flash.   save_data.py PORT OUT_DIR
+"""Save the T-Deck's data partition (LittleFS since 2026-11-29, SPIFFS before: identity, contacts,
+channels, settings) before a flash. unpack_data.py reads a copy.   save_data.py PORT OUT_DIR
 
 Reading all 3.4 MB over the T-Deck's USB takes ~6 minutes, so it's saved at most once a day
 (the user's choice, 2026-11-21: flashing the app never writes the data partition): if today's
@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.expanduser("~/.platformio/packages/tool-esptoolpy"))
 import esptool  # noqa: E402
 
-DATA_OFFSET = 0xC90000  # spiffs in default_16MB.csv
+DATA_OFFSET = 0xC90000  # the "spiffs" partition in default_16MB.csv (it holds LittleFS now)
 DATA_SIZE = 0x360000
 
 
