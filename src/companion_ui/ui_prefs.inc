@@ -47,7 +47,8 @@ void UITask::resumeOrReset() {
 #define SF32_UI_PREFS_MAGIC_V25 0x53465549  // "SFUI": + low power mode (on, auto level)
 #define SF32_UI_PREFS_MAGIC_V26 0x5346554A  // "SFUJ": + Glass tilt light
 #define SF32_UI_PREFS_MAGIC_V27 0x5346554B  // "SFUK": + pet sounds; the Games page before Power (its hide bit moved)
-#define SF32_UI_PREFS_MAGIC     0x5346554C  // "SFUL": + resend
+#define SF32_UI_PREFS_MAGIC_V28 0x5346554C  // "SFUL": + resend
+#define SF32_UI_PREFS_MAGIC     0x5346554D  // "SFUM": + the T-Deck's keyboard light (in what was padding: the same size)
 
 static const uint8_t  BRIGHTNESS_STEPS[] = {25, 50, 80, 100};
 static const uint16_t TIMEOUT_SECS[] = {15, 30, 60, 300, 0};  // 0 = on while on USB power (else 60 s)
@@ -58,6 +59,9 @@ void UITask::loadUIPrefs() {
   int n = f ? f.read((uint8_t*)&p, sizeof(p)) : 0;
   if (n == sizeof(p) && p.magic == SF32_UI_PREFS_MAGIC) {
     _ui_prefs = p;
+  } else if (n >= 55 && p.magic == SF32_UI_PREFS_MAGIC_V28) {  // up to resend (kb_light was padding: anything)
+    _ui_prefs = p;
+    _ui_prefs.kb_light = SF32UIPrefs().kb_light;
   } else if (n >= 54 && p.magic == SF32_UI_PREFS_MAGIC_V27) {  // up to pet_sound
     _ui_prefs = p;
     _ui_prefs.resend = SF32UIPrefs().resend;
@@ -222,6 +226,7 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.batt_graph >= NUM_BATT_GRAPH) _ui_prefs.batt_graph = SF32UIPrefs().batt_graph;
   if (_ui_prefs.batt_warn >= NUM_BATT_WARN) _ui_prefs.batt_warn = SF32UIPrefs().batt_warn;
   if (_ui_prefs.chg_limit >= NUM_CHG_LIMITS) _ui_prefs.chg_limit = 0;
+  if (_ui_prefs.kb_light > 2) _ui_prefs.kb_light = SF32UIPrefs().kb_light;  // (older files: what was padding)
   applyBattery();
   applyStyle();
 #ifdef SF32_RAINBOW_TEST

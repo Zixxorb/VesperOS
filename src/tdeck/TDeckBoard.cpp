@@ -200,6 +200,8 @@ void TDeckBoard::powerOff() {
   rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);  // (the radio stays deselected, asleep)
   // the peripherals' power (keyboard, touch, backlight, trackball sensors, microSD, amplifier)
   // off: their pins first to inputs, so nothing feeds them through a pin meanwhile
+  extern void tdeck_sound_off();
+  tdeck_sound_off();  // (the speaker's I2S pins too)
   for (int pin : {PIN_TFT_CS, PIN_SD_CS, 11 /* TFT DC */, 42 /* backlight */}) pinMode(pin, INPUT);
   digitalWrite(PIN_PERF_POWERON, LOW);
   Serial.flush();

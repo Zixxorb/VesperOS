@@ -22,6 +22,14 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
 
+## Sound and the keyboard light
+
+- **Sound**: the speaker plays the same sounds as the SF32 (Settings > Sound: themes, message
+  chimes, events, taps). Keyboard keys play the tap sound too (not the trackball).
+- **Keyboard light** (Settings > Screen > Display): Off, On (lit while the screen is on, as
+  bright as the screen) or Night (the same, only in Night mode's hours). Alt+B still toggles it
+  by hand. It needs the keyboard's own firmware from December 2024 or later.
+
 ## Wi-Fi: the clock and time zone (Settings > Wi-Fi)
 
 Wi-Fi is off except for a few seconds while it's used. It sets the clock from the internet:

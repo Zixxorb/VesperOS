@@ -78,6 +78,19 @@ static char ballKey() {
   return keys[best];
 }
 
+#define KB_LIGHT_CMD 0x01  // the keyboard firmware's backlight duty (Keyboard_ESP32C3.ino)
+void tdeckKeyboardLight(uint8_t duty, bool resend) {
+  static int sent = -1;
+  if (!resend && duty == sent) return;
+  if (!keyboardThere()) return;
+  Wire.beginTransmission(KB_ADDR);
+  Wire.write(KB_LIGHT_CMD);
+  Wire.write(duty);
+  if (Wire.endTransmission() == 0) sent = duty;
+}
+
+static bool s_key_press = false;
+bool tdeckTakeKeyPress() { bool p = s_key_press; s_key_press = false; return p; }
 static bool s_text = false;
 static char s_chars[16];
 static uint8_t s_chars_n = 0;
@@ -101,6 +114,7 @@ static char keyboardKey() {
   if (Wire.requestFrom(KB_ADDR, 1) != 1) return 0;
   char k = Wire.read();
   if (s_flush) { s_flush = false; return 0; }
+  if (k) s_key_press = true;  // (a real key: the UI plays its tap sound, tdeckTakeKeyPress)
   if (s_text) {  // typing: the character itself (tdeckTakeChar), nothing for navigation
     char t = k == '\n' ? '\r' : k;
     if ((t >= 32 && t < 127) || t == '\b' || t == '\r') {

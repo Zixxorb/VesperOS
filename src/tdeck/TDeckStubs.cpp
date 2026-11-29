@@ -1,32 +1,12 @@
 // The SF32 parts the companion UI uses that the T-Deck doesn't have yet, as silent stand-ins,
 // so the UI runs while they're ported one by one (the order in tdeck-port-research.md):
-//   SF32Sound: the I2S speaker (step 6: silent, the same theme and chime names)
 //   SF32Motion: the T-Deck has no motion sensor (never ready: lift to wake etc. stay off)
 //   SF32UsbInterface: the USB app link (later: off)
 // and the SF32 main loop's pacing variables (TDeckBoard::loop paces the loop with them).
 #include <Arduino.h>
-#include "SF32Sound.h"
 #include "SF32Motion.h"
 #include "SF32TouchInput.h"  // (touch_input: the shared SF32TouchInput.cpp, over TDeckTouch.cpp)
 #include "SF32UsbInterface.h"
-
-// ---- sound: silent ----
-SF32Sound sound;
-static const char* const THEME_NAMES[SF32Sound::THEMES] = {"Classic", "Soft", "Retro", "Nature"};
-static const uint8_t THEME_TAPS[SF32Sound::THEMES] = {1, 4, 3, 4};
-static const char* const CHIME_NAMES[SF32Sound::CHIMES + 1] = {"Theme", "Chime", "Note", "Marimba", "Ding-dong", "Ping", "Retro", "Bird", "Drop", "Bubbles", "Blip"};
-const char* SF32Sound::themeName(int t) { return THEME_NAMES[(t < 0 || t >= THEMES) ? 0 : t]; }
-int SF32Sound::themeTap(int t) { return THEME_TAPS[(t < 0 || t >= THEMES) ? 0 : t]; }
-const char* SF32Sound::chimeName(int c) { return CHIME_NAMES[(c < 0 || c > CHIMES) ? 0 : c]; }
-void SF32Sound::setTheme(int, int, int) {}
-void SF32Sound::previewChime(int, Volume) {}
-void SF32Sound::chime(Chime, Volume) {}
-void SF32Sound::tone(uint16_t, uint16_t, Volume, uint8_t) {}
-void SF32Sound::keepOpen(bool, Volume) {}
-void SF32Sound::powerSave(bool) {}
-bool SF32Sound::ready() { return true; }
-bool SF32Sound::playing() { return false; }
-bool SF32Sound::running() { return false; }
 
 // ---- motion: none on the T-Deck ----
 SF32Motion motion;

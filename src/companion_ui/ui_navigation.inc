@@ -192,6 +192,10 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Timeout", ACT_SET_TIMEOUT, tmp);
     m->add("Always-on", ACT_SET_AOD, _ui_prefs.aod ? "On" : "Off");
     m->add("Tap to wake", ACT_TAP_WAKE, _ui_prefs.tap_wake ? "On" : "Off");  // off: button A wakes it (saves battery)
+#ifdef VESPER_TDECK
+    static const char* const KB_LIGHT_NAMES[] = {"Off", "On", "Night"};  // lit with the screen; Night: in night hours only
+    m->add("Keyboard light", ACT_KB_LIGHT, KB_LIGHT_NAMES[_ui_prefs.kb_light % 3]);
+#endif
     static const char* const ROT_NAMES[] = {"Normal", "Flipped", "Auto", "Right", "Left"};  // by stored value
     m->add("Rotation", ACT_ROTATION, ROT_NAMES[_ui_prefs.rotation % 5]);
     m->add("Back", ACT_MENU_BACK);
@@ -500,6 +504,13 @@ void UITask::menuAction(uint8_t action) {
       _menu_return = NULL;
       gotoHomeScreen();
       break;
+#ifdef VESPER_TDECK
+    case ACT_KB_LIGHT:  // Off, On (with the screen), Night (with the screen, in Night mode's hours)
+      _ui_prefs.kb_light = (_ui_prefs.kb_light + 1) % 3;
+      saveUIPrefs();
+      openMenu(_menu_kind);
+      break;
+#endif
     case ACT_SET_BRIGHTNESS:
       _ui_prefs.brightness_idx = (_ui_prefs.brightness_idx + 1) % sizeof(BRIGHTNESS_STEPS);
       applyBrightness();
