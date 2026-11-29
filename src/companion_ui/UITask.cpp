@@ -38,6 +38,7 @@
 #include "SF32Motion.h"
 #include "SF32UsbInterface.h"
 #ifdef VESPER_TDECK
+#include "TDeckBLE.h"
 #include "TDeckKeys.h"
 #endif
 #include <helpers/MultiSerialInterface.h>
@@ -1013,6 +1014,7 @@ void UITask::loop() {
 #endif
 
 #ifdef VESPER_TDECK  // the T-Deck's trackball rolling and keyboard (src/tdeck/TDeckKeys.cpp)
+  tdeck_ble.loop();  // advertising: fast for a moment after a phone leaves, then slow
   // a keyboard key (typing included; not the trackball): the tap sound, as a touch has, while
   // the screen is on (a key that wakes it is silent, as a waking touch is)
   if (tdeckTakeKeyPress() && tapSnd() && !_aod && _display && _display->isOn()) sound.tap(tapSnd(), tapVolume());

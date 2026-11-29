@@ -11,11 +11,18 @@ public:
   void openPairing(unsigned long ms) { _pair_until = (millis() + ms) | 1; }
   bool pairingOpen() const { return _pair_until && (long)(_pair_until - millis()) > 0; }
   unsigned long pairingLeftMs() const { return pairingOpen() ? _pair_until - millis() : 0; }
-  void setSlowAdvertising(bool slow) { _slow_adv = slow; }  // (power work: later)
+  // Advertising as the SF32's: every 30 ms for 30 s after start-up or a phone leaving (phones
+  // find it quickly), then every 500 ms (2 s in low power mode) until one connects. MeshCore's
+  // ESP32 interface left the library's 20-40 ms on all the time. (Main loop: loop().)
+  void setSlowAdvertising(bool slow) { _slow_adv = slow; _adv_ms = 0; }
   void setSlowLink(bool slow) { _slow_link = slow; }
+  void loop();
 private:
   unsigned long _pair_until = 0;
   bool _slow_adv = false, _slow_link = false;
+  bool _was_connected = true;      // (as if a phone just left: fast first)
+  unsigned long _fast_until = 0;   // advertising fast until then
+  uint16_t _adv_ms = 0;            // the interval set now (0: not set)
 };
 extern TDeckBLE tdeck_ble;
 bool bluetooth_connected();  // a phone is connected (MeshCore's interface)

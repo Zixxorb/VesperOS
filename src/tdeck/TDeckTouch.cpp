@@ -16,6 +16,7 @@
 
 static uint8_t s_addr = 0;
 static bool s_down = false;
+static volatile bool s_asleep = false;  // the GT911 sleeping (screen off, cst922_i2c_write below)
 static uint16_t s_x = 0, s_y = 0;
 static touch_message s_queue[QUEUE_N];
 static int s_head = 0, s_count = 0;
@@ -74,7 +75,7 @@ struct rt_device tdeck_touch_device = {touch_open, nullptr, false, touch_read, n
 
 void tdeck_touch_poll() {
   static unsigned long next = 0;
-  if (!s_addr || !tdeck_touch_device.is_open || (long)(millis() - next) < 0) return;
+  if (!s_addr || s_asleep || !tdeck_touch_device.is_open || (long)(millis() - next) < 0) return;
   next = millis() + POLL_MS;
   uint8_t st;
   if (!gt_read(GT911_STATUS, &st, 1) || !(st & 0x80)) return;  // nothing new
@@ -102,10 +103,35 @@ void tdeck_touch_poll() {
   gt_write(GT911_STATUS, 0);  // taken
 }
 
-// SF32TouchInput's sleep commands are for the SF32's chip: "sleep" fails (it keeps scanning,
-// for now: the GT911's own sleep is power work for later), "normal" is a no-op.
+// Sleep with the screen off (SF32TouchInput::setLowPower: tap-to-wake off), in the SF32 chip's
+// terms: "deep sleep" = the GT911's sleep (INT held low, command 0x05: ~70 uA instead of a few
+// mA scanning), "reset low then high" = its wake-up (INT high ~3 ms, then let go), "normal" =
+// nothing more. Not polled while asleep (a read would fail, or wake it).
 #define CST92XX_REG_DEEP_SLEEP 0xD105
+#define GT911_COMMAND 0x8040
+#define GT911_SLEEP   0x05
+#define PIN_TP_INT    16   // ESP_TP_INT (LilyGo: BOARD_TOUCH_INT)
 extern "C" uint32_t cst922_i2c_write(uint16_t reg, uint8_t*, uint16_t) {
-  return reg == CST92XX_REG_DEEP_SLEEP ? RT_ERROR : RT_EOK;
+  if (reg != CST92XX_REG_DEEP_SLEEP) return RT_EOK;  // ("normal": awake already, BSP_TP_Reset)
+  if (!s_addr) return RT_ERROR;
+  pinMode(PIN_TP_INT, OUTPUT);
+  digitalWrite(PIN_TP_INT, LOW);
+  delay(1);
+  Wire.beginTransmission(s_addr);
+  Wire.write(GT911_COMMAND >> 8);
+  Wire.write(GT911_COMMAND & 0xFF);
+  Wire.write(GT911_SLEEP);
+  if (Wire.endTransmission() != 0) { pinMode(PIN_TP_INT, INPUT); return RT_ERROR; }
+  s_asleep = true;
+  if (s_down) { s_down = false; push(TOUCH_EVENT_UP, s_x, s_y); }  // (a touch cut off by the sleep: lifted)
+  return RT_EOK;
 }
-extern "C" void BSP_TP_Reset(uint8_t) {}
+extern "C" void BSP_TP_Reset(uint8_t high1_low0) {
+  if (!high1_low0) {  // wake: INT high (held ~3 ms by the caller)
+    pinMode(PIN_TP_INT, OUTPUT);
+    digitalWrite(PIN_TP_INT, HIGH);
+  } else {            // and let go (an input again, as it's read: not used, the chip is polled)
+    pinMode(PIN_TP_INT, INPUT);
+    s_asleep = false;
+  }
+}

@@ -33,6 +33,8 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include "SF32SDCard.h"
 
 #include "TDeckColor.h"
+#include "target.h"
+#include <Wire.h>
 
 extern "C" uint16_t* volatile sf32_shown_fb;  // SF32Display.cpp: the frame on the panel
 void tdeck_panel_retune(uint8_t groups);  // TDeckPanel.cpp
@@ -89,6 +91,106 @@ void tdeck_shot_poll() {
     }
     else if (strncmp(line, "scrolltest ", 11) == 0) { extern void tdeck_panel_scroll_test(int); tdeck_panel_scroll_test(atoi(line + 11)); Serial.println("OK"); }
     else if (strncmp(line, "madctl ", 7) == 0) { extern void tdeck_panel_madctl(uint8_t); tdeck_panel_madctl((uint8_t)strtoul(line + 7, NULL, 0)); Serial.println("OK"); }
+    // (railtest / railclean, 2026-11-29: the rail doesn't go dead, the battery pin read ~0.7 V
+    // with it off: parts stay half-powered through shared lines, and the microSD card never
+    // mounts again until the T-Deck restarts. Why the rail cut wasn't adopted.)
+    else if (strncmp(line, "railtest ", 9) == 0) {
+      // the peripheral rail (GPIO10: keyboard, trackball sensors, SD, mic, backlight driver,
+      // I2C pull-ups) cut for N s with its pins let go, then restored: does it really go off, is
+      // the battery pin switched with it, does the radio's SPI still read, what comes back
+      int secs = atoi(line + 9);
+      if (secs < 1 || secs > 120) secs = 10;
+      extern TDeckRadio radio_driver;
+      extern void tdeck_sound_off();
+      auto bat = []() { uint32_t mv = 0; for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(4); return (int)(mv * 2 / 8); };
+      Serial.printf("RAIL before: bat %d mV, rssi %d\n", bat(), (int)radio_driver.getCurrentRSSI());
+      sdcard::unmount();
+      tdeck_sound_off();
+      const uint8_t ball[4] = {3, 2, 15, 1};
+      for (uint8_t p : ball) { detachInterrupt(digitalPinToInterrupt(p)); pinMode(p, INPUT); }
+      Wire.end();
+      for (int p : {18, 8, PIN_SD_CS, 46}) pinMode(p, INPUT);
+      digitalWrite(PIN_PERF_POWERON, LOW);
+      for (int t = 0; t < secs * 2; t++) {
+        delay(500);
+        if (t % 2 == 1) Serial.printf("RAIL off %ds: bat %d mV, rssi %d, sda %d scl %d\n", (t + 1) / 2, bat(),
+                                      (int)radio_driver.getCurrentRSSI(), digitalRead(18), digitalRead(8));
+      }
+      digitalWrite(PIN_PERF_POWERON, HIGH);
+      delay(20);
+      Wire.begin(18, 8);
+      pinMode(PIN_SD_CS, OUTPUT);
+      digitalWrite(PIN_SD_CS, HIGH);
+      tdeckKeysBegin();
+      Serial.printf("RAIL on: bat %d mV, rssi %d\n", bat(), (int)radio_driver.getCurrentRSSI());
+      for (int t = 0; t < 6; t++) {  // the keyboard's chip boots again
+        delay(500);
+        Wire.beginTransmission(0x55);
+        uint8_t kb = Wire.endTransmission();
+        Wire.beginTransmission(0x5D);
+        uint8_t tp = Wire.endTransmission();
+        Wire.beginTransmission(0x14);
+        uint8_t tp2 = Wire.endTransmission();
+        Serial.printf("RAIL +%dms: keyboard %s, touch %s\n", (t + 1) * 500, kb == 0 ? "answers" : "no", (tp == 0 || tp2 == 0) ? "answers" : "no");
+      }
+      Serial.printf("RAIL sd remount %s\nEND\n", sdcard::mount() ? "ok" : "FAILED");
+    }
+    else if (strncmp(line, "railclean ", 10) == 0) {
+      // the rail off with the SPI bus let go and its lines (SCK 40, MOSI 41, MISO 38, SD CS 39) held
+      // low, the I2C lines low too: nothing can feed the unpowered chips (an SD card half-powered
+      // through the bus doesn't reset). N s, then everything back.
+      int secs = atoi(line + 10);
+      if (secs < 1 || secs > 30) secs = 2;
+      extern SPIClass tdeck_spi;
+      extern void tdeck_sound_off();
+      sdcard::unmount();
+      tdeck_sound_off();
+      const uint8_t ball[4] = {3, 2, 15, 1};
+      for (uint8_t p : ball) { detachInterrupt(digitalPinToInterrupt(p)); pinMode(p, INPUT); }
+      Wire.end();
+      tdeck_spi.end();
+      for (int p : {40, 41, 38, PIN_SD_CS, 18, 8}) { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
+      pinMode(46, INPUT);
+      digitalWrite(PIN_PERF_POWERON, LOW);
+      delay(secs * 1000);
+      for (int p : {38, 18, 8}) pinMode(p, INPUT);
+      pinMode(PIN_SD_CS, OUTPUT);
+      digitalWrite(PIN_SD_CS, HIGH);
+      digitalWrite(PIN_PERF_POWERON, HIGH);
+      delay(50);
+      tdeck_spi.begin(40, 38, 41);
+      Wire.begin(18, 8);
+      tdeckKeysBegin();
+      delay(6000);  // (as long as start-up gives it, near enough)
+      for (int w = 0; w < 2; w++) {
+        delay(500);
+        bool ok = sdcard::mount();
+        Serial.printf("RAIL clean +%dms: sd remount %s\n", (w + 1) * 500, ok ? "ok" : "FAILED");
+        if (ok) break;
+      }
+      Serial.println("END");
+    }
+    else if (strcmp(line, "sdcycle") == 0) {  // unmount and mount again, no power change
+      sdcard::unmount();
+      delay(200);
+      Serial.printf("SDCYCLE remount %s\nEND\n", sdcard::mount() ? "ok" : "FAILED");
+    }
+    else if (strncmp(line, "i2cr ", 5) == 0) {  // "i2cr ADDR REG [N]" (hex): read N registers (8-bit addresses)
+      unsigned a = 0, r = 0, n = 1;
+      sscanf(line + 5, "%x %x %x", &a, &r, &n);
+      for (unsigned k = 0; k < n && k < 64; k++) {
+        Wire.beginTransmission((uint8_t)a);
+        Wire.write((uint8_t)(r + k));
+        uint8_t e = Wire.endTransmission(false);
+        int v = (e == 0 && Wire.requestFrom((int)a, 1) == 1) ? Wire.read() : -1;
+        Serial.printf("I2CR %02x.%02x = %d (0x%02x)\n", a, r + k, v, v & 0xFF);
+      }
+      Serial.println("END");
+    }
+    else if (strcmp(line, "i2cscan") == 0) {  // what answers on the I2C bus (the mic codec ES7210: 0x40?)
+      for (uint8_t a = 1; a < 127; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) Serial.printf("I2C 0x%02x\n", a); }
+      Serial.println("END");
+    }
     else if (strncmp(line, "type ", 5) == 0) {  // characters into an open text field (as wremote.py type)
       for (const char* c = line + 5; *c; c++) tdeckKeysInjectChar(*c);
       Serial.println("OK");
