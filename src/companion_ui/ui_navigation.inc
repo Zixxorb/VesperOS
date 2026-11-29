@@ -40,6 +40,7 @@ void UITask::openMenu(MenuKind kind) {
     else _menu_depth = 0;
   }
   if (!same) m->resetScroll();
+  else m->keepScrollOnce();
   SF32Display* d = (SF32Display*)_display;
   if (curr != menu) {
     _menu_return = curr;

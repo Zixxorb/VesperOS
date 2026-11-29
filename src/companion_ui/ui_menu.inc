@@ -85,7 +85,22 @@ public:
     _items[_n].action = action;
     _n++;
   }
-  void setSelected(int i) { if (i >= 0 && i < _n) { _sel = i; _dirty = true; ensureVisible(i); } }
+  void setSelected(int i) {
+    if (i < 0 || i >= _n) return;
+    _sel = i;
+    _dirty = true;
+    if (_keep_scroll) {  // rebuilt in place: the list stays where it was (it may have got shorter)
+      _keep_scroll = false;
+      if (_ds.pos > maxScroll()) _ds.set(maxScroll());
+    } else {
+      ensureVisible(i);
+    }
+  }
+  // the same menu rebuilt in place (a setting changed, a status updated): keep the scroll as it
+  // is rather than bring the selected row into view. A list scrolled by touch keeps its selection
+  // where it was, so following it made the rows jump under the finger (the Wi-Fi menu rebuilds
+  // itself every 30 s while remote access is on: a tap landed on the row below).
+  void keepScrollOnce() { _keep_scroll = true; }
   uint8_t items_action(int i) const { return _items[i].action; }
   int selected() const { return _sel; }
   const char* title() const { return _title; }
@@ -311,6 +326,7 @@ private:
 private:
   static const int MAX_ITEMS = 24;  // Settings has 20 with Close; 24 rows (576 px) fit the 2600-row layer
   UITask* _task;
+  bool _keep_scroll = false;
   char _title[16] = "";
   Item _items[MAX_ITEMS];
   int _n = 0, _sel = 0;

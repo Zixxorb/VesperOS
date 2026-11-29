@@ -165,6 +165,8 @@ def ota(sess, binpath):
     syms = subprocess.run([nm, elf], capture_output=True, text=True).stdout
     if "tdeck_shot_poll" in syms or "tdeck_debug_build_mark" in syms:
         sys.exit("refused: that's a debug build (debug tools never go over Wi-Fi)")
+    if "tdeckStorageBegin" not in syms:  # (LittleFS data partition since 2026-11-29)
+        sys.exit("refused: that firmware predates the LittleFS data partition and would erase the identity")
     if not backup(sess):
         sys.exit("backup failed: not updating")
     img = open(binpath, "rb").read()

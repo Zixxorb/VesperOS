@@ -125,7 +125,9 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
   if (kind == MENU_WIFI) {
     m.begin("Wi-Fi");
     tdeck_wifi::status(tmp, sizeof(tmp));
-    if (!tdeck_wifi::busy() && tdeck_wifi::lastSync()) {  // the last sync, in local time
+    // the last sync, in local time (also while remote access keeps Wi-Fi connected: "busy",
+    // and the status's own "Clock set 08:16 UTC" lost its "UTC" to the column's width)
+    if (tdeck_wifi::lastSync() && (!tdeck_wifi::busy() || strncmp(tmp, "Clock set", 9) == 0)) {
       uint32_t t = tdeck_wifi::lastSync();
       time_t lt = (time_t)((int32_t)t + localOffsetSecs(t));
       struct tm tmv;
@@ -267,6 +269,7 @@ void UITask::wifiLoop() {
   was_pc = r_pc;
   bool typing = curr == text_screen && text_screen;
   tdeckKeysText(typing);
+  if (typing && _display && _display->isOn()) _auto_off = millis() + autoOffMillis();  // (a pause while typing a long password mustn't close it)
   if (typing) {
     char c;
     while (curr == text_screen && (c = tdeckTakeChar())) {

@@ -14,6 +14,22 @@ port=$(tdeck_port "$1") || { echo "T-Deck not found (USB). Pass the port: ./flas
 env=${ENV:-tdeck_companion}
 [ -f .pio/build/$env/firmware.bin ] || { echo "Not built yet: ./build.sh -e $env"; exit 1; }
 
+# Checked before anything is written (the build is what gets uploaded: pio rebuilds it first,
+# so build it here and check that):
+"$pio" run -e "$env" > /dev/null
+nm=~/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-nm
+# The data partition is LittleFS since 2026-11-29: a firmware from before (no tdeckStorageBegin)
+# would format it and make a new identity. Never flash one (write the SPIFFS copy back first).
+if ! grep -q tdeckStorageBegin <("$nm" .pio/build/$env/firmware.elf); then
+  echo "Refused: this firmware predates the LittleFS data partition and would erase the identity" >&2
+  exit 1
+fi
+# the normal firmware must not have the debug tools
+if [ "$env" != tdeck_debug ] && grep -q tdeck_shot_poll <("$nm" .pio/build/$env/firmware.elf); then
+  echo "Refused: the normal build has the debug tools in it" >&2
+  exit 1
+fi
+
 if [ -z "$SKIP_SAVELOGS" ]; then
   python3 -I save_data.py "$port" "../board-logs/$(date +%Y-%m-%d_%H%M)_tdeck_preflash" || {
     echo "Not flashing: the data partition wasn't saved. SKIP_SAVELOGS=1 ./flash.sh to flash anyway."
@@ -23,8 +39,3 @@ fi
 
 # bootloader, partition table, boot_app0 and the app only: the data partition isn't written
 "$pio" run -e "$env" -t upload --upload-port "$port"
-
-# the normal firmware must not have the debug tools
-if [ "$env" != tdeck_debug ] && grep -q tdeck_shot_poll <(~/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-nm .pio/build/$env/firmware.elf); then
-  echo "WARNING: the normal build has the screenshot tool in it"; exit 1
-fi
