@@ -227,6 +227,16 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.batt_warn >= NUM_BATT_WARN) _ui_prefs.batt_warn = SF32UIPrefs().batt_warn;
   if (_ui_prefs.chg_limit >= NUM_CHG_LIMITS) _ui_prefs.chg_limit = 0;
   if (_ui_prefs.kb_light > 2) _ui_prefs.kb_light = SF32UIPrefs().kb_light;  // (older files: what was padding)
+#ifdef VESPER_TDECK
+  // settings the T-Deck hides (no motion sensor, LCD, one screen direction, no USB app link):
+  // off, so one set before can't stay on with no way to change it
+  _ui_prefs.aod = 0;
+  _ui_prefs.rotation = 0;
+  _ui_prefs.usb_app = 0;
+  _ui_prefs.lift_wake = 0;
+  _ui_prefs.flip_quiet = 0;
+  _ui_prefs.glass_light = 0;
+#endif
   applyBattery();
   applyStyle();
 #ifdef SF32_RAINBOW_TEST

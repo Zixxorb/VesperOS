@@ -1013,16 +1013,6 @@ void UITask::loop() {
 #endif
 
 #ifdef VESPER_TDECK  // the T-Deck's trackball rolling and keyboard (src/tdeck/TDeckKeys.cpp)
-  {  // the keyboard's light (Settings > Display > Keyboard light): with the screen, as bright as it
-     // (night dimming included); off with it. Sent again when the screen comes on: the keyboard
-     // may have lost it (powered down, or Alt+B).
-    static bool was_on = false;
-    bool on = _display && _display->isOn();
-    bool lit = on && !_aod && (_ui_prefs.kb_light == 1 || (_ui_prefs.kb_light == 2 && nightHours()));
-    int duty = lit ? _applied_brightness * 6 / 5 : 0;  // (25..100 % of the screen: 30..120 of 255)
-    tdeckKeyboardLight((uint8_t)(duty > 255 ? 255 : duty), on && !was_on);
-    was_on = on;
-  }
   // a keyboard key (typing included; not the trackball): the tap sound, as a touch has, while
   // the screen is on (a key that wakes it is silent, as a waking touch is)
   if (tdeckTakeKeyPress() && tapSnd() && !_aod && _display && _display->isOn()) sound.tap(tapSnd(), tapVolume());

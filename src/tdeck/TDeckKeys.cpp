@@ -78,17 +78,6 @@ static char ballKey() {
   return keys[best];
 }
 
-#define KB_LIGHT_CMD 0x01  // the keyboard firmware's backlight duty (Keyboard_ESP32C3.ino)
-void tdeckKeyboardLight(uint8_t duty, bool resend) {
-  static int sent = -1;
-  if (!resend && duty == sent) return;
-  if (!keyboardThere()) return;
-  Wire.beginTransmission(KB_ADDR);
-  Wire.write(KB_LIGHT_CMD);
-  Wire.write(duty);
-  if (Wire.endTransmission() == 0) sent = duty;
-}
-
 static bool s_key_press = false;
 bool tdeckTakeKeyPress() { bool p = s_key_press; s_key_press = false; return p; }
 static bool s_text = false;

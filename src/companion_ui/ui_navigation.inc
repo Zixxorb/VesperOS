@@ -16,7 +16,9 @@ void UITask::addBatteryRows(MenuScreen& m) {
   sprintf(v, "%d%%", CHG_LIMITS[_ui_prefs.chg_limit % NUM_CHG_LIMITS]);
   m.add("Charge", ACT_CHG_LIMIT, v);  // charge to
 #endif
+#ifndef VESPER_TDECK  // (its estimates are the SF32's parts' currents)
   m.add("Usage", ACT_BATT_USE);  // what used the battery since unplugged (ui_usage.inc)
+#endif
 }
 
 void UITask::openMenu(MenuKind kind) {
@@ -129,7 +131,9 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Clock", ACT_TIME_MENU);
     m->add("Pages", ACT_PAGES_MENU);  // which pages to show, their order
     m->add("Night mode", ACT_NIGHT_MENU);  // hours, dim, do not disturb
+#ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
     m->add("Motion", ACT_MOTION_MENU);
+#endif
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -147,7 +151,9 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_G_MESH) {
     m->begin("Mesh");
     m->add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
+#ifndef VESPER_TDECK  // (no USB app link on the T-Deck yet)
     m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable (PC tools, observer)
+#endif
     m->add("Adverts", ACT_ADVERTS_MENU);  // scheduled adverts, what the Advert page's hold sends
     {
       static const char* const RESEND_NAMES[NUM_RESEND] = {"Off", "1x", "2x", "3x"};
@@ -169,7 +175,9 @@ void UITask::openMenu(MenuKind kind) {
     if (_ui_prefs.glass) {
       static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None"};
       m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 4]);
+#ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
       m->add("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light ? "On" : "Off");  // a glint that follows the tilt
+#endif
     }
     m->add("Battery", ACT_BATT_COLORS, _ui_prefs.batt_colors ? "Color" : "Plain");  // short: longer rows scroll
     m->add("Back", ACT_MENU_BACK);
@@ -190,14 +198,14 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Brightness", ACT_SET_BRIGHTNESS, tmp);
     timeoutLabel(tmp, _ui_prefs.timeout_idx);
     m->add("Timeout", ACT_SET_TIMEOUT, tmp);
+#ifndef VESPER_TDECK  // (always-on is for the SF32's AMOLED)
     m->add("Always-on", ACT_SET_AOD, _ui_prefs.aod ? "On" : "Off");
-    m->add("Tap to wake", ACT_TAP_WAKE, _ui_prefs.tap_wake ? "On" : "Off");  // off: button A wakes it (saves battery)
-#ifdef VESPER_TDECK
-    static const char* const KB_LIGHT_NAMES[] = {"Off", "On", "Night"};  // lit with the screen; Night: in night hours only
-    m->add("Keyboard light", ACT_KB_LIGHT, KB_LIGHT_NAMES[_ui_prefs.kb_light % 3]);
 #endif
+    m->add("Tap to wake", ACT_TAP_WAKE, _ui_prefs.tap_wake ? "On" : "Off");  // off: button A wakes it (saves battery)
     static const char* const ROT_NAMES[] = {"Normal", "Flipped", "Auto", "Right", "Left"};  // by stored value
+#ifndef VESPER_TDECK  // (the T-Deck's screen turns one way only)
     m->add("Rotation", ACT_ROTATION, ROT_NAMES[_ui_prefs.rotation % 5]);
+#endif
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -504,13 +512,6 @@ void UITask::menuAction(uint8_t action) {
       _menu_return = NULL;
       gotoHomeScreen();
       break;
-#ifdef VESPER_TDECK
-    case ACT_KB_LIGHT:  // Off, On (with the screen), Night (with the screen, in Night mode's hours)
-      _ui_prefs.kb_light = (_ui_prefs.kb_light + 1) % 3;
-      saveUIPrefs();
-      openMenu(_menu_kind);
-      break;
-#endif
     case ACT_SET_BRIGHTNESS:
       _ui_prefs.brightness_idx = (_ui_prefs.brightness_idx + 1) % sizeof(BRIGHTNESS_STEPS);
       applyBrightness();

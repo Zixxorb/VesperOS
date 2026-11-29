@@ -99,7 +99,7 @@ struct SF32UIPrefs {
   uint8_t glass_light = 1;     // Glass: a glint of light that follows the board's tilt (motion sensor, screen on)
   uint8_t pet_sound = 1;       // the pet chirps when petted / played with (Settings > Games)
   uint8_t resend = 0;          // channel messages with no repeat heard: RESEND_TRIES index (0 off)
-  uint8_t kb_light = 1;        // T-Deck keyboard backlight: 0 off, 1 with the screen, 2 with the screen in night hours
+  uint8_t kb_light = 1;        // (unused: a T-Deck keyboard light setting, dropped: the user's keyboard firmware ignores the command)
 };
 // the settings file's older version (SFUK) is read by size: these must stay where they were
 static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && sizeof(SF32UIPrefs) == 56, "SF32UIPrefs layout");

@@ -16,9 +16,7 @@ void tdeckKeysActive(bool on);  // off: the keyboard isn't asked (screen off)
 void tdeckKeysText(bool on);
 char tdeckTakeChar();
 bool tdeckTakeKeyPress();
-// the keyboard's backlight, 0 (off) to 255: its own firmware's command (LilyGo, 2024-12; Alt+B
-// toggles it too). Sent when it changes, or always with resend (the keyboard may have lost it).
-void tdeckKeyboardLight(uint8_t duty, bool resend);  // a keyboard key was pressed since the last call (not the trackball): its click
+  // a keyboard key was pressed since the last call (not the trackball): its click
 // remote access (TDeckNetRemote.cpp): a key as the trackball / keyboard would give it, and
 // characters for an open text field
 void tdeckKeysInject(char k);
