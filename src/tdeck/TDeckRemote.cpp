@@ -19,6 +19,9 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include <SPIFFS.h>
 #include <sys/stat.h>
 #include <mbedtls/sha256.h>
+#include <Curve25519.h>
+#include "TDeckKeys.h"
+#include <SHA256.h>
 #include <stdio.h>
 #include <SD.h>
 #include <WiFi.h>
@@ -85,6 +88,32 @@ void tdeck_shot_poll() {
     }
     else if (strncmp(line, "scrolltest ", 11) == 0) { extern void tdeck_panel_scroll_test(int); tdeck_panel_scroll_test(atoi(line + 11)); Serial.println("OK"); }
     else if (strncmp(line, "madctl ", 7) == 0) { extern void tdeck_panel_madctl(uint8_t); tdeck_panel_madctl((uint8_t)strtoul(line + 7, NULL, 0)); Serial.println("OK"); }
+    else if (strncmp(line, "type ", 5) == 0) {  // characters into an open text field (as wremote.py type)
+      for (const char* c = line + 5; *c; c++) tdeckKeysInjectChar(*c);
+      Serial.println("OK");
+    } else if (strncmp(line, "key ", 4) == 0) {  // a key / trackball code in hex (wremote.py KEYS)
+      tdeckKeysInject((char)strtoul(line + 4, NULL, 16));
+      Serial.println("OK");
+    }
+    else if (strcmp(line, "cryptotest") == 0) {  // the Wi-Fi remote's crypto on fixed inputs (wremote.py: compare)
+      uint8_t priv[32], pub[32], priv2[32], pub2[32], shared[32], mac[32];
+      for (int i = 0; i < 32; i++) { priv[i] = i + 1; priv2[i] = 0x40 + i; }
+      priv[0] &= 0xF8; priv[31] = (priv[31] & 0x7F) | 0x40;
+      priv2[0] &= 0xF8; priv2[31] = (priv2[31] & 0x7F) | 0x40;
+      uint8_t p1[32]; memcpy(p1, priv, 32);
+      Curve25519::eval(pub, p1, NULL);
+      uint8_t p2[32]; memcpy(p2, priv2, 32);
+      Curve25519::eval(pub2, p2, NULL);
+      memcpy(p1, priv, 32);
+      bool good = Curve25519::eval(shared, p1, pub2);
+      SHA256 h;
+      const uint8_t k[12] = {'7','5','6','9','R','V','F','E','7','2','F','4'};
+      const char* msg = "auth-test-message";
+      h.resetHMAC(k, 12); h.update(msg, strlen(msg)); h.finalizeHMAC(k, 12, mac, 32);
+      auto hex = [](const char* name, const uint8_t* b) { Serial.printf("CT %s ", name); for (int i = 0; i < 32; i++) Serial.printf("%02x", b[i]); Serial.println(); };
+      hex("pub", pub); hex("pub2", pub2); hex("shared", shared); hex("hmac", mac);
+      Serial.printf("CT good %d\nEND\n", good);
+    }
     else if (strcmp(line, "idhash") == 0) {  // the identity file's SHA-256 only (never its contents): did it survive?
       File f = SPIFFS.open("/identity/_main.id", "r");
       uint8_t buf[128], h[32];

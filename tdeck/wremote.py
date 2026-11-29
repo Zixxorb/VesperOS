@@ -21,9 +21,11 @@ Steps, in order:
                          .elf beside it and the T-Deck checks again), restarts into it
   reboot
   .                      wait 1.2 s
-e.g. wremote.py 192.168.1.42 ABCD-EFGH press . shot menu.png"""
+e.g. wremote.py 192.168.1.42 ABCD-EFGH-JKLM press . shot menu.png"""
 import hashlib, hmac, os, socket, struct, subprocess, sys, time
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+from cryptography.hazmat.primitives import serialization
 
 PORT = 7337
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,15 +36,18 @@ SWIPES = {"up": 2, "down": 3, "left": 4, "right": 5, "press": 6}
 class Session:
     def __init__(self, ip, key):
         k = key.replace("-", "").replace(" ", "").upper().encode()
-        if len(k) != 8:
-            sys.exit("the key is 8 characters, as the T-Deck shows it (ABCD-EFGH)")
+        if len(k) != 12:
+            sys.exit("the key is 12 characters, as the T-Deck shows it (ABCD-EFGH-JKLM)")
         self.s = socket.create_connection((ip, PORT), timeout=10)
-        hello = self.recv_exact(21)
-        if hello[:5] != b"VSPR1":
-            sys.exit("not a Vesper T-Deck")
-        sn, cn = hello[5:], os.urandom(16)
-        self.s.sendall(cn + hmac.new(k, b"auth" + sn + cn, hashlib.sha256).digest())
-        self.aead = ChaCha20Poly1305(hmac.new(k, b"sess" + sn + cn, hashlib.sha256).digest())
+        hello = self.recv_exact(53)
+        if hello[:5] != b"VSPR2":
+            sys.exit("not a Vesper T-Deck (or an older firmware)")
+        sn, sp = hello[5:21], hello[21:53]
+        cn, eph = os.urandom(16), X25519PrivateKey.generate()  # this connection's one-time key
+        cp = eph.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        self.s.sendall(cn + cp + hmac.new(k, b"auth" + sn + cn + sp + cp, hashlib.sha256).digest())
+        shared = eph.exchange(X25519PublicKey.from_public_bytes(sp))
+        self.aead = ChaCha20Poly1305(hmac.new(k, b"sess" + sn + cn + shared, hashlib.sha256).digest())
         self.tx = self.rx = 0
         try:
             first = self.frame()

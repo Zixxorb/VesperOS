@@ -13,6 +13,7 @@ ENV=tdeck_debug ./flash.sh). Steps run in order:
   sdls /PATH             a folder on the microSD card
   sdcat /PATH            a file on the microSD card, as text
   tune N                 the panel's tuning groups N (TDeckPanel.cpp), to compare colours
+  type TEXT, key NAME    typing into an open text field; enter, back, up, down, left, right
   anim                   the last slide: its time and frames
   sdbackup               the daily SD backup now (the log says how long it took)
   plogon, plog FILE      log what's sent to the panel (writes, fills, scrolls), then save it
@@ -162,6 +163,10 @@ while i < len(args):
             if not l or l == "END": break
             lines.append(l)
         open(args[i + 1], "w").write("\n".join(lines) + "\n"); print("saved", args[i + 1], len(lines) - 2, "ops"); i += 2
+    elif a == "type":
+        s.write(b"type %s\n" % args[i + 1].encode()); answer("OK"); i += 2
+    elif a == "key":
+        s.write(b"key %x\n" % {"enter": 13, "back": 27, "up": 0xB5, "down": 0xB6, "left": 0xB4, "right": 0xB7}[args[i + 1]]); answer("OK"); i += 2
     elif a == "anim":
         s.reset_input_buffer(); s.write(b"anim\n"); print(answer("ANIM ")); i += 1
     elif a == "fakemsg":

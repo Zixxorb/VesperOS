@@ -14,10 +14,13 @@ class TextEntryScreen : public UIScreen {
   UITask* _task;
   char _title[20], _prompt[40], _buf[65];
   uint8_t _max = 64, _purpose = 0;
+  bool _masked = false;              // a password: dots, the last character shown for a moment
+  unsigned long _typed_at = 0;
 public:
   TextEntryScreen(UITask* task) : _task(task) {}
-  void begin(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start = "") {
+  void begin(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start = "", bool masked = false) {
     _purpose = purpose;
+    _masked = masked;
     snprintf(_title, sizeof(_title), "%s", title);
     snprintf(_prompt, sizeof(_prompt), "%s", prompt);
     _max = max < sizeof(_buf) - 1 ? max : sizeof(_buf) - 1;
@@ -35,7 +38,7 @@ public:
       else _task->textDone(false);
       return;
     }
-    if (n < _max) { _buf[n] = c; _buf[n + 1] = 0; }
+    if (n < _max) { _buf[n] = c; _buf[n + 1] = 0; _typed_at = millis(); }
   }
 
   int render(DisplayDriver& display) override {
@@ -48,6 +51,11 @@ public:
     // the text, wrapped (with a cursor that blinks)
     char shown[sizeof(_buf) + 2];
     snprintf(shown, sizeof(shown), "%s%s", _buf, (millis() / 500) % 2 ? "_" : " ");
+    if (_masked) {  // a password: '*' for each character, the one just typed shown for a second
+      size_t n = strlen(_buf);
+      bool last = n && millis() - _typed_at < 1000;
+      for (size_t i = 0; i < n; i++) if (i + 1 < n || !last) shown[i] = '*';
+    }
     d.setColor(UIColor::primary_txt);
     int y = 44, start = 0, len = strlen(shown);
     while (start < len && y < 80) {
@@ -80,7 +88,7 @@ enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS };
 
 void UITask::openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start) {
   if (!text_screen) text_screen = new TextEntryScreen(this);
-  ((TextEntryScreen*)text_screen)->begin(purpose, title, prompt, max, start);
+  ((TextEntryScreen*)text_screen)->begin(purpose, title, prompt, max, start, purpose == TEXT_WIFI_PASS);
   if (curr != text_screen) _text_return_kind = (MenuKind)_menu_kind;
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
   setCurrScreen(text_screen);

@@ -1,11 +1,13 @@
 // Remote access over Wi-Fi (see TDeckNetRemote.h). The protocol, for tdeck/wremote.py:
 //
-//   T-Deck -> PC   "VSPR1" + 16 random bytes (sn)
-//   PC -> T-Deck   16 random bytes (cn) + HMAC-SHA256(key, "auth" + sn + cn)
-//   then both use the session key HMAC-SHA256(key, "sess" + sn + cn) and send frames:
-//   2-byte length (little endian) + ChaCha20-Poly1305(data) + 16-byte tag; nonce = direction
-//   byte (0 PC -> T-Deck, 1 back), 3 zero bytes, 8-byte frame counter (little endian).
-//   key = the 8 characters shown on the T-Deck (no dash, capitals).
+//   T-Deck -> PC   "VSPR2" + 16 random bytes (sn) + a one-time X25519 public key (sp, 32)
+//   PC -> T-Deck   16 random bytes (cn) + its one-time X25519 public key (cp, 32)
+//                  + HMAC-SHA256(key, "auth" + sn + cn + sp + cp)
+//   then both use the session key HMAC-SHA256(key, "sess" + sn + cn + X25519 shared secret)
+//   and send frames: 2-byte length (little endian) + ChaCha20-Poly1305(data) + 16-byte tag;
+//   nonce = direction byte (0 PC -> T-Deck, 1 back), 3 zero bytes, 8-byte frame counter (LE).
+//   key = the 12 characters shown on the T-Deck (no dashes, capitals): ~59 bits. The one-time
+//   keys mean a recorded session can't be read later, even by someone who works out the key.
 //
 // Commands (one per frame, text), answers in frames:
 //   shot                 "SHOT w h n", the shown frame (RGB565 LE) in frames, "END"
@@ -26,6 +28,7 @@
 #include <Update.h>
 #include <SHA256.h>
 #include <ChaChaPoly.h>
+#include <Curve25519.h>
 #include "compat/rtthread.h"  // (LCD_HOR_RES_MAX, LCD_VER_RES_MAX)
 #include "TDeckWifi.h"
 #include "TDeckKeys.h"
@@ -46,9 +49,11 @@ namespace tdeck_remote {
 static WiFiServer s_server(PORT);
 static WiFiClient s_client;
 static bool s_on = false, s_listening = false, s_authed = false;
-static char s_key[10] = "";       // "ABCD-EFGH"
-static uint8_t s_kb[8];           // the key's 8 characters
+#define KEY_LEN 12
+static char s_key[16] = "";       // "ABCD-EFGH-JKLM"
+static uint8_t s_kb[KEY_LEN];     // the key's characters
 static uint8_t s_sn[16], s_sk[32];
+static uint8_t s_ep_priv[32], s_ep_pub[32];  // this connection's one-time X25519 key
 static uint64_t s_rx_ctr = 0, s_tx_ctr = 0;
 static unsigned long s_last_use = 0, s_accepted_at = 0;
 static uint8_t s_fails = 0;
@@ -86,8 +91,8 @@ void setOn(bool on) {
     if (!s_buf) s_buf = (uint8_t*)malloc(FRAME_MAX + 16);
     if (!s_chunk) s_chunk = (uint8_t*)malloc(64 + FRAME_MAX);
     if (!s_rx || !s_buf || !s_chunk) { s_on = false; return; }
-    for (int i = 0; i < 8; i++) s_kb[i] = KEY_CHARS[esp_random() % (sizeof(KEY_CHARS) - 1)];
-    snprintf(s_key, sizeof(s_key), "%.4s-%.4s", (const char*)s_kb, (const char*)s_kb + 4);
+    for (int i = 0; i < KEY_LEN; i++) s_kb[i] = KEY_CHARS[esp_random() % (sizeof(KEY_CHARS) - 1)];
+    snprintf(s_key, sizeof(s_key), "%.4s-%.4s-%.4s", (const char*)s_kb, (const char*)s_kb + 4, (const char*)s_kb + 8);
     s_fails = 0;
     s_last_use = millis();
     tdeck_wifi::hold(true);
@@ -277,20 +282,23 @@ static void frameIn(size_t n) {
 
 static void hmac(const uint8_t* msg, size_t n, uint8_t out[32]) {
   SHA256 h;
-  h.resetHMAC(s_kb, 8);
+  h.resetHMAC(s_kb, KEY_LEN);
   h.update(msg, n);
-  h.finalizeHMAC(s_kb, 8, out, 32);
+  h.finalizeHMAC(s_kb, KEY_LEN, out, 32);
 }
 
-// the PC's answer to the challenge (48 bytes in s_rx)
+// the PC's answer to the challenge (AUTH_IN bytes in s_rx: cn, cp, mac)
+#define AUTH_IN (16 + 32 + 32)
 static void authIn() {
-  uint8_t msg[4 + 32], mac[32];
+  uint8_t msg[4 + 16 + 16 + 32 + 32], mac[32];
   memcpy(msg, "auth", 4);
   memcpy(msg + 4, s_sn, 16);
-  memcpy(msg + 20, s_rx, 16);
+  memcpy(msg + 20, s_rx, 16);          // cn
+  memcpy(msg + 36, s_ep_pub, 32);      // sp
+  memcpy(msg + 68, s_rx + 16, 32);     // cp
   hmac(msg, sizeof(msg), mac);
   uint8_t diff = 0;
-  for (int i = 0; i < 32; i++) diff |= mac[i] ^ s_rx[16 + i];
+  for (int i = 0; i < 32; i++) diff |= mac[i] ^ s_rx[48 + i];
   if (diff) {
     s_fails++;
     char extra[24];
@@ -300,8 +308,22 @@ static void authIn() {
     if (s_fails >= MAX_FAILS) setOn(false);
     return;
   }
-  memcpy(msg, "sess", 4);
-  hmac(msg, sizeof(msg), s_sk);
+  // the session key: the shared secret of the two one-time keys, bound to the key and nonces
+  uint8_t shared[32], peer[32];
+  memcpy(peer, s_rx + 16, 32);
+  bool good = Curve25519::eval(shared, s_ep_priv, peer);
+  memset(s_ep_priv, 0, sizeof(s_ep_priv));
+  uint8_t zero = 0;
+  for (int i = 0; i < 32; i++) zero |= shared[i];
+  if (!good || !zero) { dropClient(); return; }
+  uint8_t sess[4 + 16 + 16 + 32];
+  memcpy(sess, "sess", 4);
+  memcpy(sess + 4, s_sn, 16);
+  memcpy(sess + 20, s_rx, 16);
+  memcpy(sess + 36, shared, 32);
+  hmac(sess, sizeof(sess), s_sk);
+  memset(shared, 0, sizeof(shared));
+  memset(sess, 0, sizeof(sess));
   s_authed = true;
   s_rx_ctr = s_tx_ctr = 0;
   s_rx_n = 0;
@@ -338,14 +360,21 @@ void loop() {
     s_rx_n = 0;
     s_accepted_at = now;
     for (int i = 0; i < 16; i++) s_sn[i] = (uint8_t)esp_random();
-    s_client.write((const uint8_t*)"VSPR1", 5);
-    s_client.write(s_sn, 16);
+    for (int i = 0; i < 32; i++) s_ep_priv[i] = (uint8_t)esp_random();  // (RFC 7748 clamping:)
+    s_ep_priv[0] &= 0xF8;
+    s_ep_priv[31] = (s_ep_priv[31] & 0x7F) | 0x40;
+    Curve25519::eval(s_ep_pub, s_ep_priv, NULL);  // (NULL: the base point)
+    uint8_t hello[5 + 16 + 32];
+    memcpy(hello, "VSPR2", 5);
+    memcpy(hello + 5, s_sn, 16);
+    memcpy(hello + 21, s_ep_pub, 32);
+    s_client.write(hello, sizeof(hello));
     return;
   }
   if (!s_authed && now - s_accepted_at > AUTH_MS) { dropClient(); return; }
   // what's come in: the challenge answer, then frames
   for (int guard = 0; guard < 8 && s_client.available(); guard++) {
-    size_t want = !s_authed ? 48 : s_rx_n < 2 ? 2 : 2 + (s_rx[0] | s_rx[1] << 8);
+    size_t want = !s_authed ? AUTH_IN : s_rx_n < 2 ? 2 : 2 + (s_rx[0] | s_rx[1] << 8);
     if (s_authed && s_rx_n >= 2 && want > 2 + FRAME_MAX + 16) { dropClient(); return; }
     int got = s_client.read(s_rx + s_rx_n, want - s_rx_n);
     if (got <= 0) break;
