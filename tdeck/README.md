@@ -69,7 +69,9 @@ card, backup, reboot.)
 ## microSD card
 
 Logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32
-with an MBR partition table: the T-Deck reads neither exFAT nor GPT.
+with an MBR partition table: the T-Deck reads neither exFAT nor GPT. The daily backup runs only while
+the screen is off (it waits, and pauses if the screen comes on), so it never slows the screen;
+with the screen set never to go off, it waits until it does.
 
 ## Storage
 
@@ -81,6 +83,10 @@ reformatted, every file written back and compared; it stops rather than start th
 anything isn't right, so a new identity is never made by accident). Going back to an older
 firmware needs the SPIFFS copy written back first (board-logs/, esptool at 0xC90000).
 `flash.sh` still saves the partition before flashing; `unpack_data.py` reads a copy.
+The move waits for USB power, with the screen still dark (the serial monitor says so).
+A factory reset (from the app) hasn't been tried since: MeshCore's reset formats the partition
+as SPIFFS, which the next start should take as a new node and set up a fresh LittleFS; do it
+with the T-Deck plugged into a PC.
 
 ## Power
 

@@ -21,6 +21,7 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include <mbedtls/sha256.h>
 #include <Curve25519.h>
 #include "TDeckKeys.h"
+#include "TDeckNetRemote.h"
 #include <SHA256.h>
 #include <stdio.h>
 #include <SD.h>
@@ -223,8 +224,10 @@ void tdeck_shot_poll() {
       for (int k = 0; f && f.available() && k < 65536; k++) Serial.printf("%02x", f.read());
       Serial.println();
     }
-    else if (strncmp(line, "cat /", 5) == 0 && strncmp(line + 4, "/identity", 9) != 0 && strcmp(line + 4, "/sf32_wifi") != 0) {
-      File f = SPIFFS.open(line + 4, "r");
+    else if (strncmp(line, "cat /", 5) == 0) {  // (not the identity nor the Wi-Fi passwords: TDeckNetRemote's check)
+      char path[96];
+      File f;
+      if (tdeck_remote::safePath(line + 4, path, sizeof(path))) f = SPIFFS.open(path, "r");
       Serial.printf("CAT %d\n", f ? (int)f.size() : -1);
       while (f && f.available()) Serial.printf("%02x", f.read());
       Serial.println();

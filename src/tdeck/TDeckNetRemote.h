@@ -12,6 +12,7 @@
 // The PC side: tdeck/wremote.py.
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 namespace tdeck_remote {
 
@@ -23,5 +24,7 @@ bool clientConnected();
 const char* key();                  // "ABCD-EFGH-JKLM" while on
 uint32_t minutesLeft();             // before it turns itself off
 void loop();                        // main loop: connections, commands
+// a requested data-file path in plain form, false if refused (the identity, the Wi-Fi passwords)
+bool safePath(const char* in, char* out, size_t n);
 
 }  // namespace tdeck_remote

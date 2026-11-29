@@ -138,8 +138,37 @@ static void sendFile(File& f, const char* head) {
   sendText("END");
 }
 
-static bool refused(const char* path) {  // never the private key or the Wi-Fi passwords
-  return strncmp(path, "/identity", 9) == 0 || strcmp(path, "/sf32_wifi") == 0 || strstr(path, "..");
+// A requested path in its plain form ("/a/b"), or false if it's refused: never the private key
+// (/identity...) or the Wi-Fi passwords (/sf32_wifi). LittleFS (since 2026-11-29) resolves
+// "//", "/./" and "a/.." itself, so the check is on the plain form: compared as written,
+// "//identity/_main.id" or "/./sf32_wifi" got through. ".." and control characters: refused.
+bool safePath(const char* in, char* out, size_t n) {
+  if (!in || in[0] != '/' || n < 2) return false;
+  size_t o = 0;
+  out[0] = 0;
+  const char* p = in;
+  while (*p) {
+    while (*p == '/') p++;
+    const char* e = p;
+    while (*e && *e != '/') {
+      if ((unsigned char)*e < 0x20 || *e == '\\') return false;
+      e++;
+    }
+    size_t len = e - p;
+    if (len == 0) break;
+    if (len == 1 && p[0] == '.') { p = e; continue; }
+    if (len == 2 && p[0] == '.' && p[1] == '.') return false;
+    if (o + 1 + len + 1 > n) return false;
+    out[o++] = '/';
+    memcpy(out + o, p, len);
+    o += len;
+    out[o] = 0;
+    p = e;
+  }
+  if (o == 0) { out[0] = '/'; out[1] = 0; return true; }
+  if (strncasecmp(out, "/identity", 9) == 0 && (out[9] == 0 || out[9] == '/')) return false;
+  if (strcasecmp(out, "/sf32_wifi") == 0) return false;
+  return true;
 }
 
 // ---- a firmware update ----
@@ -223,8 +252,9 @@ static void command(const char* in) {
     lsDir("/");  // (LittleFS has real folders: each one listed in turn)
     sendText("END");
   } else if (strncmp(line, "cat /", 5) == 0) {
-    if (refused(line + 4)) { sendText("ERR refused"); return; }
-    File f = SPIFFS.open(line + 4, "r");
+    char path[96];
+    if (!safePath(line + 4, path, sizeof(path))) { sendText("ERR refused"); return; }
+    File f = SPIFFS.open(path, "r");
     sendFile(f, "CAT");
   } else if (strncmp(line, "sdls /", 6) == 0) {
     File d = sdcard::mounted() ? SD.open(line + 5) : File();
