@@ -181,7 +181,7 @@ static bool hexBytes(const char* hex, uint8_t* out, size_t n) {
 }
 
 // ---- commands ----
-static void lsDir(const char* path) {  // "ls": every file, folders included (not the identity)
+static void lsDir(const char* path) {  // "ls": every file, in every folder (names and sizes)
   File d = SPIFFS.open(path);
   if (!d || !d.isDirectory()) return;
   char l[96];

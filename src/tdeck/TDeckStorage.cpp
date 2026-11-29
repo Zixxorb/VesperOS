@@ -110,30 +110,34 @@ static void mkdirs(const char* path) {  // the folders a file's path needs
 
 // every file onto LittleFS (mounted), each read back and compared
 static bool writeAll() {
-  static uint8_t check[4096];
-  for (int i = 0; i < s_n; i++) {
+  const size_t CHECK = 4096;
+  uint8_t* check = (uint8_t*)ps_malloc(CHECK);  // (only for the move: not kept in internal RAM)
+  if (!check) return false;
+  bool ok = true;
+  for (int i = 0; i < s_n && ok; i++) {
     const Entry& en = s_files[i];
     mkdirs(en.path);
     File f = LittleFS.open(en.path, "w");
-    if (!f) return false;
+    if (!f) { ok = false; break; }
     size_t w = en.len ? f.write(en.data, en.len) : 0;
     f.close();
-    if (w != en.len) return false;
+    if (w != en.len) { ok = false; break; }
     f = LittleFS.open(en.path, "r");
-    if (!f || (size_t)f.size() != en.len) return false;
-    for (size_t off = 0; off < en.len; off += sizeof(check)) {
-      size_t n = en.len - off < sizeof(check) ? en.len - off : sizeof(check);
-      if (f.read(check, n) != n || memcmp(check, en.data + off, n) != 0) { f.close(); return false; }
+    if (!f || (size_t)f.size() != en.len) { ok = false; break; }
+    for (size_t off = 0; off < en.len && ok; off += CHECK) {
+      size_t n = en.len - off < CHECK ? en.len - off : CHECK;
+      if (f.read(check, n) != n || memcmp(check, en.data + off, n) != 0) ok = false;
     }
     f.close();
   }
-  return true;
+  free(check);
+  return ok;
 }
 
 static bool erased() {  // the partition's start never written (a new board)
   const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "spiffs");
   if (!p) return false;
-  static uint32_t buf[256];
+  uint32_t buf[64];  // (on the stack: only ever used once)
   for (uint32_t off = 0; off < 64 * 1024; off += sizeof(buf)) {
     if (esp_partition_read(p, off, buf, sizeof(buf)) != ESP_OK) return false;
     for (uint32_t w : buf) if (w != 0xFFFFFFFF) return false;
