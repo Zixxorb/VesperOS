@@ -264,7 +264,8 @@ public:
   // SF32: menus and settings
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
                   MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
-                  MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN };
+                  MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
+                  MENU_MESSAGES, MENU_MSG_NEW };  // (the last two: the T-Deck's messaging, ui_messages.inc)
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -382,6 +383,24 @@ private:
   void wifiLoop();
   void applyWifiZone();
   void tidyLoop();   // the data partition: old contact files removed (ui_tidy.inc)
+  // messaging on the keyboard (ui_messages.inc)
+  UIScreen* conv_screen = NULL;
+  static const int MSG_ROWS = 22, TO_ROWS = 22;
+  int _msg_rows = 0, _msg_row_conv[MSG_ROWS] = {};
+  int _to_rows = 0, _to_chan[TO_ROWS] = {};
+  uint8_t _to_key[TO_ROWS][6] = {};
+public:
+  void openMessages();
+  void openConversation(int ci);
+  void msgSend();
+  bool msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread);
+  void msgsLoop();
+  void msgsMarkAllRead();
+  int msgConvForPreview(const char* origin_name, bool chan);
+  void buildMsgMenu(MenuScreen& m, int kind);
+  bool msgAction(uint8_t act);
+  void onACKRecv(uint32_t ack_crc) override;
+private:
 #endif
   void buildUsageMenu(MenuScreen& m);
   MenuKind _left_kind = MENU_PAGE;      // the menu a screen (Logs, Color, pickers) was opened from

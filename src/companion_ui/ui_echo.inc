@@ -25,7 +25,12 @@ class EchoTracker {
   };
   E _e[ECHO_N] = {};
   uint8_t _next_tag = 0;
-  struct R { bool ready; uint8_t echoes, tries; } _result[2] = {};  // by tag
+#ifdef VESPER_TDECK
+  static const int TAGS = 3;  // (+ the T-Deck's messages: ui_messages.inc)
+#else
+  static const int TAGS = 2;
+#endif
+  struct R { bool ready; uint8_t echoes, tries; } _result[TAGS] = {};  // by tag
   uint32_t _resent = 0, _heard = 0;
 
   E* find(const uint8_t* h) {
@@ -34,14 +39,14 @@ class EchoTracker {
   }
   void finish(E& e) {
     e.done = true;
-    if (e.tag && e.tag < 2) { _result[e.tag] = {true, e.echoes, e.tries}; }
+    if (e.tag && e.tag < TAGS) { _result[e.tag] = {true, e.echoes, e.tries}; }
   }
 
 public:
   // the next channel message sent is this one (the bot's reply)
-  void tagNext(uint8_t tag) { _next_tag = tag; if (tag < 2) _result[tag].ready = false; }  // (a fresh tag: no old result)
+  void tagNext(uint8_t tag) { _next_tag = tag; if (tag < TAGS) _result[tag].ready = false; }  // (a fresh tag: no old result)
   bool takeResult(uint8_t tag, uint8_t& echoes, uint8_t& tries) {
-    if (tag >= 2 || !_result[tag].ready) return false;
+    if (tag >= TAGS || !_result[tag].ready) return false;
     _result[tag].ready = false;
     echoes = _result[tag].echoes;
     tries = _result[tag].tries;

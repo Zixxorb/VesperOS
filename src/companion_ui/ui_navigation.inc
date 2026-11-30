@@ -295,6 +295,11 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_MESSAGES || kind == MENU_MSG_NEW) {
+    buildMsgMenu(*m, kind);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
 #endif
   } else if (kind == MENU_SDCARD) {
     buildSdMenu(*m);
@@ -343,6 +348,9 @@ void UITask::openMenu(MenuKind kind) {
     } else {
       ((HomeScreen*)home)->buildContextMenu(*m);
     }
+#ifdef VESPER_TDECK
+    m->add("Messages", ACT_MSGS);  // conversations, writing on the keyboard (ui_messages.inc)
+#endif
     m->add("Settings", ACT_SETTINGS);
     m->add("About", ACT_ABOUT);
   }
@@ -457,6 +465,9 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
 #ifdef VESPER_TDECK
+    case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
+      msgAction(action);
+      break;
     case ACT_WIFI_MENU: case ACT_WIFI_AUTO: case ACT_WIFI_SYNC: case ACT_WIFI_NETS: case ACT_WIFI_ADD: case ACT_WIFI_OTHER: case ACT_WIFI_ZONE: case ACT_WIFI_REMOTE:
       wifiAction(action);
       break;
@@ -509,6 +520,9 @@ void UITask::menuAction(uint8_t action) {
     case ACT_DISC_NAMES: h->toggleDiscoveryNames(); openMenu(_menu_kind); break;  // toggles keep the menu open
     case ACT_MSG_CLEAR:
       ((MsgPreviewScreen*)msg_preview)->clearUnread();
+#ifdef VESPER_TDECK
+      msgsMarkAllRead();  // (the conversations' counts too)
+#endif
       _menu_return = NULL;
       gotoHomeScreen();
       break;

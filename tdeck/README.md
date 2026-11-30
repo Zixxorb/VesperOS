@@ -22,6 +22,21 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
 
+## Messages (swipe up: Messages)
+
+Messaging without the phone, on the keyboard. **Messages** lists the conversations (newest
+first, unread counts); **New message** picks a channel, a favourite (*) or a recently heard
+contact. In a conversation the keys type straight into the line at the bottom, **Enter** sends,
+**Backspace** deletes (on an empty line: back to the list), the trackball scrolls back through
+the history. From a new-message banner or the message view, **Enter** replies.
+
+- A DM shows *sent*, then *delivered* when the other node's ack comes back; without one it's
+  tried again as the phone app does (up to 3 times, the last flooded), then *no reply*.
+- A channel message shows *sent*, then *heard Nx* when repeaters are heard passing it on.
+- The history (the newest 100 per conversation, 40 conversations) is kept on the T-Deck, not in
+  the SD card's backups. It holds what this T-Deck received and sent: the phone app doesn't see
+  messages sent from here, nor does this history include ones sent from the phone.
+
 ## Sound and the keyboard light
 
 - **Sound**: the speaker plays the same sounds as the SF32 (Settings > Sound: themes, message

@@ -267,13 +267,17 @@ void UITask::wifiLoop() {
   if (r_on && millis() - shown_at > 30000) { shown_at = millis(); changed = true; }  // ("off in N min")
   was_on = r_on;
   was_pc = r_pc;
-  bool typing = curr == text_screen && text_screen;
+  bool typing = (curr == text_screen && text_screen) || (curr == conv_screen && conv_screen);  // (a conversation's typing line too)
   tdeckKeysText(typing);
   if (typing && _display && _display->isOn()) _auto_off = millis() + autoOffMillis();  // (a pause while typing a long password mustn't close it)
   if (typing) {
     char c;
     while (curr == text_screen && (c = tdeckTakeChar())) {
       ((TextEntryScreen*)text_screen)->onChar(c);
+      _next_refresh = 0;
+    }
+    while (curr == conv_screen && conv_screen && (c = tdeckTakeChar())) {
+      ((ConversationScreen*)conv_screen)->onChar(c);
       _next_refresh = 0;
     }
   }

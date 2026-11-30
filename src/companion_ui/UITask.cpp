@@ -176,6 +176,36 @@ public:
   MsgPreviewScreen(UITask* task, mesh::RTCClock* rtc) : _task(task), _rtc(rtc) { num_unread = 0; }
   int unreadCount() const { return num_unread; }  // SF32
   void clearUnread() { num_unread = 0; }           // SF32
+#ifdef VESPER_TDECK
+  // the unread ones from one conversation taken out (read in the T-Deck's conversation view)
+  void clearFrom(const char* name, bool chan) {
+    MsgEntry keep[MAX_UNREAD_MSGS];
+    int n = 0;
+    for (int k = num_unread - 1; k >= 0; k--) {  // oldest first
+      const MsgEntry& e = unread[(head + MAX_UNREAD_MSGS - k) % MAX_UNREAD_MSGS];
+      char nm[sizeof(e.origin)];
+      originName(e, nm, sizeof(nm));
+      if (e.chan == chan && strcmp(nm, name) == 0) continue;
+      keep[n++] = e;
+    }
+    for (int i = 0; i < n; i++) unread[(head + MAX_UNREAD_MSGS - (n - 1 - i)) % MAX_UNREAD_MSGS] = keep[i];
+    num_unread = n;
+  }
+  static void originName(const MsgEntry& e, char* out, int n) {  // "(D) Name:" -> "Name"
+    const char* o = e.origin;
+    if (*o == '(') { const char* q = strchr(o, ')'); if (q) o = q + (q[1] == ' ' ? 2 : 1); }
+    snprintf(out, n, "%s", o);
+    int l = strlen(out);
+    if (l && out[l - 1] == ':') out[l - 1] = 0;
+  }
+  // the shown message's conversation (Enter: reply)
+  int shownConv() const {
+    if (num_unread <= 0) return -1;
+    char nm[sizeof(unread[0].origin)];
+    originName(unread[head], nm, sizeof(nm));
+    return _task->msgConvForPreview(nm, unread[head].chan);
+  }
+#endif
   // SF32: the newest message, for the banner: who sent it, where (a channel's name, or "" for
   // a direct message) and the text (a channel message's "sender: " taken off)
   void latest(char* from, int from_len, char* where, int where_len, char* text, int text_len) const {
@@ -238,8 +268,13 @@ public:
 
     display.setTextSize(1);
     display.setColor(UIColor::secondary_txt);
+#ifdef VESPER_TDECK
+    if (num_unread > 1) sprintf(tmp, "+%d  Enter: reply  tap: next", num_unread - 1);
+    else strcpy(tmp, "Enter: reply   tap: done");
+#else
     if (num_unread > 1) sprintf(tmp, "+%d  tap: next  hold: all read", num_unread - 1);
     else strcpy(tmp, "tap: done");
+#endif
     display.drawTextCentered(display.width() / 2, 117, tmp);
     return _rtc->getCurrentTime() - p->timestamp < 60 ? 1000 : 30000;  // "Ns" ages tick, "Nm" don't
   }
@@ -253,6 +288,12 @@ public:
       }
       return true;
     }
+#ifdef VESPER_TDECK
+    if (c == KEY_ENTER) {  // reply: the message's conversation, ready to type (read there)
+      int ci = shownConv();
+      if (ci >= 0) { _task->openConversation(ci); return true; }
+    }
+#endif
     if (c == KEY_ENTER) {
       num_unread = 0;  // clear unread queue
       _task->gotoHomeScreen();
@@ -337,6 +378,7 @@ static uint32_t findsToday() {
 #include "ui_qr.inc"  // share contact as a QR code
 #include "ui_scan.inc"  // band scan (Radio page)
 #include "ui_sdcard.inc"  // microSD card: logs, daily backups (Settings > SD card)
+#include "ui_messages.inc"  // T-Deck: messaging on the keyboard (conversations, sending)
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
 #include "ui_tidy.inc"  // T-Deck: the data partition tidied (old contact files)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
@@ -467,6 +509,15 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 
   uint8_t path_len = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
   bool was_on = _display != NULL && _display->isOn();  // SF32: (a wake for this message stays brief)
+#ifdef VESPER_TDECK
+  // kept in its conversation; if that's on screen it shows there (no banner, not unread)
+  if (msgStoreIn(false, from.id.pub_key, from.name, NULL, text, true)) {
+    if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());
+    _next_refresh = 0;
+    botCheck(pkt, &from, NULL, text);
+    return;
+  }
+#endif
   ((MsgPreviewScreen *) msg_preview)->addPreview(path_len, from.name, text);
   showNewMessage(true);  // SF32: direct
   botCheck(pkt, &from, NULL, text);  // SF32
@@ -493,6 +544,17 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
   // SF32: a muted channel (Settings > Sound > Channels): no sound, no wake, no banner, not unread
   bool muted = channel_mutes.muted(channel_details.channel);
   bool was_on = _display != NULL && _display->isOn();  // (a wake for this message stays brief)
+#ifdef VESPER_TDECK
+  {  // kept in its conversation (a muted channel too, not counted unread); on screen: shown there
+    char who[24] = "";
+    const char* body = text;
+    const char* sep = strstr(text, ": ");
+    if (sep && sep > text && sep - text < (int)sizeof(who)) { memcpy(who, text, sep - text); who[sep - text] = 0; body = sep + 2; }
+    uint8_t key[6];
+    chanKey(channel_details, key);
+    if (msgStoreIn(true, key, channel_details.name, who, body, !muted)) muted = true;  // (seen: no banner)
+  }
+#endif
   if (!muted) {
     ((MsgPreviewScreen *) msg_preview)->addPreview(path_len, channel_details.name, text, true);
     showNewMessage(false);  // SF32: channel
@@ -661,6 +723,7 @@ void UITask::loop() {
 #ifdef VESPER_TDECK
   wifiLoop();          // T-Deck: Wi-Fi clock, typing (ui_wifi.inc)
   tidyLoop();          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
+  msgsLoop();          // T-Deck: DM retries, repeats heard, conversations saved (ui_messages.inc)
 #endif
   eventLoop();         // SF32: phone and charger sounds (ui_sounds.inc)
   echo_tracker.loop(RESEND_TRIES[_ui_prefs.resend % NUM_RESEND]);  // SF32: heard repeats, resend (low power too: SOS turns it on)
@@ -967,7 +1030,7 @@ void UITask::loop() {
                     curr == tz_screen || curr == hour_screen || curr == sos_screen || curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen ||
                     curr == msg_preview || isRadioScreen();
 #ifdef VESPER_TDECK
-  sub_screen = sub_screen || curr == text_screen;  // (swipe right: cancel typing)
+  sub_screen = sub_screen || curr == text_screen || curr == conv_screen;  // (swipe right: cancel typing / back)
 #endif
   if (rotaryEv == RotaryInputEvent::Prev && sub_screen && _display != NULL && _display->isOn()) {
     goBack();  // SF32: swipe right (finger left -> right) = back
