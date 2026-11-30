@@ -123,6 +123,7 @@ void UITask::openMenu(MenuKind kind) {
     m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
 #ifdef VESPER_TDECK
     m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet (ui_wifi.inc)
+    if (sensors.isGPSDetected()) m->add("GPS", ACT_GPS_MENU);  // the T-Deck Plus's (ui_gps.inc)
 #endif
   } else if (kind == MENU_G_SCREEN) {
     m->begin("Screen");
@@ -300,6 +301,12 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_GPS) {
+    buildGpsMenu(*m);
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
 #endif
   } else if (kind == MENU_SDCARD) {
     buildSdMenu(*m);
@@ -467,6 +474,9 @@ void UITask::menuAction(uint8_t action) {
 #ifdef VESPER_TDECK
     case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
       msgAction(action);
+      break;
+    case ACT_GPS_MENU: case ACT_GPS_TOGGLE: case ACT_GPS_ADV:
+      gpsAction(action);
       break;
     case ACT_WIFI_MENU: case ACT_WIFI_AUTO: case ACT_WIFI_SYNC: case ACT_WIFI_NETS: case ACT_WIFI_ADD: case ACT_WIFI_OTHER: case ACT_WIFI_ZONE: case ACT_WIFI_REMOTE:
       wifiAction(action);

@@ -8,7 +8,7 @@ SPIClass tdeck_spi;  // the shared bus (screen, radio, microSD): one SPIClass fo
 RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, tdeck_spi);
 TDeckRadio radio_driver(radio, board);
 SF32RTCClock rtc_clock;
-SensorManager sensors;
+TDeckGPS sensors;
 
 #ifdef DISPLAY_CLASS
   DISPLAY_CLASS display;

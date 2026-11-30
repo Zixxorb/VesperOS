@@ -265,7 +265,7 @@ public:
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
                   MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
-                  MENU_MESSAGES, MENU_MSG_NEW };  // (the last two: the T-Deck's messaging, ui_messages.inc)
+                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS };  // (the last two: the T-Deck's messaging, ui_messages.inc)
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -405,6 +405,12 @@ public:
   void buildMsgMenu(MenuScreen& m, int kind);
   bool msgAction(uint8_t act);
   void onACKRecv(uint32_t ack_crc) override;
+  // the T-Deck Plus's GPS (ui_gps.inc)
+  void gpsLoop();
+  bool gpsSosLocation(double& lat, double& lon);
+  int renderGpsPage(DisplayDriver& display);
+  void buildGpsMenu(MenuScreen& m);
+  bool gpsAction(uint8_t act);
   void msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone);  // what the phone sends: kept too
 private:
 #endif

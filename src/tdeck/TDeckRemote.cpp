@@ -187,6 +187,15 @@ void tdeck_shot_poll() {
       }
       Serial.println("END");
     }
+    else if (strncmp(line, "gpson ", 6) == 0) { sensors.setEnabled(line[6] == '1'); Serial.println("OK"); }
+    else if (strcmp(line, "gps") == 0) {  // the GPS's state (TDeckGPS), never its position
+      Serial.printf("GPS detected %d on %d awake %d adv %d fix %d type %d used %d view %d hdop %.1f age %lu ms bytes %u good %u bad %u clock_set %lu ms ago\n",
+                    sensors.isGPSDetected(), sensors.enabled(), sensors.awake(), sensors.advertPosition(), sensors.hasFix(),
+                    sensors.fixType(), sensors.satsUsed(), sensors.satsInView(), sensors.hdop(), sensors.fixAgeMs(),
+                    (unsigned)sensors.bytesIn(), (unsigned)sensors.sentences(), (unsigned)sensors.badSentences(),
+                    sensors.clockSetAt() ? millis() - sensors.clockSetAt() : 0);
+      Serial.println("END");
+    }
     else if (strcmp(line, "i2cscan") == 0) {  // what answers on the I2C bus (the mic codec ES7210: 0x40?)
       for (uint8_t a = 1; a < 127; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) Serial.printf("I2C 0x%02x\n", a); }
       Serial.println("END");

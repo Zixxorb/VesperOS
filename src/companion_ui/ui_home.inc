@@ -84,6 +84,8 @@ class HomeScreen : public UIScreen {
 #ifdef VESPER_TDECK
     MESSAGES,  // T-Deck: conversations (ui_messages.inc). Last, so the older pages keep their hide bits
                // and saved places; PageOrder puts it after Status
+    GPS_PAGE,  // T-Deck Plus: the GPS (ui_gps.inc; shown only with one). Index 15: the last bit of
+               // UIPrefs.hidden_pages (uint16_t): a page after it needs that widened (and the SF32's too)
 #endif
     Count    // keep as last
   };
@@ -447,7 +449,12 @@ class HomeScreen : public UIScreen {
   }
 
   // which pages are shown (Settings > Pages); the clock always is
-  bool pageVisible(int p) const { return p == HomePage::CLOCK || !(_task->uiPrefs().hidden_pages & (1u << p)); }
+  bool pageVisible(int p) const {
+#ifdef VESPER_TDECK
+    if (p == HomePage::GPS_PAGE && !sensors.isGPSDetected()) return false;  // (the original T-Deck: none)
+#endif
+    return p == HomePage::CLOCK || !(_task->uiPrefs().hidden_pages & (1u << p));
+  }
   void stepPage(int dir) {  // in the chosen order (Settings > Pages > Order)
     _pet_info = -1;  // (the Starlit's info card closes when the page changes)
     _page_gen++;
@@ -501,6 +508,7 @@ public:
 #endif
 #ifdef VESPER_TDECK
       case HomePage::MESSAGES: return "Messages";
+      case HomePage::GPS_PAGE: return "GPS";
 #endif
       default: return "?";
     }
@@ -898,6 +906,9 @@ public:
         m.begin("Messages");
         m.add("New message", ACT_MSG_NEW);
         m.add("All conversations", ACT_MSGS);
+        break;
+      case HomePage::GPS_PAGE:
+        _task->buildGpsMenu(m);  // (on / off, adverts)
         break;
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -1324,6 +1335,8 @@ public:
 #ifdef VESPER_TDECK
     } else if (_page == HomePage::MESSAGES) {
       next_render = _task->renderMsgPage(display);
+    } else if (_page == HomePage::GPS_PAGE) {
+      next_render = _task->renderGpsPage(display);
 #endif
     } else if (_page == HomePage::ACTIVITY) {
       themeHeader(display, "Activity", mv);
@@ -1623,6 +1636,7 @@ public:
 #endif
 #ifdef VESPER_TDECK
     if (c == KEY_ENTER && _page == HomePage::MESSAGES) { _task->openMessages(); return true; }  // (the trackball: all of them, to pick)
+    if (c == KEY_ENTER && _page == HomePage::GPS_PAGE) { _task->openMenu(UITask::MENU_GPS); return true; }
 #endif
     if (c == KEY_ENTER && _page == HomePage::GAMES) {  // hold the pet (or the button's long press): play
       pet.play();

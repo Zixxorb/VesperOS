@@ -24,6 +24,10 @@ public:
   // Only while the time isn't known: set it from the mesh (may go backwards). The phone
   // or CLI still replaces it (MeshCore only accepts later times from them).
   void setFromMesh(uint32_t time);
+#ifdef VESPER_TDECK
+  // From the T-Deck Plus's GPS: the time itself, so it may go backwards too (TDeckGPS.cpp)
+  void setFromGps(uint32_t time);
+#endif
 
 private:
   enum Source : uint8_t { SRC_NONE, SRC_MESH, SRC_PHONE };

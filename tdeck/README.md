@@ -1,7 +1,7 @@
 # Vesper on the LilyGo T-Deck
 
-The same companion firmware as the SF32 (src/companion_ui), on the original LilyGo T-Deck
-(ESP32-S3, SX1262, 320x240 screen, keyboard, trackball). Work in progress: see the main
+The same companion firmware as the SF32 (src/companion_ui), on the LilyGo T-Deck and T-Deck Plus
+(ESP32-S3, SX1262, 320x240 screen, keyboard, trackball; the Plus adds a GPS). Work in progress: see the main
 [README](../README.md) for the UI itself. Only what's different on the T-Deck is here.
 
 ## Building and flashing
@@ -41,6 +41,21 @@ the history. From a new-message banner or the message view, **Enter** replies.
   connected to another node.
 - The other way can't be done: the app's link has no way to tell it "this node sent a message",
   only "a message came in", so messages sent from the T-Deck aren't in the app's history.
+
+## GPS (T-Deck Plus)
+
+The Plus's GPS is a u-blox MIA-M10Q (GPS, Galileo, BeiDou, GLONASS). Its page (the last one;
+not shown on a T-Deck without one) shows the fix, the satellites used and seen, the position and
+altitude, and when it last set the clock. Swipe up there, or Settings > GPS:
+
+- **GPS** on / off. Off, the module is put in its backup sleep (it has no power switch: before
+  this firmware it ran all the time). Low power mode puts it to sleep too, except during an SOS.
+  The phone app's GPS switch is the same setting.
+- **Adverts**: the location adverts carry, **App's** (the one set in the app; the default) or
+  **GPS** (your live position). Whether adverts carry a location at all is still the app's
+  "share location" setting. Turning GPS back off here puts the app's location back.
+- **The clock** is set from it at every fix that's 2 s or more out.
+- **SOS** messages give a GPS fix from the last 10 minutes, else the app's location.
 
 ## Sound and the keyboard light
 

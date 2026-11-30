@@ -179,6 +179,9 @@ void UITask::sendSos() {
   }
   char text[MAX_TEXT_LEN + 1], loc[40];
   double lat = _node_prefs->node_lat, lon = _node_prefs->node_lon;
+#ifdef VESPER_TDECK
+  gpsSosLocation(lat, lon);  // (a recent GPS fix first: the GPS stays on during an SOS)
+#endif
   if (lat != 0 || lon != 0) snprintf(loc, sizeof(loc), "%.5f,%.5f", lat, lon);
   else strcpy(loc, "unknown");
   snprintf(text, sizeof(text), "SOS! I need help. Location: %s. Battery %d%%. (%d/%d)", loc,

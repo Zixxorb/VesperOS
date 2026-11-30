@@ -76,6 +76,14 @@ uint32_t SF32RTCClock::getCurrentTime() {
 // throw a synced clock back to whenever the contacts were last changed (May 2024, if
 // that was before the first sync). Like MeshCore's own time commands, a synced clock
 // only moves forward; `clock reset` (reset()) is the explicit way back.
+#ifdef VESPER_TDECK
+void SF32RTCClock::setFromGps(uint32_t time) {
+  if (time < SYNCED_TIME) return;
+  rtc_write(time);
+  if (_setup_done && _source != SRC_PHONE) setSource(SRC_PHONE);  // (known: as if from the phone)
+}
+#endif
+
 void SF32RTCClock::setCurrentTime(uint32_t time) {
   uint32_t now = getCurrentTime();
   if (now >= SYNCED_TIME && time < now) return;
