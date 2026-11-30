@@ -34,7 +34,8 @@ was done about each. Open items are in [TODO.md](TODO.md).
 ## Open (see TODO.md)
 
 **Decided:** triple-press SOS: a setting now (Settings > Mesh > "3 presses: SOS", on by default);
-the coding rate follows ChattaMesh's settings (CR 5; the T-Deck was on 8, set to 5).
+the coding rate: ChattaMesh's settings, with CR 8 (which they allow for weak signal) on these
+nodes: there are few repeaters in reach in town. The CR 8 the review saw was right.
 Every trackball press still waits 280 ms for a possible second one.
 
 **Released but never exercised on hardware (1.4.0):** DMs showing *delivered* and their retries;
