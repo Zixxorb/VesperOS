@@ -13,10 +13,14 @@
 #define GT911_PRODUCT  0x8140  // "911"
 #define POLL_MS        15
 #define QUEUE_N        16
+#define PIN_TP_INT     16      // ESP_TP_INT (LilyGo: BOARD_TOUCH_INT)
 
 static uint8_t s_addr = 0;
 static bool s_down = false;
-static volatile bool s_asleep = false;  // the GT911 sleeping (screen off, cst922_i2c_write below)
+static volatile bool s_asleep = false;
+#ifdef TDECK_TOUCH_LOG
+unsigned long s_woke_at = 0;  // (the log after a wake)
+#endif  // the GT911 sleeping (screen off, cst922_i2c_write below)
 static uint16_t s_x = 0, s_y = 0;
 static touch_message s_queue[QUEUE_N];
 static int s_head = 0, s_count = 0;
@@ -45,14 +49,37 @@ static void push(uint8_t event, uint16_t x, uint16_t y) {
   if (tdeck_touch_device.rx_indicate) tdeck_touch_device.rx_indicate(&tdeck_touch_device, 1);
 }
 
-static rt_err_t touch_open(rt_device_t) {
+// The GT911's wake from its sleep, as Goodix's own driver does it: INT high 2-5 ms, then low 50 ms
+// (the chip syncs to it), then an input again. Its sleep outlives a restart of the ESP32 (it's on
+// the always-on 3.3 V), and asleep it doesn't answer at all: so this comes first when looking for it.
+static void gt_wake_pulse() {
+  pinMode(PIN_TP_INT, OUTPUT);
+  digitalWrite(PIN_TP_INT, HIGH);
+  delay(5);
+  digitalWrite(PIN_TP_INT, LOW);
+  delay(50);
+  pinMode(PIN_TP_INT, INPUT);
+}
+
+static bool gt_find() {
   for (uint8_t a : {0x5D, 0x14}) {
     s_addr = a;
     uint8_t id[3];
-    if (gt_read(GT911_PRODUCT, id, 3) && id[0] == '9') {
+    if (gt_read(GT911_PRODUCT, id, 3) && id[0] == '9') return true;
+  }
+  s_addr = 0;
+  return false;
+}
+
+static rt_err_t touch_open(rt_device_t) {
+  for (int attempt = 0; attempt < 3; attempt++) {
+    if (attempt) gt_wake_pulse();  // (asleep since before the restart: woken, then asked again)
+    if (gt_find()) {
 #ifdef TDECK_TOUCH_LOG
-      Serial.printf("touch: GT911 at 0x%02x\n", a);
+      Serial.printf("touch: GT911 at 0x%02x%s\n", s_addr, attempt ? " (woken)" : "");
 #endif
+      s_asleep = false;
+      gt_write(GT911_STATUS, 0);  // (anything left from before: taken)
       return RT_EOK;
     }
   }
@@ -78,7 +105,21 @@ void tdeck_touch_poll() {
   if (!s_addr || s_asleep || !tdeck_touch_device.is_open || (long)(millis() - next) < 0) return;
   next = millis() + POLL_MS;
   uint8_t st;
-  if (!gt_read(GT911_STATUS, &st, 1) || !(st & 0x80)) return;  // nothing new
+  bool rd = gt_read(GT911_STATUS, &st, 1);
+#ifdef TDECK_TOUCH_LOG
+  {  // after a wake: what the chip says, for a few seconds (the first swipes going missing)
+    static unsigned long last_fail = 0;
+    extern unsigned long s_woke_at;
+    if (s_woke_at && millis() - s_woke_at < 4000) {
+      static uint8_t last_st = 0xFF;
+      static bool last_rd = true;
+      if (!rd || st != last_st || rd != last_rd) Serial.printf("touch +%lu ms: %s st=0x%02x\n", millis() - s_woke_at, rd ? "read" : "READ FAILED", rd ? st : 0);
+      last_st = rd ? st : 0xFE;
+      last_rd = rd;
+    } else if (!rd && millis() - last_fail > 1000) { last_fail = millis(); Serial.println("touch: READ FAILED"); }
+  }
+#endif
+  if (!rd || !(st & 0x80)) return;  // nothing new
   int points = st & 0x0F;
   if (points > 0) {
     uint8_t p[4];
@@ -110,9 +151,22 @@ void tdeck_touch_poll() {
 #define CST92XX_REG_DEEP_SLEEP 0xD105
 #define GT911_COMMAND 0x8040
 #define GT911_SLEEP   0x05
-#define PIN_TP_INT    16   // ESP_TP_INT (LilyGo: BOARD_TOUCH_INT)
 extern "C" uint32_t cst922_i2c_write(uint16_t reg, uint8_t*, uint16_t) {
-  if (reg != CST92XX_REG_DEEP_SLEEP) return RT_EOK;  // ("normal": awake already, BSP_TP_Reset)
+  if (reg != CST92XX_REG_DEEP_SLEEP) {  // "normal": after the wake's pulses (BSP_TP_Reset), INT let go
+    pinMode(PIN_TP_INT, INPUT);
+    s_asleep = false;
+    uint8_t id[3];
+    if (s_addr && !(gt_read(GT911_PRODUCT, id, 3) && id[0] == '9')) {  // not answering: once more
+      uint8_t was = s_addr;
+      gt_wake_pulse();
+      if (!gt_find()) s_addr = was;  // (polled at the old address still; reads fail quietly)
+#ifdef TDECK_TOUCH_LOG
+      Serial.println("touch: no answer after the wake: pulsed again");
+#endif
+    }
+    if (s_addr) gt_write(GT911_STATUS, 0);
+    return RT_EOK;
+  }
   if (!s_addr) return RT_ERROR;
   pinMode(PIN_TP_INT, OUTPUT);
   digitalWrite(PIN_TP_INT, LOW);
@@ -123,6 +177,9 @@ extern "C" uint32_t cst922_i2c_write(uint16_t reg, uint8_t*, uint16_t) {
   Wire.write(GT911_SLEEP);
   if (Wire.endTransmission() != 0) { pinMode(PIN_TP_INT, INPUT); return RT_ERROR; }
   s_asleep = true;
+#ifdef TDECK_TOUCH_LOG
+  Serial.println("touch: sleep");
+#endif
   if (s_down) { s_down = false; push(TOUCH_EVENT_UP, s_x, s_y); }  // (a touch cut off by the sleep: lifted)
   return RT_EOK;
 }
@@ -130,8 +187,11 @@ extern "C" void BSP_TP_Reset(uint8_t high1_low0) {
   if (!high1_low0) {  // wake: INT high (held ~3 ms by the caller)
     pinMode(PIN_TP_INT, OUTPUT);
     digitalWrite(PIN_TP_INT, HIGH);
-  } else {            // and let go (an input again, as it's read: not used, the chip is polled)
-    pinMode(PIN_TP_INT, INPUT);
-    s_asleep = false;
+  } else {            // then low (the caller waits 50 ms: Goodix's sync), let go at the "normal" write
+    digitalWrite(PIN_TP_INT, LOW);
+#ifdef TDECK_TOUCH_LOG
+    s_woke_at = millis();
+    Serial.println("touch: wake");
+#endif
   }
 }

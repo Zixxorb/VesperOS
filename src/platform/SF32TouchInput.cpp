@@ -61,7 +61,16 @@ extern "C" volatile uint32_t sf32_remote_touch = 0;
 
 void SF32TouchInput::update() {
   if (!_dev && !_tried) begin();
+#ifdef VESPER_TDECK
+  {  // not found (busy bus, a chip still waking): looked for again every 5 s
+    static unsigned long last_try = 0;
+    if (!_dev && _tried && millis() - last_try > 5000) { last_try = millis(); begin(); }
+  }
+#endif
   if (_dev) setLowPower(!display.isOn() && !_tap_wake);
+#ifdef TDECK_TOUCH_LOG
+  { static int was = -1; int on = display.isOn(); if (on != was) { Serial.printf("touch: screen %s (dev %d, tap wake %d, low %d)\n", on ? "on" : "off", _dev != NULL, _tap_wake, _low_power); was = on; } }
+#endif
 #if defined(SF32_REMOTE_TOUCH) || defined(VESPER_TDECK)  // (T-Deck: remote access over Wi-Fi, TDeckNetRemote)
   uint32_t rc = sf32_remote_touch;
   if (rc) {
