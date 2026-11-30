@@ -6,7 +6,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 - **Flash the fixes since 1.4.0:** the battery estimate (restarted or flashed while plugged in, it
   starts from the last saved % instead of a low voltage guess: seen 22 % for a ~58 % cell), and
-  Bluetooth (Pair phone shows the PIN on the Bluetooth page; Settings > Mesh > Bluetooth menu).
+  Bluetooth (its page out of the rotation: Settings > Mesh > Bluetooth; Pair phone shows the PIN
+  on the Status page; phone and USB sounds logged).
 
 ## T-Deck
 

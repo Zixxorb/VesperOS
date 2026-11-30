@@ -376,7 +376,7 @@ void UITask::openMenu(MenuKind kind) {
 void UITask::buildBtMenu(MenuScreen& m) {
   m.begin("Bluetooth");
   m.add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
-  m.add("Pair phone", ACT_BT_PAIR);  // opens pairing for 2 min: the Bluetooth page shows the PIN
+  m.add("Pair phone", ACT_BT_PAIR);  // opens pairing for 2 min: the Status page shows the PIN
   m.add("Forget phones", ACT_BT_FORGET);
 }
 
@@ -541,7 +541,7 @@ void UITask::menuAction(uint8_t action) {
       if (!isBluetoothEnabled()) enableBluetooth();
       bluetooth_interface.openPairing(2UL * 60 * 1000);
       closeMenu();
-      ((HomeScreen*)home)->showBluetooth();  // where the PIN and the time left show (from Settings too)
+      ((HomeScreen*)home)->showStatus();  // where the PIN and the time left show (hidden: the clock shows the PIN)
       break;
     case ACT_DISC_NAMES: h->toggleDiscoveryNames(); openMenu(_menu_kind); break;  // toggles keep the menu open
     case ACT_MSG_CLEAR:

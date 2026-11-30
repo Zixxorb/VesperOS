@@ -45,6 +45,7 @@ void UITask::eventLoop() {
       link = l;
       link_at = 0;
       eventSound(l ? SF32Sound::CHIME_CONNECT : SF32Sound::CHIME_DISCONNECT);
+      board.logEvent(l ? "Phone connected" : "Phone disconnected");  // (what made the sound: Settings > Logs)
     }
   } else link_at = 0;
   bool u = board.isExternalPowered();
@@ -55,6 +56,7 @@ void UITask::eventLoop() {
       usb = u;
       usb_at = 0;
       eventSound(u ? SF32Sound::CHIME_PLUG : SF32Sound::CHIME_UNPLUG);
+      board.logEvent(u ? "USB power in" : "USB power out");
     }
   } else usb_at = 0;
 }

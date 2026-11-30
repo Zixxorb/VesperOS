@@ -10,6 +10,7 @@
 struct PageOrder {
   uint8_t o[24];
   int n = 0;
+  uint32_t retired = 0;  // pages no longer in the rotation (bit per HomePage: their menus moved to Settings)
 #ifdef VESPER_TDECK
   int after_status = -1;  // a page put after Status (not at the end) while the saved order doesn't have it
 #endif
@@ -22,6 +23,7 @@ struct PageOrder {
     n = 0;
     o[n++] = 0;  // the clock
     have[0] = true;
+    for (int p = 0; p < count; p++) if (retired & (1u << p)) have[p] = true;  // (never listed)
     if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] < count && !have[f.o[i]]) { have[f.o[i]] = true; o[n++] = f.o[i]; }
     for (int p = 0; p < count && n < 24; p++) if (!have[p]) o[n++] = p;
 #ifdef VESPER_TDECK
@@ -450,6 +452,7 @@ class HomeScreen : public UIScreen {
 
   // which pages are shown (Settings > Pages); the clock always is
   bool pageVisible(int p) const {
+    if (page_order.retired & (1u << p)) return false;
 #ifdef VESPER_TDECK
     if (p == HomePage::GPS_PAGE && !sensors.isGPSDetected()) return false;  // (the original T-Deck: none)
 #endif
@@ -670,7 +673,7 @@ public:
 
   // SF32: menus
   void showRadio() { _page = HomePage::RADIO; _page_gen++; }
-  void showBluetooth() { _page = HomePage::BLUETOOTH; _page_gen++; }  // (hidden: the clock, which shows the PIN too)
+  void showStatus() { _page = HomePage::FIRST; _page_gen++; }  // (Pair phone: its Bluetooth card shows the PIN, the time left)
   int currentPage() const { return _page; }
   bool gamesPage() const { return _page == HomePage::GAMES; }
   // the middle of the page is the page's own (stroking the Starlit): page swipes start near an edge there
@@ -954,6 +957,9 @@ public:
   HomeScreen(UITask* task, mesh::RTCClock* rtc, SensorManager* sensors, NodePrefs* node_prefs)
      : _task(task), _rtc(rtc), _sensors(sensors), _node_prefs(node_prefs), _page(0),
        _shutdown_init(false), sensors_lpp(200) {
+    // Bluetooth's page: its menu is Settings > Mesh > Bluetooth (2026-11-30, the user's call); the
+    // connection shows in the status bar and on the Status page, the pairing PIN there too
+    page_order.retired = 1u << HomePage::BLUETOOTH;
 #ifdef VESPER_TDECK
     page_order.after_status = HomePage::MESSAGES;  // (a major page: near the front, not after Power)
 #endif
