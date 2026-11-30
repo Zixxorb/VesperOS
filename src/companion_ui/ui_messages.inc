@@ -825,7 +825,10 @@ void UITask::msgsLoop() {
     s_echo_ci = -1;
     _next_refresh = 0;
   }
-  if (s_convs_dirty && now - s_convs_saved_at > 2000) convsSave();
+  // the index (3.5 KB): saved 30 s after a change, or when the screen goes dark, not 2 s after each
+  // one (the messages themselves are in their files already: only unread counts and the list's
+  // order wait). Fewer flash writes.
+  if (s_convs_dirty && (now - s_convs_saved_at > 30000 || (_display && !_display->isOn()))) convsSave();
   // the conversations read into memory ahead of time, one per pass while the screen is dark (a
   // file open costs ~45 ms here: never while you're using it), so even a first tap is instant
   static int preload = 0;
@@ -834,6 +837,14 @@ void UITask::msgsLoop() {
     if (s_convs && s_convs[preload].used) convLoadCache(preload);
     preload++;
   }
+}
+
+long UITask::msgStoreBytes() {  // the conversations' files and the index (from the counts: no file opened)
+  convsLoad();
+  if (!s_convs) return 0;
+  long n = sizeof(Conv) * CONV_MAX;
+  for (int i = 0; i < CONV_MAX; i++) if (s_convs[i].used) n += (long)s_convs[i].count * sizeof(ConvRec);
+  return n;
 }
 
 void UITask::msgsMarkAllRead() {

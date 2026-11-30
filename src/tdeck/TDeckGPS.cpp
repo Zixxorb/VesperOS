@@ -210,7 +210,13 @@ void TDeckGPS::handle(char* s) {
   }
 }
 
+#ifdef TDECK_SHOT
+extern "C" volatile const char* g_where;
+#endif
 void TDeckGPS::loop() {
+#ifdef TDECK_SHOT
+  g_where = "gps";
+#endif
 #ifdef TDECK_SHOT
   if (_fake) { _lat = 0; _lon = 0; _alt = 0; _hdop = 1.0f; _used = 9; _fix_type = 3; _fix_at = millis() | 1; }
 #endif

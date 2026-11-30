@@ -387,6 +387,7 @@ static uint32_t findsToday() {
 #include "ui_sdcard.inc"  // microSD card: logs, daily backups (Settings > SD card)
 #include "ui_messages.inc"  // T-Deck: messaging on the keyboard (conversations, sending)
 #include "ui_gps.inc"  // T-Deck Plus: the GPS's page and menu
+#include "ui_storage.inc"  // T-Deck: Settings > Storage
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
 #include "ui_tidy.inc"  // T-Deck: the data partition tidied (old contact files)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
@@ -748,8 +749,15 @@ void UITask::loop() {
   STALL_T("tidy", tidyLoop());          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
   STALL_T("msgs", msgsLoop());          // T-Deck: DM retries, repeats heard, conversations saved (ui_messages.inc)
   gpsLoop();           // T-Deck Plus: the GPS asleep in low power mode (ui_gps.inc)
+  storageLoop();       // T-Deck: Settings > Storage's numbers, as they come in (ui_storage.inc)
+#endif
+#ifdef TDECK_SHOT
+  g_where = "event";
 #endif
   eventLoop();         // SF32: phone and charger sounds (ui_sounds.inc)
+#ifdef TDECK_SHOT
+  g_where = "echo";
+#endif
   echo_tracker.loop(RESEND_TRIES[_ui_prefs.resend % NUM_RESEND]);  // SF32: heard repeats, resend (low power too: SOS turns it on)
   botEchoLoop();       // SF32: the bot's reply: heard repeated? (its log entry)
 #ifdef SF32_REMOTE_TOUCH
@@ -776,16 +784,31 @@ void UITask::loop() {
     _next_refresh = 0;
   }
 #endif
+#ifdef TDECK_SHOT
+  g_where = "sos";
+#endif
   sosLoop();           // SF32
   if (_qr_bright && (curr != qr_screen || _display == NULL || !_display->isOn())) {
     _qr_bright = false;  // SF32: QR code gone: back to the normal brightness
     _applied_brightness = -1;
     applyBrightness();
   }
+#ifdef TDECK_SHOT
+  g_where = "batt";
+#endif
   if (batt_history.due()) batt_history.loop(getBattMilliVolts(), board.isExternalPowered());  // SF32
+#ifdef TDECK_SHOT
+  g_where = "activity";
+#endif
   mesh_activity.loop();  // SF32: packet counts per hour (Activity page)
+#ifdef TDECK_SHOT
+  g_where = "advert";
+#endif
   advertLoop();          // SF32: scheduled adverts (Settings > Auto advert)
   if (my_nodes.expire()) _next_refresh = 0;  // SF32: My Nodes: no reply
+#ifdef TDECK_SHOT
+  g_where = "signal";
+#endif
   if (signal_tester.loop(_ui_prefs.sig_interval, (SF32Sound::Volume)_ui_prefs.sound) && curr == home) _next_refresh = 0;
   if (signal_tester.running && _display != NULL && _display->isOn() && !_aod) {
     _auto_off = millis() + autoOffMillis();  // SF32: stays on while testing (stops by itself)
@@ -1107,6 +1130,9 @@ void UITask::loop() {
 #endif
 
 #ifdef VESPER_TDECK  // the T-Deck's trackball rolling and keyboard (src/tdeck/TDeckKeys.cpp)
+#ifdef TDECK_SHOT
+  g_where = "ble";
+#endif
   tdeck_ble.loop();  // advertising: fast for a moment after a phone leaves, then slow
   // a keyboard key (typing included; not the trackball): the tap sound, as a touch has, while
   // the screen is on (a key that wakes it is silent, as a waking touch is)
@@ -1172,6 +1198,9 @@ void UITask::loop() {
                  (_sos_state == SOS_ACTIVE || _sos_state == SOS_COUNTDOWN ? ST_SOS : 0);
       _display->startFrame();
       ((SF32Display *) _display)->setSquareLayout(true);  // SF32: all screens are full-panel
+#ifdef TDECK_SHOT
+  g_where = "render";
+#endif
       int delay_millis = curr->render(*_display);
       if (lowPower() && delay_millis < 33) delay_millis = 33;  // SF32: low power mode: at most 30 fps
 #ifdef SF32_FRAME_LOG
@@ -1315,6 +1344,9 @@ void UITask::loop() {
   }
 
 #ifdef PIN_VIBRATION
+#ifdef TDECK_SHOT
+  g_where = "vibration";
+#endif
   vibration.loop();
 #endif
 
@@ -1337,6 +1369,9 @@ void UITask::loop() {
     }
     next_batt_chck = millis() + 8000;
   }
+#endif
+#ifdef TDECK_SHOT
+  g_where = "after ui (MeshCore, sensors, board)";
 #endif
 }
 

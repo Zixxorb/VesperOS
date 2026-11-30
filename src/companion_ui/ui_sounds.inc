@@ -34,6 +34,7 @@ void UITask::eventSound(SF32Sound::Chime kind) {
 }
 
 // changes that make a sound: the phone connecting or going, the charger in or out
+extern "C" void sf32_sd_routine(const char* text);  // ui_sdcard.inc: the card's log only
 void UITask::eventLoop() {
   static int8_t link = -1, usb = -1;
   static unsigned long usb_at = 0, link_at = 0;
@@ -45,7 +46,7 @@ void UITask::eventLoop() {
       link = l;
       link_at = 0;
       eventSound(l ? SF32Sound::CHIME_CONNECT : SF32Sound::CHIME_DISCONNECT);
-      board.logEvent(l ? "Phone connected" : "Phone disconnected");  // (what made the sound: Settings > Logs)
+      sf32_sd_routine(l ? "Phone connected" : "Phone disconnected");  // (what made the sound: the SD card's log)
     }
   } else link_at = 0;
   bool u = board.isExternalPowered();
@@ -56,7 +57,7 @@ void UITask::eventLoop() {
       usb = u;
       usb_at = 0;
       eventSound(u ? SF32Sound::CHIME_PLUG : SF32Sound::CHIME_UNPLUG);
-      board.logEvent(u ? "USB power in" : "USB power out");
+      sf32_sd_routine(u ? "USB power in" : "USB power out");
     }
   } else usb_at = 0;
 }

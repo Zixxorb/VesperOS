@@ -122,12 +122,31 @@ card, backup, reboot.)
 
 ## microSD card
 
-Logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32
+**Optional**: nothing needs a card. Without one, the device keeps its own 20-line event log
+(Settings > Logs), and the coverage log stays off. With one: logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32
 with an MBR partition table: the T-Deck reads neither exFAT nor GPT. The daily backup runs only while
 the screen is off (it waits, and pauses if the screen comes on), so it never slows the screen;
 with the screen set never to go off, it waits until it does.
 
 ## Storage
+
+**Settings > Storage** shows what the 3.3 MB data partition holds (used, messages, contacts), the
+RAM free, and whether there's a card; the numbers are worked out in the background (LittleFS keeps
+no running total: counting takes ~4 s), so the page opens at once. **Old files** lists what an
+earlier firmware left (its message store, Lua apps, crash dump and so on: ~210 KB on this T-Deck);
+tap it twice to remove them. Only that fixed list is ever removed.
+
+The phone app asks for the battery and storage every minute: MeshCore answered by walking the
+whole file system twice (LittleFS keeps no running total), stopping everything ~13 s each time;
+the T-Deck now answers that request itself, from a count made in the background at most every 10
+minutes. The start-up tidy of old contact files lists its folder in the background too (~6 s).
+
+Writes are kept down: the message list's index is saved 30 s after a change (or when the screen
+goes dark), not after every message; routine events (the phone connecting, USB, a remote
+session) go to the SD card's log only, so the flash's 20-line log keeps the rare ones. MeshCore
+itself rewrites the contacts file (~49 KB) a few seconds after hearing an advert from a known
+contact: that's MeshCore's own behaviour (unmodified); LittleFS spreads its writes across the
+partition, so the flash's wear stays far off.
 
 The data (identity, contacts, channels, settings) is on LittleFS, like the SF32's. It was SPIFFS
 until 2026-11-29: SPIFFS scanned its whole 3.4 MB partition to find a file (0.1-0.4 s each

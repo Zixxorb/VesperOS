@@ -42,6 +42,8 @@ extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (z
 extern "C" volatile const char* g_where;  // (debug: TDeckBoard.cpp's watcher)
 #endif
 
+extern "C" void sf32_sd_routine(const char* text);  // ui_sdcard.inc: an event for the card's log only
+
 namespace tdeck_remote {
 
 #define IDLE_OFF_MS   (60UL * 60 * 1000)  // unused this long: off
@@ -397,7 +399,11 @@ static void authIn() {
   s_last_use = millis();
   char who[40];
   snprintf(who, sizeof(who), "%s", s_client.remoteIP().toString().c_str());
-  board.logEvent("Remote access: connected", who);
+  {  // (routine: the SD card's log only, not the flash's 20 lines)
+    char ev[64];
+    snprintf(ev, sizeof(ev), "Remote access: connected (%s)", who);
+    sf32_sd_routine(ev);
+  }
   sendText("OK Vesper T-Deck");
 }
 

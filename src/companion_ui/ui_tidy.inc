@@ -19,26 +19,23 @@
 
 static char (*s_tidy_names)[17] = NULL;    // the /bl names to remove (PSRAM)
 static int s_tidy_n = 0, s_tidy_i = 0;
-static uint8_t s_tidy_state = 0;           // 0 not yet, 1 removing, 2 done
+static uint8_t s_tidy_state = 0;           // 0 not yet, 3 listing (background), 1 removing, 2 done
 
 static int tidyHex(char c) {
   return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
-// the /bl names without a contact; false: nothing to do (or it can't tell)
-static bool tidyFind() {
-  // the current contacts' first 8 key bytes
-  int nc = 0;
-  uint8_t (*keys)[8] = (uint8_t(*)[8])malloc(MAX_CONTACTS * 8);
-  if (!keys) return false;
-  ContactInfo c;
-  ContactsIterator it = the_mesh.startContactsIterator();
-  while (it.hasNext(&the_mesh, c) && nc < MAX_CONTACTS) memcpy(keys[nc++], c.id.pub_key, 8);
-  if (nc == 0) { free(keys); return false; }  // (no contacts loaded: never treat every file as spare)
-  s_tidy_names = (char(*)[17])malloc(TIDY_MAX * 17);
-  if (!s_tidy_names) { free(keys); return false; }
+// The listing of /bl (323 names on this T-Deck) takes ~5.7 s on LittleFS (measured 2026-11-30: the
+// main loop stalled that long once per start-up, the radio unattended). So the keys are taken in
+// the main loop (in memory: no time), and the folder is listed in a background task (core 0, low
+// priority); only the removals, if any, come back to the main loop, one per pass.
+static uint8_t (*s_tidy_keys)[8] = NULL;   // the current contacts' first 8 key bytes (for the task)
+static int s_tidy_nc = 0, s_tidy_seen = 0;
+static volatile bool s_tidy_listed = false;
+
+static void tidyListTask(void*) {
   s_tidy_n = 0;
-  int seen = 0;
+  s_tidy_seen = 0;
   DIR* d = opendir("/littlefs/bl");
   if (d) {
     struct dirent* e;
@@ -54,17 +51,43 @@ static bool tidyFind() {
         else k[i] = (uint8_t)(hi << 4 | lo);
       }
       if (!hex) continue;
-      seen++;
+      s_tidy_seen++;
       bool used = false;
-      for (int i = 0; i < nc && !used; i++) used = memcmp(keys[i], k, 8) == 0;
+      for (int i = 0; i < s_tidy_nc && !used; i++) used = memcmp(s_tidy_keys[i], k, 8) == 0;
       if (!used) strcpy(s_tidy_names[s_tidy_n++], name);
     }
     closedir(d);
   }
-  free(keys);
+  s_tidy_listed = true;
+  vTaskDelete(NULL);
+}
+
+// the keys, then the listing started in the background; false: nothing to do (or it can't tell)
+static bool tidyStart() {
+  s_tidy_nc = 0;
+  s_tidy_keys = (uint8_t(*)[8])malloc(MAX_CONTACTS * 8);
+  if (!s_tidy_keys) return false;
+  ContactInfo c;
+  ContactsIterator it = the_mesh.startContactsIterator();
+  while (it.hasNext(&the_mesh, c) && s_tidy_nc < MAX_CONTACTS) memcpy(s_tidy_keys[s_tidy_nc++], c.id.pub_key, 8);
+  if (s_tidy_nc == 0) { free(s_tidy_keys); s_tidy_keys = NULL; return false; }  // (no contacts loaded: never treat every file as spare)
+  s_tidy_names = (char(*)[17])malloc(TIDY_MAX * 17);
+  if (!s_tidy_names) { free(s_tidy_keys); s_tidy_keys = NULL; return false; }
+  s_tidy_listed = false;
+  if (xTaskCreatePinnedToCore(tidyListTask, "tidy", 4096, NULL, 1, NULL, 0) != pdPASS) {
+    free(s_tidy_keys); s_tidy_keys = NULL; free(s_tidy_names); s_tidy_names = NULL;
+    return false;
+  }
+  return true;
+}
+
+// the listing's result (main loop, once it's done); false: nothing to remove
+static bool tidyListed() {
+  free(s_tidy_keys);
+  s_tidy_keys = NULL;
   if (s_tidy_n == 0) { free(s_tidy_names); s_tidy_names = NULL; return false; }
   char extra[40];
-  snprintf(extra, sizeof(extra), "%d of %d, %d contacts", s_tidy_n, seen, nc);
+  snprintf(extra, sizeof(extra), "%d of %d, %d contacts", s_tidy_n, s_tidy_seen, s_tidy_nc);
   board.logEvent("Tidying: old contact files", extra);
   return true;
 }
@@ -79,8 +102,13 @@ void UITask::tidyLoop() {
   if (_display && _display->isOn()) { screen_off_at = 0; return; }
   if (!screen_off_at) { screen_off_at = now | 1; return; }
   if (now < TIDY_AFTER_MS || now - screen_off_at < TIDY_SCREEN_OFF) return;
-  if (s_tidy_state == 0) {
-    s_tidy_state = tidyFind() ? 1 : 2;
+  if (s_tidy_state == 0) {  // the listing, in the background
+    s_tidy_state = tidyStart() ? 3 : 2;
+    return;
+  }
+  if (s_tidy_state == 3) {  // listed?
+    if (!s_tidy_listed) return;
+    s_tidy_state = tidyListed() ? 1 : 2;
 #ifdef TDECK_SHOT
     extern volatile bool sf32_tidy_dry;  // debug: count only, until remote.py tidygo
     if (sf32_tidy_dry && s_tidy_state == 1) {

@@ -43,15 +43,18 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 - **Faster message and contact sync with the phone app, both boards.** How long the app takes to
   pull contacts and queued messages over Bluetooth (MTU, connection interval, frames per
-  connection event); measure first, then tune.
+  connection event); measure first, then tune. **The SF32 first:** the app polls battery and
+  storage every minute; on the T-Deck that cost a ~13 s stall each time (fixed 2026-11-30). The
+  SF32 answers with statfs() on LittleFS, also a walk over the whole file system: measure it.
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check
   esp_littlefs's cache / lookahead settings (precompiled in the Arduino core).
-- **Storage budget** (3.4 MB partition, ~480 KB used on 2026-11-30): message store up to 40
-  conversations x 100 messages x 200 bytes (~800 KB); ~200 KB of an earlier firmware's files still
-  there (msgs/, apps/*.lua, wadamesh-crash.elf, synchist, battery.log): a cleanup. A Settings page
-  with flash used / free, RAM free (internal, PSRAM) and each feature's share.
+- **Storage budget** (3.4 MB partition, 536 KB used after the cleanup, 2026-11-30): the message
+  store can grow to ~800 KB (40 conversations x 100 messages x 200 bytes). Done: Settings >
+  Storage, the earlier firmware's files removed, fewer writes (the message index, routine events).
+  Open: MeshCore rewrites the 49 KB contacts file after each advert from a known contact (its
+  own behaviour, unmodified).
 - **Internal RAM** (~30 KB free with Wi-Fi and the phone, 2026-11-30): MeshCore's `the_mesh` is
   ~97 KB of it (contacts, the phone queue). Each new feature: PSRAM for its buffers, and the "Low
   memory" event watched. The coverage log writes to the SD card, not the flash.

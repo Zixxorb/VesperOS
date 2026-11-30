@@ -149,6 +149,14 @@ extern "C" void sf32_sd_event(const char* line) {
   sdQueue(SD_BUF_EVENTS, out);
 }
 
+// a routine event (the phone connecting, USB, a remote session): the card's log only. The flash's
+// 20-line log is rewritten whole for each event and would lose the rare ones among them.
+extern "C" void sf32_sd_routine(const char* text) {
+  char line[96];
+  snprintf(line, sizeof(line), "%lu|%s\x1f\n", (unsigned long)(rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 0), text);
+  sf32_sd_event(line);
+}
+
 // the LoRa networks finder heard one (ui_lora.inc)
 static void sdLoraSeen(const char* name, uint32_t hz, uint8_t sf, float bw_khz, int rssi) {
   char when[24], line[96];

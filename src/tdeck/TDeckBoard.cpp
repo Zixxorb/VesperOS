@@ -117,7 +117,13 @@ static void waitForEvents(uint32_t ms) {
   }
 }
 
+#ifdef TDECK_SHOT
+extern "C" volatile const char* g_where;
+#endif
 void TDeckBoard::loop() {
+#ifdef TDECK_SHOT
+  g_where = "board";
+#endif
   if (!_boot_done) {  // the filesystem is mounted by now (MeshCore's setup())
     _boot_done = true;
     if (_rtc) _rtc->afterSetup();
@@ -170,9 +176,15 @@ void TDeckBoard::loop() {
   }
   if (phase) return;  // (no pacing: the loop runs flat out, as before)
 #endif
+#ifdef TDECK_SHOT
+  g_where = "board: the loop's wait";
+#endif
   if (sf32_ui_animating) delay(sf32_ui_wait_ms);  // mid-animation: back for its next frame
   else if (sf32_loop_event_ms) waitForEvents(sf32_loop_event_ms);
   else delay(sf32_loop_sleep_ms);  // 4 ms with the screen in use, else 25: the CPU idles meanwhile
+#ifdef TDECK_SHOT
+  g_where = "MeshCore's loop, interfaces (after the board)";
+#endif
 }
 
 // USB power (TDeckBoard.h): a PC talking to it, or the supply rail above any cell's voltage.

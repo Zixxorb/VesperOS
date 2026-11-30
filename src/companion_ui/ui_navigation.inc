@@ -124,6 +124,7 @@ void UITask::openMenu(MenuKind kind) {
 #ifdef VESPER_TDECK
     m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet (ui_wifi.inc)
     if (sensors.isGPSDetected()) m->add("GPS", ACT_GPS_MENU);  // the T-Deck Plus's (ui_gps.inc)
+    m->add("Storage", ACT_STORAGE_MENU);  // what the flash holds, RAM, old files (ui_storage.inc)
 #endif
   } else if (kind == MENU_G_SCREEN) {
     m->begin("Screen");
@@ -305,6 +306,12 @@ void UITask::openMenu(MenuKind kind) {
     return;
   } else if (kind == MENU_MESSAGES || kind == MENU_MSG_NEW) {
     buildMsgMenu(*m, kind);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_STORAGE) {
+    buildStorageMenu(*m);
+    m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
@@ -490,6 +497,9 @@ void UITask::menuAction(uint8_t action) {
 #ifdef VESPER_TDECK
     case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
       msgAction(action);
+      break;
+    case ACT_STORAGE_MENU: case ACT_STORAGE_CLEAN:
+      storageAction(action);
       break;
     case ACT_GPS_MENU: case ACT_GPS_TOGGLE: case ACT_GPS_ADV: case ACT_GPS_COVER:
       gpsAction(action);

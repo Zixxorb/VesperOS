@@ -23,6 +23,9 @@ bool bluetooth_connected() { return bluetooth_interface.isConnected(); }
 #include <helpers/MultiSerialInterface.h>
 extern MultiSerialInterface interface_manager;  // MeshCore's (main.cpp): the phone's link among the others
 static TDeckPhoneTap s_tap = NULL;
+extern "C" bool tdeck_storage_kb(uint32_t* used_kb, uint32_t* total_kb);  // ui_storage.inc: counted in the background
+#include "TDeckBoard.h"
+extern TDeckBoard board;
 
 class WatchedLink : public BaseSerialInterface {  // MeshCore's Bluetooth interface, every call passed on
 public:
@@ -31,15 +34,45 @@ public:
   void disable() override { in->disable(); }
   bool isEnabled() const override { return in->isEnabled(); }
   bool isConnected() const override { return in->isConnected(); }
+#ifdef TDECK_SHOT  // debug: what on the phone's link takes long (a stall hunt, 2026-11-30)
+  void loop() override { unsigned long t = millis(); in->loop(); t = millis() - t; if (t > 200) Serial.printf("BLESLOW loop %lu ms\n", t); }
+#else
   void loop() override { in->loop(); }
+#endif
   bool isWriteBusy() const override { return in->isWriteBusy(); }
   size_t writeFrame(const uint8_t src[], size_t len) override {
+#ifdef TDECK_SHOT
+    unsigned long t = millis();
     size_t r = in->writeFrame(src, len);
+    t = millis() - t;
+    if (t > 200) Serial.printf("BLESLOW write code %u (%u bytes) %lu ms\n", len ? src[0] : 0, (unsigned)len, t);
+#else
+    size_t r = in->writeFrame(src, len);
+#endif
     if (s_tap && len) s_tap(src, len, false);
     return r;
   }
   size_t checkRecvFrame(uint8_t dest[]) override {
     size_t n = in->checkRecvFrame(dest);
+    if (n >= 1 && dest[0] == 20) {  // CMD_GET_BATT_AND_STORAGE: answered here, MeshCore's reply
+      uint32_t used, total;           // stalled the loop ~13 s (ui_storage.inc: tdeck_storage_kb)
+      if (tdeck_storage_kb(&used, &total)) {
+        uint8_t reply[11];
+        reply[0] = 12;  // RESP_CODE_BATT_AND_STORAGE: battery mV (2), used KB (4), total KB (4)
+        uint16_t mv = board.getBattMilliVolts();
+        memcpy(reply + 1, &mv, 2);
+        memcpy(reply + 3, &used, 4);
+        memcpy(reply + 7, &total, 4);
+        in->writeFrame(reply, sizeof(reply));
+#ifdef TDECK_SHOT
+        Serial.printf("BLESTORAGE answered: %u mV, %lu / %lu KB\n", mv, (unsigned long)used, (unsigned long)total);
+#endif
+        return 0;  // (taken: MeshCore never sees it)
+      }
+    }
+#ifdef TDECK_SHOT
+    if (n) Serial.printf("BLECMD %u (%u bytes) at %lu\n", dest[0], (unsigned)n, millis());
+#endif
     if (s_tap && n) s_tap(dest, n, true);  // (before MeshCore acts on it)
     return n;
   }
