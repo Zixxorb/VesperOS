@@ -38,3 +38,22 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **GPS: a fix by a window.** The driver, sleep and page are tested indoors (no fix there): the
   clock from GPS and the shown position still need a real fix.
 - **Maps.** Undecided; the GPS is the groundwork.
+
+## Ideas (from SquachWatch-CYD, GPL-3.0: ideas only, no code: Vesper is MIT)
+
+- **Coverage log** (T-Deck Plus): every packet heard, with the GPS position, the repeater that
+  sent it and its signal, as a CSV on the SD card, for a map of where each repeater reaches.
+  (In progress.)
+- **Firmware update rollback**: a new firmware that crashes soon after starting goes back to the
+  old one by itself (the Wi-Fi update keeps the old one until the new is checked, but not after).
+- **Tracker alerts**: an AirTag / Samsung / Tile tracker that keeps turning up near you ("following
+  you"). Bluetooth scanning beside the phone link: the T-Deck's internal RAM is tight with Wi-Fi
+  on; the SF32's Bluetooth stack would need checking.
+- **Camera / surveillance device alerts** (feasibility unsure): Flock / ALPR cameras, body cams,
+  recording glasses by their Wi-Fi network names, MAC prefixes and Bluetooth IDs. The T-Deck could
+  run an occasional Wi-Fi scan (it already scans for networks) plus Bluetooth; the SF32 has no
+  Wi-Fi (Bluetooth only). Battery cost, and the signature list must come from public sources
+  (MAC vendor tables, DeFlock-style lists), not SquachWatch's.
+- **A PC simulator of the UI**: the shared UI compiled on a PC with stand-ins for the hardware, to
+  test screens without a board (the review's "no host tests").
+- **Small:** the clock saved to flash every few minutes (a restart keeps a close time); a PIN lock.
