@@ -24,7 +24,7 @@ enum : uint8_t { MS_IN = 0, MS_SENDING, MS_SENT, MS_DELIVERED, MS_NO_REPLY, MS_F
 
 struct ConvRec {               // one message, as stored (fixed size: updated in place)
   uint32_t ts;                 // when (this T-Deck's clock)
-  uint8_t out;                 // 1: sent from here
+  uint8_t out;                 // 1: sent from here; 2: sent by the phone app (through this T-Deck)
   uint8_t status;              // MS_*
   uint8_t heard;               // a channel message of ours: repeats heard
   uint8_t attempt;             // a DM of ours: the last attempt sent
@@ -178,7 +178,8 @@ struct PendingDM {
   int16_t recno;
   uint32_t ts;
   uint8_t attempt;
-  uint32_t acks[MSG_RETRIES];  // every attempt's
+  bool phone;                  // sent by the phone app: it does its own retries (here: only watched)
+  uint32_t acks[4];            // every attempt's (by attempt, the phone's beyond 3 wrapping)
   unsigned long due;           // the current attempt's timeout
 };
 static PendingDM s_pending[6] = {};
@@ -215,7 +216,7 @@ static bool dmAttempt(ContactInfo& c, PendingDM& p, const char* text) {
   if (p.attempt == MSG_RETRIES - 1 && c.out_path_len != OUT_PATH_UNKNOWN) the_mesh.resetPathTo(c);  // the last: flooded
   int r = the_mesh.sendMessage(c, p.ts, p.attempt, text, expected_ack, est_timeout);
   if (r == MSG_SEND_FAILED) return false;
-  p.acks[p.attempt] = expected_ack;
+  p.acks[p.attempt % 4] = expected_ack;
   p.due = millis() + (est_timeout ? est_timeout : 10000) + 2000;
   return true;
 }
@@ -289,6 +290,7 @@ class ConversationScreen : public UIScreen {
         char st[24];
         if (c.chan && r.status == MS_SENT && r.heard) snprintf(st, sizeof(st), "heard %dx", r.heard);
         else snprintf(st, sizeof(st), "%s", ST[r.status < 6 ? r.status : 0]);
+        if (r.out == 2 && st[0]) strncat(st, " (phone)", sizeof(st) - strlen(st) - 1);  // (sent from the app)
         if (st[0] && _nlines < MAX_LINES) { Line& L = _lines[_nlines++]; snprintf(L.text, sizeof(L.text), "%s", st); L.kind = 3; }
       } else if (r.sender[0]) {
         char pre[28];
@@ -314,7 +316,7 @@ public:
     if (c == '\r') { _task->msgSend(); return; }
     if (c == '\b') {
       if (n) _buf[n - 1] = 0;
-      else _task->openMessages();  // (empty: back to the list)
+      else _task->msgLeaveConv();  // (empty: back)
       return;
     }
     if ((int)n < convMaxText(_ci) && n < sizeof(_buf) - 1) { _buf[n] = c; _buf[n + 1] = 0; _scroll = 0; }
@@ -370,18 +372,97 @@ public:
 };
 
 // ---- UITask: the parts it calls ----
+static void convDropEmpty(UIScreen* conv_screen) {  // a conversation opened and left with nothing in it: not kept
+  if (!conv_screen || !s_convs) return;
+  int ci = ((ConversationScreen*)conv_screen)->conv();
+  if (ci >= 0 && s_convs[ci].used && s_convs[ci].count == 0) { s_convs[ci].used = 0; s_convs_dirty = true; }
+}
+
 void UITask::openMessages() {
   convsLoad();
-  if (conv_screen && s_convs) {  // a conversation opened and left with nothing in it: not kept
-    int ci = ((ConversationScreen*)conv_screen)->conv();
-    if (ci >= 0 && s_convs[ci].used && s_convs[ci].count == 0) { s_convs[ci].used = 0; s_convs_dirty = true; }
-  }
+  convDropEmpty(conv_screen);
   ((SF32Display*)_display)->setTransition(curr == conv_screen ? SF32Display::TRANSITION_RIGHT : SF32Display::TRANSITION_LEFT);
   openMenu(MENU_MESSAGES);
 }
 
-void UITask::openConversation(int ci) {
+void UITask::msgLeaveConv() {
+  if (!_conv_from_home) { openMessages(); return; }
+  convDropEmpty(conv_screen);
+  gotoHomeScreen();  // (the page it was opened from: Messages, or the one under a message's view)
+  ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
+}
+
+// the conversations, newest first (up to n)
+static int convsNewest(int* out, int n) {
+  convsLoad();
+  int k = 0;
+  bool taken[CONV_MAX] = {};
+  while (k < n && s_convs) {
+    int best = -1;
+    for (int i = 0; i < CONV_MAX; i++)
+      if (s_convs[i].used && !taken[i] && (best < 0 || s_convs[i].last_ts > s_convs[best].last_ts)) best = i;
+    if (best < 0) break;
+    taken[best] = true;
+    out[k++] = best;
+  }
+  return k;
+}
+
+// The Messages page: the four latest conversations (a tap opens one; the trackball, all of them)
+int UITask::renderMsgPage(DisplayDriver& display) {
+  SF32Display& d = (SF32Display&)display;
+  themeHeader(display, "Messages", getBattMilliVolts());
+  int all[CONV_MAX];
+  int total = convsNewest(all, CONV_MAX);
+  _page_convs = total <= 4 ? total : 3;  // (more: a line for them in the last row's place)
+  d.setTextSize(1);
+  if (total == 0) {
+    d.setColor(UIColor::secondary_txt);
+    d.drawTextCentered(UI_CX, 50, "No messages yet");
+    d.drawTextCentered(UI_CX, 61, "swipe up: New message");
+    d.drawTextCentered(UI_CX, 80, "type on the keyboard to reply");
+  }
+  uint32_t now = rtc_clock.getCurrentTime();
+  for (int i = 0; i < _page_convs; i++) {
+    const Conv& c = s_convs[all[i]];
+    _page_conv[i] = all[i];
+    int y = 27 + i * 24;
+    themeCard(display, 4, y, UI_W - 8, 22);
+    char right[16] = "";
+    if (c.unread) snprintf(right, sizeof(right), "%d new", c.unread);
+    else if (c.last_ts && now >= c.last_ts) formatAge(right, now - c.last_ts);
+    int rw = right[0] ? d.getTextWidth(right) + 4 : 0;
+    char title[36], t[36];
+    snprintf(title, sizeof(title), "%s%s", c.chan && c.title[0] != '#' ? "#" : "", c.title);
+    d.translateUTF8ToBlocks(t, title, sizeof(t));
+    d.setColor(c.unread ? THEME_ACCENT : UIColor::primary_txt);
+    d.drawTextEllipsized(8, y + 3, UI_W - 16 - rw, t);
+    d.setColor(c.unread ? THEME_ACCENT : UIColor::secondary_txt);
+    if (right[0]) d.drawTextRightAlign(UI_RX(120), y + 3, right);
+    char last[sizeof(c.last) + 8];
+    d.translateUTF8ToBlocks(last, c.last, sizeof(last));
+    d.setColor(UIColor::secondary_txt);
+    d.drawTextEllipsized(8, y + 12, UI_W - 16, last);
+  }
+  if (total > _page_convs) {
+    char more[40];
+    snprintf(more, sizeof(more), "+%d more  (press: all)", total - _page_convs);
+    d.setColor(UIColor::secondary_txt);
+    d.drawTextCentered(UI_CX, 27 + _page_convs * 24 + 7, more);
+  }
+  return 30000;  // (ages; a new message redraws it sooner)
+}
+
+bool UITask::msgPageTap(int x, int y) {
+  int row = (y - 27) / 24;
+  if (y < 27 || row >= _page_convs) return false;
+  openConversation(_page_conv[row], true);
+  return true;
+}
+
+void UITask::openConversation(int ci, bool from_home) {
   if (ci < 0 || !s_convs || !s_convs[ci].used) return;
+  _conv_from_home = from_home;
   if (!conv_screen) conv_screen = new ConversationScreen(this);
   ConversationScreen* cs = (ConversationScreen*)conv_screen;
   cs->open(ci);
@@ -407,6 +488,7 @@ bool UITask::msgStoreIn(bool chan, const uint8_t key[6], const char* title, cons
   convAppend(ci, r);
   if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
   bool open = conv_screen && curr == conv_screen && ((ConversationScreen*)conv_screen)->conv() == ci && _display && _display->isOn();
+  if (open || curr == home) _next_refresh = 0;  // (the conversation, or the Messages page: drawn again)
   if (open) ((ConversationScreen*)conv_screen)->changed();
   else if (count_unread && s_convs[ci].unread < 255) s_convs[ci].unread++;
   s_convs_dirty = true;
@@ -464,10 +546,132 @@ void UITask::msgSend() {
   _next_refresh = 0;
 }
 
+// ---- what the phone app sends (TDeckBLE's watched link): into the history too ----
+// A DM (CMD_SEND_TXT_MSG: [2] type attempt ts(4) key(6) text) or a channel message
+// (CMD_SEND_CHANNEL_TXT_MSG: [3] type channel ts(4) text), plain text only (not a repeater's admin
+// commands). The app retries a DM with the same timestamp and the attempt up: the same record. The
+// reply MeshCore writes straight after (RESP_CODE_SENT: [6] flood ack(4) timeout(4)) gives the ack
+// to watch for; the app does the retrying, so here it only waits (a while longer: the app's retry).
+#define PHONE_GRACE_MS 30000
+static UITask* s_msg_task = NULL;
+static struct { bool waiting; int8_t pend; int8_t ci; int16_t recno; bool chan; } s_phone = {};
+static void phoneTap(const uint8_t* f, size_t len, bool from_phone) { if (s_msg_task) s_msg_task->msgPhoneFrame(f, len, from_phone); }
+
+static PendingDM* pendingNew() {
+  for (auto& q : s_pending) if (!q.used) return &q;
+  PendingDM* p = &s_pending[0];  // (all waiting: the oldest gives up)
+  for (auto& q : s_pending) if (q.due < p->due) p = &q;
+  return p;
+}
+
+// a message already kept with this timestamp, sent by the phone (its retry after the wait ended)
+static int convFindPhoneRec(int ci, uint32_t ts) {
+  ConvRec r;
+  for (int i = s_convs[ci].count - 1; i >= 0 && i >= (int)s_convs[ci].count - 8; i--)
+    if (convRead(ci, i, r) && r.out == 2 && r.ts == ts) return i;
+  return -1;
+}
+
+void UITask::msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone) {
+  if (!from_phone) {  // the reply to the phone's command is the next frame written
+    if (!s_phone.waiting) return;
+    s_phone.waiting = false;
+    ConvRec r;
+    if (s_phone.ci < 0 || !s_convs || !convRead(s_phone.ci, s_phone.recno, r)) return;
+    if (f[0] == 6 && len >= 10 && !s_phone.chan && s_phone.pend >= 0) {  // RESP_CODE_SENT: the ack to watch for
+      PendingDM& p = s_pending[s_phone.pend];
+      uint32_t ack, est;
+      memcpy(&ack, f + 2, 4);
+      memcpy(&est, f + 6, 4);
+      p.acks[p.attempt % 4] = ack;
+      p.due = millis() + (est ? est : 10000) + PHONE_GRACE_MS;
+      p.used = true;
+      if (r.status != MS_DELIVERED) r.status = MS_SENT;
+    } else if (f[0] == 1) {  // RESP_CODE_ERR: it didn't go
+      if (s_phone.chan) { echo_tracker.tagNext(0); if (s_echo_ci == s_phone.ci) s_echo_ci = -1; }
+      else if (s_phone.pend >= 0) s_pending[s_phone.pend].used = false;
+      if (r.status != MS_DELIVERED) r.status = MS_FAILED;
+    } else {
+      return;
+    }
+    convWrite(s_phone.ci, s_phone.recno, r);
+    if (conv_screen && ((ConversationScreen*)conv_screen)->conv() == s_phone.ci) ((ConversationScreen*)conv_screen)->changed();
+    _next_refresh = 0;
+    return;
+  }
+  s_phone.waiting = false;
+  bool dm = f[0] == 2 && len >= 14 && f[1] == 0, chan = f[0] == 3 && len >= 8 && f[1] == 0;
+  if (!dm && !chan) return;
+  convsLoad();
+  if (!s_convs) return;
+  uint32_t ts;
+  memcpy(&ts, f + 3, 4);
+  const uint8_t* body = f + (dm ? 13 : 7);
+  int n = (int)len - (dm ? 13 : 7);
+  if (n > MAX_TEXT_LEN) n = MAX_TEXT_LEN;
+  if (n <= 0) return;
+  ConvRec r = {};
+  r.ts = ts;
+  r.out = 2;
+  memcpy(r.text, body, n);
+  r.text[n] = 0;
+  int ci;
+  if (dm) {
+    ContactInfo* c = the_mesh.lookupContactByPubKey(f + 7, 6);
+    if (!c) return;
+    uint8_t attempt = f[2];
+    for (int i = 0; i < 6; i++) {  // a retry of one being watched
+      PendingDM& p = s_pending[i];
+      if (p.used && p.phone && p.ts == ts && memcmp(s_convs[p.ci].key, f + 7, 6) == 0) {
+        p.attempt = attempt;
+        s_phone = {true, (int8_t)i, p.ci, p.recno, false};
+        return;
+      }
+    }
+    ci = convFind(false, f + 7, c->name, true);
+    if (ci < 0) return;
+    int recno = convFindPhoneRec(ci, ts);
+    r.status = MS_SENDING;
+    r.attempt = attempt;
+    if (recno < 0) recno = convAppend(ci, r);
+    else convWrite(ci, recno, r);
+    if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
+    if (recno < 0) return;
+    PendingDM* p = pendingNew();
+    *p = {};
+    p->ci = ci;
+    p->recno = recno;
+    p->ts = ts;
+    p->attempt = attempt;
+    p->phone = true;
+    p->due = millis() + 60000;  // (until the reply says how long)
+    p->used = true;
+    s_phone = {true, (int8_t)(p - s_pending), (int8_t)ci, (int16_t)recno, false};
+  } else {
+    ChannelDetails cd;
+    if (!the_mesh.getChannel(f[2], cd) || !cd.name[0]) return;
+    uint8_t key[6];
+    chanKey(cd, key);
+    ci = convFind(true, key, cd.name, true);
+    if (ci < 0) return;
+    r.status = MS_SENT;
+    int recno = convAppend(ci, r);
+    if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
+    if (recno < 0) return;
+    echo_tracker.tagNext(ECHO_TAG_MSG);  // (MeshCore sends it right after this: its repeats counted)
+    s_echo_ci = ci;
+    s_echo_recno = recno;
+    s_phone = {true, -1, (int8_t)ci, (int16_t)recno, true};
+  }
+  s_convs_dirty = true;
+  if (conv_screen && curr == conv_screen && ((ConversationScreen*)conv_screen)->conv() == ci) ((ConversationScreen*)conv_screen)->changed();
+  _next_refresh = 0;
+}
+
 void UITask::onACKRecv(uint32_t ack_crc) {
   for (auto& p : s_pending) {
     if (!p.used) continue;
-    for (int a = 0; a <= p.attempt && a < MSG_RETRIES; a++) {
+    for (int a = 0; a < 4; a++) {
       if (p.acks[a] && p.acks[a] == ack_crc) {
         ConvRec r;
         if (convRead(p.ci, p.recno, r)) { r.status = MS_DELIVERED; r.attempt = p.attempt; convWrite(p.ci, p.recno, r); }
@@ -483,12 +687,13 @@ void UITask::onACKRecv(uint32_t ack_crc) {
 // main loop: DM retries, the channel message's repeats, the index saved
 void UITask::msgsLoop() {
   unsigned long now = millis();
+  if (!s_msg_task) { s_msg_task = this; tdeckWatchPhone(phoneTap); }  // (MeshCore's interfaces are set up by now)
   for (auto& p : s_pending) {
     if (!p.used || (long)(now - p.due) < 0) continue;
     ConvRec r;
     if (!convRead(p.ci, p.recno, r)) { p.used = false; continue; }
     ContactInfo* c = convContact(p.ci);
-    if (p.attempt + 1 < MSG_RETRIES && c) {
+    if (!p.phone && p.attempt + 1 < MSG_RETRIES && c) {
       p.attempt++;
       if (!dmAttempt(*c, p, r.text)) p.due = now + 2000;  // (couldn't go now: soon again)
       r.attempt = p.attempt;

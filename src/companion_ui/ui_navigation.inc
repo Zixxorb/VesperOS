@@ -349,7 +349,7 @@ void UITask::openMenu(MenuKind kind) {
       ((HomeScreen*)home)->buildContextMenu(*m);
     }
 #ifdef VESPER_TDECK
-    m->add("Messages", ACT_MSGS);  // conversations, writing on the keyboard (ui_messages.inc)
+    if (_ui_prefs.hidden_pages & (1u << HomeScreen::messagesPage())) m->add("Messages", ACT_MSGS);  // (the page hidden: still a way in)
 #endif
     m->add("Settings", ACT_SETTINGS);
     m->add("About", ACT_ABOUT);

@@ -10,6 +10,9 @@
 struct PageOrder {
   uint8_t o[24];
   int n = 0;
+#ifdef VESPER_TDECK
+  int after_status = -1;  // a page put after Status (not at the end) while the saved order doesn't have it
+#endif
   void ensure(int count) {
     if (n == count) return;
     struct { uint32_t magic; uint8_t n; uint8_t o[24]; } f = {};
@@ -21,6 +24,15 @@ struct PageOrder {
     have[0] = true;
     if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] < count && !have[f.o[i]]) { have[f.o[i]] = true; o[n++] = f.o[i]; }
     for (int p = 0; p < count && n < 24; p++) if (!have[p]) o[n++] = p;
+#ifdef VESPER_TDECK
+    bool saved = false;
+    if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] == after_status) saved = true;
+    int at = pos(after_status), to = pos(1) + 1;
+    if (after_status > 0 && after_status < count && !saved && at > to) {
+      memmove(o + to + 1, o + to, at - to);
+      o[to] = after_status;
+    }
+#endif
   }
   void save() {
     struct { uint32_t magic; uint8_t n; uint8_t o[24]; } f = {};
@@ -68,6 +80,10 @@ class HomeScreen : public UIScreen {
     GAMES,     // SF32: the pet (ui_pet.inc). (Before Power: older settings files move Power's hide bit, ui_prefs.inc)
 #ifndef UI_NO_HIBERNATE
     SHUTDOWN,
+#endif
+#ifdef VESPER_TDECK
+    MESSAGES,  // T-Deck: conversations (ui_messages.inc). Last, so the older pages keep their hide bits
+               // and saved places; PageOrder puts it after Status
 #endif
     Count    // keep as last
   };
@@ -483,9 +499,15 @@ public:
 #ifndef UI_NO_HIBERNATE
       case HomePage::SHUTDOWN: return "Power";
 #endif
+#ifdef VESPER_TDECK
+      case HomePage::MESSAGES: return "Messages";
+#endif
       default: return "?";
     }
   }
+#ifdef VESPER_TDECK
+  static int messagesPage() { return HomePage::MESSAGES; }
+#endif
   void nextFace() { _task->menuAction(ACT_CLOCK_FACE); }
   bool onClockPage() const { return _page == HomePage::CLOCK; }
 
@@ -775,6 +797,9 @@ public:
       if (pet.boop()) _task->petSound(3);  // a tap: a boop (stroking it is petting)
       return true;
     }
+#ifdef VESPER_TDECK
+    if (_page == HomePage::MESSAGES) return _task->msgPageTap(x, y);  // a conversation's row: open it
+#endif
     if (_page == HomePage::NODES) {  // a node's row: its card (Starlit, details, battery on request)
       ContactInfo fav[NODES_MAX];
       int n = my_nodes.favourites(fav, NODES_MAX), shown = n <= NODES_MAX ? n : NODES_MAX - 1;  // (as drawn)
@@ -868,6 +893,13 @@ public:
         m.add("Friends", ACT_PET_FRIENDS);  // the Starlits of the nodes heard
         m.add("Starlit menu", ACT_GAMES_MENU);  // the same submenu as Settings > Starlit
         break;
+#ifdef VESPER_TDECK
+      case HomePage::MESSAGES:
+        m.begin("Messages");
+        m.add("New message", ACT_MSG_NEW);
+        m.add("All conversations", ACT_MSGS);
+        break;
+#endif
 #ifndef UI_NO_HIBERNATE
       case HomePage::SHUTDOWN:
         m.begin("Power");
@@ -912,7 +944,11 @@ private:
 public:
   HomeScreen(UITask* task, mesh::RTCClock* rtc, SensorManager* sensors, NodePrefs* node_prefs)
      : _task(task), _rtc(rtc), _sensors(sensors), _node_prefs(node_prefs), _page(0),
-       _shutdown_init(false), sensors_lpp(200) {  }
+       _shutdown_init(false), sensors_lpp(200) {
+#ifdef VESPER_TDECK
+    page_order.after_status = HomePage::MESSAGES;  // (a major page: near the front, not after Power)
+#endif
+  }
 
 #if UI_DISCOVER_SCREEN
   bool sendDiscoverRequest() {
@@ -1285,6 +1321,10 @@ public:
         display.drawTextCentered(W / 2, 27 + shown * 24 + 7, more);
       }
       next_render = my_nodes.waiting() ? 1000 : 30000;
+#ifdef VESPER_TDECK
+    } else if (_page == HomePage::MESSAGES) {
+      next_render = _task->renderMsgPage(display);
+#endif
     } else if (_page == HomePage::ACTIVITY) {
       themeHeader(display, "Activity", mv);
       // last hour / last 24 h / channel use
@@ -1580,6 +1620,9 @@ public:
       discovery_disp_names = !discovery_disp_names;
       return true;
     }
+#endif
+#ifdef VESPER_TDECK
+    if (c == KEY_ENTER && _page == HomePage::MESSAGES) { _task->openMessages(); return true; }  // (the trackball: all of them, to pick)
 #endif
     if (c == KEY_ENTER && _page == HomePage::GAMES) {  // hold the pet (or the button's long press): play
       pet.play();

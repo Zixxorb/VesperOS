@@ -291,7 +291,7 @@ public:
 #ifdef VESPER_TDECK
     if (c == KEY_ENTER) {  // reply: the message's conversation, ready to type (read there)
       int ci = shownConv();
-      if (ci >= 0) { _task->openConversation(ci); return true; }
+      if (ci >= 0) { _task->openConversation(ci, true); return true; }
     }
 #endif
     if (c == KEY_ENTER) {

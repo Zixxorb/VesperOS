@@ -22,11 +22,12 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
 
-## Messages (swipe up: Messages)
+## Messages (a page, after Status)
 
-Messaging without the phone, on the keyboard. **Messages** lists the conversations (newest
-first, unread counts); **New message** picks a channel, a favourite (*) or a recently heard
-contact. In a conversation the keys type straight into the line at the bottom, **Enter** sends,
+Messaging without the phone, on the keyboard. The **Messages** page shows the four latest
+conversations (unread counts in colour); tap one to open it, press the trackball for all of them.
+Swipe up there for **New message** (a channel, a favourite (*) or a recently heard contact) and
+**All conversations**. (Hidden in Settings > Pages, it's still in every page's swipe-up menu.) In a conversation the keys type straight into the line at the bottom, **Enter** sends,
 **Backspace** deletes (on an empty line: back to the list), the trackball scrolls back through
 the history. From a new-message banner or the message view, **Enter** replies.
 
@@ -34,8 +35,12 @@ the history. From a new-message banner or the message view, **Enter** replies.
   tried again as the phone app does (up to 3 times, the last flooded), then *no reply*.
 - A channel message shows *sent*, then *heard Nx* when repeaters are heard passing it on.
 - The history (the newest 100 per conversation, 40 conversations) is kept on the T-Deck, not in
-  the SD card's backups. It holds what this T-Deck received and sent: the phone app doesn't see
-  messages sent from here, nor does this history include ones sent from the phone.
+  the SD card's backups. It holds what this T-Deck received and sent, and what the phone app
+  sent through it (marked "(phone)", with its delivery too): the T-Deck watches the app's
+  commands go by on the Bluetooth link. Not from before 2026-11-30, nor what the app sends while
+  connected to another node.
+- The other way can't be done: the app's link has no way to tell it "this node sent a message",
+  only "a message came in", so messages sent from the T-Deck aren't in the app's history.
 
 ## Sound and the keyboard light
 

@@ -26,3 +26,9 @@ private:
 };
 extern TDeckBLE tdeck_ble;
 bool bluetooth_connected();  // a phone is connected (MeshCore's interface)
+
+// The phone's link, watched: MeshCore's Bluetooth interface is swapped (in its slot) for one that
+// passes everything straight through and shows the frames to `tap` (ui_messages.inc: what the phone
+// sends goes into the T-Deck's message history). from_phone: a command; otherwise a reply or push.
+typedef void (*TDeckPhoneTap)(const uint8_t* frame, size_t len, bool from_phone);
+void tdeckWatchPhone(TDeckPhoneTap tap);

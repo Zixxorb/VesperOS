@@ -387,11 +387,16 @@ private:
   UIScreen* conv_screen = NULL;
   static const int MSG_ROWS = 22, TO_ROWS = 22;
   int _msg_rows = 0, _msg_row_conv[MSG_ROWS] = {};
+  int _page_convs = 0, _page_conv[4] = {};  // the Messages page's rows, as drawn
+  bool _conv_from_home = false;
   int _to_rows = 0, _to_chan[TO_ROWS] = {};
   uint8_t _to_key[TO_ROWS][6] = {};
 public:
   void openMessages();
-  void openConversation(int ci);
+  void openConversation(int ci, bool from_home = false);
+  void msgLeaveConv();       // a conversation's back: to where it was opened from
+  int renderMsgPage(DisplayDriver& display);  // the Messages page (HomeScreen)
+  bool msgPageTap(int x, int y);
   void msgSend();
   bool msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread);
   void msgsLoop();
@@ -400,6 +405,7 @@ public:
   void buildMsgMenu(MenuScreen& m, int kind);
   bool msgAction(uint8_t act);
   void onACKRecv(uint32_t ack_crc) override;
+  void msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone);  // what the phone sends: kept too
 private:
 #endif
   void buildUsageMenu(MenuScreen& m);
