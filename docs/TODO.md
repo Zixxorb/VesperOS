@@ -4,9 +4,7 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## SF32
 
-- **Catch-up flash.** Built and committed but not yet on the device: the Discover and Signal
-  icons, the Bot wording, the Nodes and menu-scroll fixes, the settings file's new version (SFUM).
-  Needs the SF32 plugged in (`./flash.sh companion`, data saved first).
+- (Caught up 2026-11-30: flashed with everything to date.)
 
 ## T-Deck
 
