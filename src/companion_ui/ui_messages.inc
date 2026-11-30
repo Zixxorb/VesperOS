@@ -420,7 +420,7 @@ int UITask::renderMsgPage(DisplayDriver& display) {
     d.setColor(UIColor::secondary_txt);
     d.drawTextCentered(UI_CX, 50, "No messages yet");
     d.drawTextCentered(UI_CX, 61, "swipe up: New message");
-    d.drawTextCentered(UI_CX, 80, "type on the keyboard to reply");
+    d.drawTextCentered(UI_CX, 80, "a new message: Enter replies");
   }
   uint32_t now = rtc_clock.getCurrentTime();
   for (int i = 0; i < _page_convs; i++) {
