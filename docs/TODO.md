@@ -17,7 +17,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   the connection is accepted, but nothing the T-Deck sends arrives, and the main loop sticks in
   the command (WATCH log: "remote: command"). Not yet known whether it's the debug build or the
   early switch-on (before the 20 s clock sync).
-- **A release.** A build anyone can flash, with a short guide (no PlatformIO setup needed).
+- **A first install on an erased T-Deck.** Released in 1.4.0 (tdeck.zip) and the update path
+  tested, but not an erased board (it would replace this T-Deck's identity): erased flash, a
+  fresh LittleFS, a new node. Worth doing on a spare board, or with the data saved first.
 - **Battery A/B run** (optional). The `tdeck_power_ab` firmware while unplugged, to measure what
   the power savings give.
 - **GPS: a fix by a window.** The driver, sleep and page are tested indoors (no fix there): the
