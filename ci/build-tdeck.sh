@@ -4,8 +4,10 @@
 #
 #   ci/build-tdeck.sh   -> dist/tdeck.zip:
 #     tdeck-full.bin     everything up to the program (bootloader, partition table, boot_app0, the
-#                        program), one file to write at 0x0. The data partition (identity,
-#                        contacts, settings) is past its end: never touched by it.
+#                        program), one file to write at 0x0: a first install. The data partition
+#                        (identity, contacts, settings) is past its end, but NVS (the phone's
+#                        Bluetooth pairing) is inside it and comes out blank.
+#     tdeck-update.bin   boot_app0 and the program, written at 0xe000: an update, pairing kept
 #     firmware.bin       the program alone (for wremote.py's update over Wi-Fi)
 #     firmware.elf       the same with symbols (wremote.py checks it isn't a debug build)
 #     FLASHING-TDECK.md  how to flash it
@@ -63,6 +65,12 @@ mkdir -p "$stage"
 "$pio_py" "$core/packages/tool-esptoolpy/esptool.py" --chip esp32s3 merge_bin -o "$stage/tdeck-full.bin" \
   --flash_mode dio --flash_freq 80m --flash_size 16MB \
   0x0 "$out/bootloader.bin" 0x8000 "$out/partitions.bin" \
+  0xe000 "$core/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
+  0x10000 "$out/firmware.bin"
+# updates: from 0xe000 (boot_app0, which points the boot at app0, then the program), so NVS at
+# 0x9000 (the phone's pairing) is left alone: tdeck-full.bin blanks it (merge_bin fills the gap)
+"$pio_py" "$core/packages/tool-esptoolpy/esptool.py" --chip esp32s3 merge_bin -o "$stage/tdeck-update.bin" \
+  --target-offset 0xe000 --flash_mode dio --flash_freq 80m --flash_size 16MB \
   0xe000 "$core/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
   0x10000 "$out/firmware.bin"
 cp "$out/firmware.bin" "$out/firmware.elf" "$stage/"

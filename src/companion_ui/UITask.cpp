@@ -248,7 +248,7 @@ public:
 
   int render(DisplayDriver& display) override {
     // SF32: themed message view
-    char tmp[24];
+    char tmp[48];  // (the hint line "+N  tap: next  hold: all read" is ~31: 24 overflowed)
     themeHeader(display, "Message", _task->getBattMilliVolts());
     auto p = &unread[head];
 

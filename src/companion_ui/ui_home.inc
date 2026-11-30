@@ -10,12 +10,14 @@
 struct PageOrder {
   uint8_t o[24];
   int n = 0;
+  int built_for = -1;  // the page count it was built for (n is less when pages are retired)
   uint32_t retired = 0;  // pages no longer in the rotation (bit per HomePage: their menus moved to Settings)
 #ifdef VESPER_TDECK
   int after_status = -1;  // a page put after Status (not at the end) while the saved order doesn't have it
 #endif
   void ensure(int count) {
-    if (n == count) return;
+    if (built_for == count) return;  // (once: it reads a file)
+    built_for = count;
     struct { uint32_t magic; uint8_t n; uint8_t o[24]; } f = {};
     File file = InternalFS.open(PAGE_ORDER_FILE, "r");
     bool ok = file && file.read((uint8_t*)&f, sizeof(f)) > 5 && f.magic == PAGE_ORDER_MAGIC && f.n <= 24;
@@ -53,7 +55,7 @@ struct PageOrder {
     o[to] = p;
     save();
   }
-  void reset(int count) { InternalFS.remove(PAGE_ORDER_FILE); n = 0; ensure(count); }
+  void reset(int count) { InternalFS.remove(PAGE_ORDER_FILE); n = 0; built_for = -1; ensure(count); }
 };
 static PageOrder page_order;
 
@@ -463,8 +465,8 @@ class HomeScreen : public UIScreen {
     _page_gen++;
     page_order.ensure(HomePage::Count);
     int at = page_order.pos(_page);
-    for (int k = 0; k < HomePage::Count; k++) {
-      at = (at + HomePage::Count + dir) % HomePage::Count;
+    for (int k = 0; k < page_order.n; k++) {  // (the order's length: retired pages aren't in it)
+      at = (at + page_order.n + dir) % page_order.n;
       _page = page_order.o[at];
       if (pageVisible(_page)) break;
     }
@@ -472,7 +474,7 @@ class HomeScreen : public UIScreen {
   void drawPageDots(DisplayDriver& d) {  // only the shown pages, in their order
     int n = 0, idx = 0;
     page_order.ensure(HomePage::Count);
-    for (int k = 0; k < HomePage::Count; k++) {
+    for (int k = 0; k < page_order.n; k++) {
       int p = page_order.o[k];
       if (!pageVisible(p)) continue;
       if (p == _page) idx = n;
@@ -1187,8 +1189,8 @@ public:
       // the chip's temperature (deg F), then the voltage: "4.28 V  88°F" (the font has no
       // degree sign: a small ring)
       int tf = board.chipTempC() * 9 / 5 + 32;
-      char num[8];
-      sprintf(num, "%d", tf);
+      char num[12];
+      snprintf(num, sizeof(num), "%d", tf);
       int nw = display.getTextWidth(num), fw = display.getTextWidth("F");
       int tx = UI_RX(122) - (nw + 3 + fw);
       display.setCursor(tx, 30);

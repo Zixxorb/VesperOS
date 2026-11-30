@@ -501,7 +501,7 @@ static void themeHeader(DisplayDriver& d, const char* title, uint16_t mv) {
   if (pct >= 0) {
     d.setColor(battColor(pct, UIColor::secondary_txt));
     if (g_batt_icon) d.fillRect(bx + 2, by + 2, (10 * pct + 50) / 100, 4);
-    sprintf(tmp, "%d%%", pct);
+    snprintf(tmp, sizeof(tmp), "%d%%", pct);
   } else {
     strcpy(tmp, "--");
   }

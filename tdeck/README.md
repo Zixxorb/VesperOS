@@ -18,6 +18,10 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 
 - **Trackball**: roll to move (menus: up/down), press = button A. Powered off: hold it 1 s to
   start.
+- **Bluetooth**: Settings > Mesh > Bluetooth (on / off, Pair phone, Forget phones). The T-Deck
+  accepts a pairing whenever the PIN is right (shown by Pair phone; random at each restart unless a
+  fixed one is set in the app); the
+  SF32's pairing window isn't enforced here yet.
 - **Keyboard**: Backspace = back. In a text field (Wi-Fi names and passwords) the keys type:
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
@@ -126,9 +130,9 @@ anything isn't right, so a new identity is never made by accident). Going back t
 firmware needs the SPIFFS copy written back first (board-logs/, esptool at 0xC90000).
 `flash.sh` still saves the partition before flashing; `unpack_data.py` reads a copy.
 The move waits for USB power, with the screen still dark (the serial monitor says so).
-A factory reset (from the app) hasn't been tried since: MeshCore's reset formats the partition
-as SPIFFS, which the next start should take as a new node and set up a fresh LittleFS; do it
-with the T-Deck plugged into a PC.
+A factory reset (from the app) formats the partition (as SPIFFS: MeshCore's code) and the
+next start makes a fresh LittleFS and a new node: tested 2026-11-30, as was a first install on an
+erased T-Deck.
 
 ## Power
 

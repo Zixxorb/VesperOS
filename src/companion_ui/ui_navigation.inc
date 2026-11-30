@@ -275,7 +275,7 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Channel", ACT_SND_CHANNEL, SF32Sound::chimeName(_snd_channel));
     m->add("Events", ACT_SND_EVENTS, _snd_events ? "On" : "Off");  // advert sent, phone, charger, low battery, bot, visits
     int muted = channel_mutes.count();
-    if (muted) sprintf(tmp, "%d muted", muted); else strcpy(tmp, "All on");
+    if (muted) snprintf(tmp, sizeof(tmp), "%d muted", muted); else strcpy(tmp, "All on");
     m->add("Channels", ACT_MUTE_MENU, tmp);  // muted channels: no sound, wake or unread
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);

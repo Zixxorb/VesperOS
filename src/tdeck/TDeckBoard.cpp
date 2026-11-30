@@ -138,6 +138,21 @@ void TDeckBoard::loop() {
     checkBattery(true);
   }
   if (millis() - _batt_check_at >= BATT_CHECK_MS) checkBattery(false);
+  {  // internal RAM running short (Wi-Fi drops packets under ~10 KB: 2026-11-30): once per start, in
+     // the event log, with the lowest seen (Settings > Logs; the remote's `log`)
+    static bool warned = false;
+    static unsigned long checked_at = 0;
+    if (!warned && millis() - checked_at > 30000) {
+      checked_at = millis();
+      size_t low = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+      if (low < 16 * 1024) {
+        warned = true;
+        char extra[24];
+        snprintf(extra, sizeof(extra), "lowest %u KB", (unsigned)(low / 1024));
+        logEvent("Low memory", extra);
+      }
+    }
+  }
   // the touch chip and the keyboard are asked over I2C only while the screen is on (or taps
   // wake it): with it off, nothing they say is used
   bool screen = !_display || _display->isOn() || touch_input.tapWake();

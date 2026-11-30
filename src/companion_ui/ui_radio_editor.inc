@@ -276,7 +276,7 @@ public:
       sv.format(f, a, false);
       _edit->v.format(f, b, false);
       themeLabel(d, 9, y, RF_SHORT[f]);
-      sprintf(line, "%s -> %s", a, b);
+      snprintf(line, sizeof(line), "%s -> %s", a, b);
       d.setColor(UIColor::warning_txt);
       drawFitted(d, 119, y, 90, line, 1, true);
       y += 12;
