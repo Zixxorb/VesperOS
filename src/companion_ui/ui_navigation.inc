@@ -151,7 +151,7 @@ void UITask::openMenu(MenuKind kind) {
     return;
   } else if (kind == MENU_G_MESH) {
     m->begin("Mesh");
-    m->add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
+    m->add("Bluetooth", ACT_BT_MENU, isBluetoothEnabled() ? "On" : "Off");  // on / off, pair a phone, forget phones
 #ifndef VESPER_TDECK  // (no USB app link on the T-Deck yet)
     m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable (PC tools, observer)
 #endif
@@ -219,6 +219,12 @@ void UITask::openMenu(MenuKind kind) {
       int p = page_order.o[k];
       m->add(HomeScreen::pageName(p), ACT_PAGE_TOGGLE + p, (_ui_prefs.hidden_pages & (1u << p)) ? "Hidden" : "Shown");
     }
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_BLUETOOTH) {
+    buildBtMenu(*m);
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -366,6 +372,14 @@ void UITask::openMenu(MenuKind kind) {
   setCurrScreen(menu);
 }
 
+// Bluetooth: Settings > Mesh > Bluetooth and the Bluetooth page's swipe-up menu (the same rows)
+void UITask::buildBtMenu(MenuScreen& m) {
+  m.begin("Bluetooth");
+  m.add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
+  m.add("Pair phone", ACT_BT_PAIR);  // opens pairing for 2 min: the Bluetooth page shows the PIN
+  m.add("Forget phones", ACT_BT_FORGET);
+}
+
 void UITask::closeMenu() {
   // leave the way it came in
   bool from_top = _menu_open_dir == SF32Display::TRANSITION_DOWN;
@@ -434,6 +448,7 @@ void UITask::menuAction(uint8_t action) {
       if (!sendAdvert(true)) showAlert("Advert failed", 1000); else { showAlert("Advert sent to mesh", 1200); eventSound(SF32Sound::CHIME_ADVERT); }
       break;
     case ACT_ADVERTS_MENU: openMenu(MENU_ADVERTS); break;
+    case ACT_BT_MENU: openMenu(MENU_BLUETOOTH); break;
     case ACT_G_SCREEN: openMenu(MENU_G_SCREEN); break;
     case ACT_G_POWER: openMenu(MENU_G_POWER); break;
     case ACT_G_MESH: openMenu(MENU_G_MESH); break;
@@ -525,7 +540,8 @@ void UITask::menuAction(uint8_t action) {
     case ACT_BT_PAIR:
       if (!isBluetoothEnabled()) enableBluetooth();
       bluetooth_interface.openPairing(2UL * 60 * 1000);
-      closeMenu();  // the page shows the PIN and the time left
+      closeMenu();
+      ((HomeScreen*)home)->showBluetooth();  // where the PIN and the time left show (from Settings too)
       break;
     case ACT_DISC_NAMES: h->toggleDiscoveryNames(); openMenu(_menu_kind); break;  // toggles keep the menu open
     case ACT_MSG_CLEAR:

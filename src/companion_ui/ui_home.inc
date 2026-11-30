@@ -670,6 +670,7 @@ public:
 
   // SF32: menus
   void showRadio() { _page = HomePage::RADIO; _page_gen++; }
+  void showBluetooth() { _page = HomePage::BLUETOOTH; _page_gen++; }  // (hidden: the clock, which shows the PIN too)
   int currentPage() const { return _page; }
   bool gamesPage() const { return _page == HomePage::GAMES; }
   // the middle of the page is the page's own (stroking the Starlit): page swipes start near an edge there
@@ -847,10 +848,7 @@ public:
         m.add("Battery menu", ACT_BATT_MENU);  // = Settings > Battery (short: longer rows scroll)
         break;
       case HomePage::BLUETOOTH:
-        m.begin("Bluetooth");
-        m.add("Bluetooth", ACT_SET_BT, _task->isBluetoothEnabled() ? "On" : "Off");  // as on the Status page
-        m.add("Pair phone", ACT_BT_PAIR);  // opens pairing for 2 min (shows the PIN)
-        m.add("Forget phones", ACT_BT_FORGET);
+        _task->buildBtMenu(m);  // (= Settings > Mesh > Bluetooth)
         break;
       case HomePage::ADVERT:
       case HomePage::RECENT:
@@ -1138,7 +1136,12 @@ public:
       bool on = _task->isBluetoothEnabled();
       themeBigIcon(display, on ? ICON_BLUETOOTH : ICON_BLUETOOTH_OFF, on ? bluetooth_on : bluetooth_off, on ? THEME_ACCENT : THEME_DIM);
       display.setTextSize(2);
-      if (_task->hasConnection()) {
+      bool pairing = on && !_task->hasConnection() && the_mesh.getBLEPin() != 0 && bluetooth_interface.pairingOpen();
+      if (pairing) {  // (Pair phone: the PIN to type in the phone, and how long it's open)
+        display.setColor(UIColor::warning_txt);
+        sprintf(tmp, "PIN %d", the_mesh.getBLEPin());
+        display.drawTextCentered(W / 2, 83, tmp);
+      } else if (_task->hasConnection()) {
         display.setColor(THEME_ACCENT);
         display.drawTextCentered(W / 2, 83, "Connected");
       } else {
@@ -1147,7 +1150,13 @@ public:
       }
       display.setTextSize(1);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(W / 2, 104, on ? "hold icon: turn off" : "hold icon: turn on");
+      if (pairing) {
+        unsigned long left = (bluetooth_interface.pairingLeftMs() + 999) / 1000;
+        sprintf(tmp, "pairing open %lu:%02lu", left / 60, left % 60);
+        display.drawTextCentered(W / 2, 104, tmp);
+      } else {
+        display.drawTextCentered(W / 2, 104, on ? "hold icon: turn off" : "hold icon: turn on");
+      }
     } else if (_page == HomePage::ADVERT) {
       themeHeader(display, "Advert", mv);
       themeBigIcon(display, ICON_ADVERT, advert_icon, THEME_ACCENT);

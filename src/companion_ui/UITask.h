@@ -265,7 +265,7 @@ public:
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
                   MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
-                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS };  // (the last two: the T-Deck's messaging, ui_messages.inc)
+                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH };  // (the last two: the T-Deck's messaging, ui_messages.inc)
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -368,6 +368,9 @@ private:
   void usageLoop();
   void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
   void buildSdMenu(MenuScreen& m);
+public:
+  void buildBtMenu(MenuScreen& m);  // Settings > Mesh > Bluetooth, and the Bluetooth page's swipe-up
+private:
   bool sdAction(uint8_t act);
 #ifdef VESPER_TDECK  // Wi-Fi and typing (ui_wifi.inc)
 public:

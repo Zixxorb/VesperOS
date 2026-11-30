@@ -4,8 +4,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## SF32
 
-- **Flash the battery-estimate fix** (after 1.4.0): restarted or flashed while plugged in, it
-  starts from the last saved % instead of a low voltage guess (seen: 22 % for a ~58 % cell).
+- **Flash the fixes since 1.4.0:** the battery estimate (restarted or flashed while plugged in, it
+  starts from the last saved % instead of a low voltage guess: seen 22 % for a ~58 % cell), and
+  Bluetooth (Pair phone shows the PIN on the Bluetooth page; Settings > Mesh > Bluetooth menu).
 
 ## T-Deck
 
