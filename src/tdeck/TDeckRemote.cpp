@@ -22,6 +22,8 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include <Curve25519.h>
 #include "TDeckKeys.h"
 #include "TDeckNetRemote.h"
+#include "DataStore.h"            // (factoryreset: MeshCore's companion data store)
+#include <helpers/MultiSerialInterface.h>
 #include <SHA256.h>
 #include <stdio.h>
 #include <SD.h>
@@ -198,6 +200,19 @@ void tdeck_shot_poll() {
                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                     (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
       Serial.println("END");
+    }
+    else if (strcmp(line, "factoryreset yes") == 0) {
+      // the phone app's Factory reset (MyMesh.cpp, CMD_FACTORY_RESET), step for step: the links
+      // off, MeshCore's formatFileSystem() (the data partition as SPIFFS, and NVS), 1 s, reboot.
+      // To test what the next start makes of it (TDeckStorage: a fresh LittleFS).
+      extern MultiSerialInterface interface_manager;
+      extern DataStore store;
+      interface_manager.disable();
+      bool ok = store.formatFileSystem();
+      Serial.printf("FACTORYRESET format %s\n", ok ? "ok" : "FAILED");
+      Serial.flush();
+      delay(1000);
+      board.reboot();
     }
     else if (strncmp(line, "gpson ", 6) == 0) { sensors.setEnabled(line[6] == '1'); Serial.println("OK"); }
     else if (strcmp(line, "gps") == 0) {  // the GPS's state (TDeckGPS), never its position
