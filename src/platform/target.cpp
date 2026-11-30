@@ -12,6 +12,10 @@ SensorManager sensors;
 #ifdef DISPLAY_CLASS
   DISPLAY_CLASS display;
   MomentaryButton user_btn(PIN_USER_BTN, 1000, false, true);  // active high, pull-down
+  #ifdef PIN_USER_BTN_B
+    MomentaryButton user_btn_b(PIN_USER_BTN_B, 1000, true, true);  // B and C: active low, pull-up (A's twins)
+    MomentaryButton user_btn_c(PIN_USER_BTN_C, 1000, true, true);
+  #endif
   #ifdef PIN_USER_BTN_ANA
     MomentaryButton analog_btn(PIN_USER_BTN_ANA, 1000, 2000);  // "pressed" when analogRead < 2000
   #endif

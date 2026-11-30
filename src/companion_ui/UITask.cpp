@@ -315,6 +315,10 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 
 #if defined(PIN_USER_BTN)
   user_btn.begin();
+  #ifdef PIN_USER_BTN_B
+  user_btn_b.begin();
+  user_btn_c.begin();
+  #endif
   sf32_button_wake_arm();  // SF32: after its pinMode (which turns the pin's interrupt off)
 #endif
 #if defined(PIN_USER_BTN_ANA)
@@ -709,6 +713,9 @@ void UITask::shutdown(bool restart){
 
 bool UITask::isButtonPressed() const {
 #ifdef PIN_USER_BTN
+  #ifdef PIN_USER_BTN_B
+  if (user_btn_b.isPressed() || user_btn_c.isPressed()) return true;  // (B and C: the same as A)
+  #endif
   return user_btn.isPressed();
 #else
   return false;
@@ -1015,6 +1022,12 @@ void UITask::loop() {
   }
 #elif defined(PIN_USER_BTN)
   int ev = user_btn.check();
+  #ifdef PIN_USER_BTN_B
+  {  // B and C do what A does (each keeps its own presses: a double press is on one button)
+    int eb = user_btn_b.check(), ec = user_btn_c.check();
+    if (ev == BUTTON_EVENT_NONE) ev = eb != BUTTON_EVENT_NONE ? eb : ec;
+  }
+  #endif
   #ifdef UI_HAS_NAV_INPUT
   if (ev == BUTTON_EVENT_CLICK) {
     c = checkDisplayOn(KEY_ENTER);

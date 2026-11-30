@@ -18,6 +18,9 @@ extern SensorManager sensors;  // no onboard environment sensors yet
   #include <helpers/ui/MomentaryButton.h>
   extern DISPLAY_CLASS display;
   extern MomentaryButton user_btn;
+  #ifdef PIN_USER_BTN_B
+    extern MomentaryButton user_btn_b, user_btn_c;  // B and C: the same as A
+  #endif
   #ifdef PIN_USER_BTN_ANA
     #include "SF32TouchInput.h"
     extern MomentaryButton analog_btn;      // touchscreen taps

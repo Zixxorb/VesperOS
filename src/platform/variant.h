@@ -44,3 +44,5 @@
 // Display + user button (MeshCore's simple_repeater UITask)
 #define DISPLAY_CLASS  SF32Display
 #define PIN_USER_BTN   34   // button "A" (PA34, active high): click wakes the screen, hold = power off (power on: D key or USB)
+#define PIN_USER_BTN_B 35   // button "B" (PA35, active LOW: the board pulls it up): the same as A (2026-11-30: A is
+#define PIN_USER_BTN_C 33   //   hard to reach beside the antenna); "C" (PA33, active low) too. LilyGo's pin table.

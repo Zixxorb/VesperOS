@@ -197,7 +197,7 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 |---|---|
 | **Swipe left / right** | Next / previous page |
 | **Tap** | What's under your finger (buttons, rows, your Starlit, the Unread card, a new-message banner); taps never change the page |
-| Button **A** | Next page (double press: previous; long press: the page's action). On a dark screen any press only wakes it |
+| Button **A** (or **B**, or **C**: all three do the same) | Next page (double press: previous; long press: the page's action). On a dark screen any press only wakes it |
 | **Hold** an icon | The page's action (Advert, Bot, Signal, Discover, Power); a short tap on it shows a reminder |
 | **Swipe down** | Power menu: Flashlight, Screen off, Low power, Send SOS, Reboot / off, Close (swipe up closes it) |
 | **Swipe up** | The current page's menu, plus **Settings** |

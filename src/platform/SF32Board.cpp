@@ -336,6 +336,16 @@ extern "C" void sf32_button_wake_arm(void) {
     rt_pin_irq_enable(PIN_USER_BTN, PIN_IRQ_ENABLE);
   HAL_PIN_Set(PAD_PA34, GPIO_A34, PIN_PULLDOWN, 1);  // (PIN_USER_BTN is PA34)
 #endif
+#ifdef PIN_USER_BTN_B  // B (PA35) and C (PA33): the same, with their pull-ups (active low)
+  for (int pin : {PIN_USER_BTN_B, PIN_USER_BTN_C}) {
+    rt_pin_irq_enable(pin, PIN_IRQ_DISABLE);
+    rt_pin_detach_irq(pin);
+    if (rt_pin_attach_irq(pin, PIN_IRQ_MODE_RISING_FALLING, on_button_edge, RT_NULL) == RT_EOK)
+      rt_pin_irq_enable(pin, PIN_IRQ_ENABLE);
+  }
+  HAL_PIN_Set(PAD_PA35, GPIO_A35, PIN_PULLUP, 1);
+  HAL_PIN_Set(PAD_PA33, GPIO_A33, PIN_PULLUP, 1);
+#endif
 }
 
 void SF32Board::begin() {
