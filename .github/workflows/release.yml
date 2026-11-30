@@ -1,7 +1,7 @@
 name: Release
 
-# Push a version tag (git tag v1.0.0 && git push origin v1.0.0): builds all three firmwares
-# on CI (local builds embed the builder's paths, so releases always come from here) and
+# Push a version tag (git tag v1.0.0 && git push origin v1.0.0): builds the three SF32 firmwares
+# and the T-Deck's on CI (local builds embed the builder's paths, so releases always come from here) and
 # publishes them, with the flasher, as a GitHub release for that tag.
 on:
   push:
@@ -32,8 +32,17 @@ jobs:
           v=$(sed -n 's/^#define VESPER_VERSION "\(.*\)"/\1/p' src/platform/variant.h)
           [ "$TAG" = "v$v" ] || { echo "tag $TAG doesn't match VESPER_VERSION $v (src/platform/variant.h)"; exit 1; }
 
+      # PlatformIO's ESP32 platform, toolchain and libraries (the T-Deck): keep them too
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('tdeck/platformio.ini', 'ci/build-tdeck.sh') }}
+
       - name: Build companion, repeater, room server
         run: ci/build-all.sh
+
+      - name: Build the T-Deck
+        run: ci/build-tdeck.sh
 
       - name: Checksums
         run: cd dist && sha256sum *.zip sf32-flash.py > SHA256SUMS.txt

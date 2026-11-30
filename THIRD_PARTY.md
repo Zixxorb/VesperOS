@@ -17,6 +17,20 @@
 | SiFli's binary-only libraries in that SDK: Bluetooth stack (`lib_bt_gcc.a`), EPIC (`libhal_epic_ex_gcc.a`) | not in this repo, linked into the firmware | the SDK's license; no separate terms ship with them |
 | Bosch BHI260AP driver and sensor firmware image, part of LilyGo's SDK | not in this repo, compiled into the companion | BSD-3-Clause, `licenses/Bosch-BHY2-LICENSE.txt` (Bosch's BHY2_SensorAPI) |
 
+**The T-Deck firmware** (`tdeck.zip`, built by `ci/build-tdeck.sh` with PlatformIO) links, besides
+MeshCore and this project's code:
+
+| What | License |
+|---|---|
+| ESP32 Arduino core 2.0 (Espressif, with code from the Arduino project), via PlatformIO's espressif32 6.11.0 | LGPL 2.1 for the Arduino-derived core files (`licenses/LGPL-2.1.txt`), Apache 2.0 for Espressif's own |
+| ESP-IDF (Espressif), precompiled in that core: FreeRTOS, lwIP, Wi-Fi, Bluetooth (Bluedroid), mbedTLS, LittleFS | Apache 2.0 (the text: `licenses/SiFli-SDK-LICENSE.txt`); FreeRTOS MIT; lwIP, LittleFS BSD |
+| The core's BLE library and libb64 | their files in `licenses/tdeck/` in the zip |
+| RadioLib, Crypto, RTClib, Adafruit BusIO, Melopero RV3028, CayenneLPP, base64, ArduinoJson (PlatformIO libraries) | each one's file in `licenses/tdeck/` in the zip (Crypto: MIT, in its sources) |
+| Xtensa GCC runtime (libgcc, libstdc++, newlib) | GCC runtime library exception / newlib's: `licenses/tdeck/toolchain-*` in the zip |
+
+The Arduino core is linked statically: the whole source of this firmware is in this repository,
+so it can be rebuilt against a changed core (LGPL 2.1, section 6).
+
 Small changes this port needs in the SDK are in `sdk-patches/`. The firmware zips carry this
 file, `LICENSE` and `licenses/`.
 

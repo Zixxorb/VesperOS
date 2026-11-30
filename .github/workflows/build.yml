@@ -28,8 +28,17 @@ jobs:
             ~/.sifli
           key: sdk-${{ hashFiles('ci/pins.sh') }}
 
+      # PlatformIO's ESP32 platform, toolchain and libraries (the T-Deck): keep them too
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('tdeck/platformio.ini', 'ci/build-tdeck.sh') }}
+
       - name: Build companion, repeater, room server
         run: ci/build-all.sh
+
+      - name: Build the T-Deck
+        run: ci/build-tdeck.sh
 
       - uses: actions/upload-artifact@v7
         with:
