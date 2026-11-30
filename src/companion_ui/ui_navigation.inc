@@ -164,6 +164,7 @@ void UITask::openMenu(MenuKind kind) {
     {
       ChannelDetails ch;
       m->add("SOS to", ACT_SOS_CHAN, sosChannelName(_ui_prefs.sos_chan, ch));
+      m->add("3 presses: SOS", ACT_SOS_PRESS, _ui_prefs.sos_press ? "On" : "Off");  // (off: only the menus start one)
     }
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -677,6 +678,11 @@ void UITask::menuAction(uint8_t action) {
       openMenu(_menu_kind);
       break;
     case ACT_SOS: openSos(); break;
+    case ACT_SOS_PRESS:
+      _ui_prefs.sos_press = !_ui_prefs.sos_press;
+      saveUIPrefs();
+      openMenu(_menu_kind);
+      break;
     case ACT_SHARE_QR: openQr(); break;
     case ACT_FLASHLIGHT: openFlashlight(); break;
     case ACT_BAND_SCAN: openScan(); break;

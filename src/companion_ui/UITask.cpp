@@ -1033,8 +1033,8 @@ void UITask::loop() {
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
     c = handleDoubleClick(KEY_PREV);
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
-    openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first)
-    c = 0;
+    if (_ui_prefs.sos_press) openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first;
+    c = 0;                               // Settings > Mesh > "3 presses: SOS" turns it off)
   }
   #endif  
 #endif

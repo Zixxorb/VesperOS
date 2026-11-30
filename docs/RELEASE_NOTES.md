@@ -23,16 +23,20 @@ and touch:
 **Files**
 - `companion.zip`, `repeater.zip`, `room_server.zip`: the SF32 firmwares. `sf32-flash.py` flashes
   them (Python 3 and pyserial): run `python3 sf32-flash.py` and pick one, or pass a zip.
-- `tdeck.zip`: the T-Deck companion. `tdeck-full.bin` is written at 0x0 in a web flasher
-  (Chrome/Edge, over WebSerial) or with esptool; **read `FLASHING-TDECK.md` inside first** (when to
-  erase the flash, and when not to).
+- `tdeck.zip`: the T-Deck companion, for a web flasher (Chrome/Edge, over WebSerial) or esptool;
+  **read `FLASHING-TDECK.md` inside first**:
+  - `tdeck-full.bin` at **0x0**: a first install (it also clears the phone's Bluetooth pairing:
+    pair again);
+  - `tdeck-update.bin` at **0xE000**: an update, keeping your data and the pairing.
 - `SHA256SUMS.txt`: checksums of the files above.
 
 **Before you flash**
 - SF32: keep the red battery switch on **I**: on **O** the board runs only on USB. The node
   identity and settings live on the board's flash and survive reflashing.
-- T-Deck: a first install over another firmware needs the flash erased (a new node); updating
-  Vesper, or coming from stock MeshCore, keeps your node. See `FLASHING-TDECK.md`.
+- T-Deck: a first install over another firmware needs the flash erased (a new node); coming from
+  stock MeshCore keeps your node. Updating Vesper: `tdeck-update.bin` (not `tdeck-full.bin`, which
+  clears the Bluetooth pairing). See `FLASHING-TDECK.md`. (Corrected 2026-11-30: the first
+  version of this release's guide said `tdeck-full.bin` kept everything.)
 - Flashing a real board has been tested on Linux only. On Windows and macOS, automated
   checks cover everything except the flash itself for the SF32 flasher (Windows may need the
   CH343 USB driver for the SF32). The T-Deck was tested on a T-Deck Plus.

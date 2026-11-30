@@ -4,7 +4,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## SF32
 
-- **Flash the fixes since 1.4.0:** the battery estimate (restarted or flashed while plugged in, it
+- **Flash the fixes since 1.4.0** (and check its settings: the V28 to V29 change this morning
+  reset low power, tap to wake, bot limits, battery graph / warning / charge limit, pet sound and
+  Resend to their defaults; fixed for the future, not undone): the battery estimate (restarted or flashed while plugged in, it
   starts from the last saved % instead of a low voltage guess: seen 22 % for a ~58 % cell), and
   Bluetooth (its page out of the rotation: Settings > Mesh > Bluetooth; Pair phone shows the PIN
   on the Status page; phone and USB sounds logged).
@@ -19,12 +21,6 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **0 % on USB with no history.** A new node (or a factory reset) on USB shows 0 %: the T-Deck
   can't read its cell on USB and has no saved reading to start from. Show no % until one is
   known (unplugged once), instead of a misleading 0.
-- **Decide: triple-press SOS on the trackball.** Three presses start a Mesh SOS (5 s countdown,
-  then 6 sends over 30 min to the SOS channel, with the location), screen off too, no setting to
-  turn it off; and the multi-press wait delays every single press by 280 ms. Options: a setting,
-  a longer gesture, or none on the T-Deck.
-- **Decide: coding rate CR 8.** The Radio page shows CR 8 (the saved setting); the US preset is
-  CR 5: each packet ~40-60 % longer on air. Intended?
 - **"Storage problem" on the screen.** It's only printed to USB serial (the screen isn't up yet):
   a T-Deck installed over another firmware without erasing just stays dark.
 - **Enforce the pairing window on the T-Deck** (as the SF32 does), not only show it.

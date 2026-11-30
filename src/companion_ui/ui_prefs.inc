@@ -48,7 +48,11 @@ void UITask::resumeOrReset() {
 #define SF32_UI_PREFS_MAGIC_V26 0x5346554A  // "SFUJ": + Glass tilt light
 #define SF32_UI_PREFS_MAGIC_V27 0x5346554B  // "SFUK": + pet sounds; the Games page before Power (its hide bit moved)
 #define SF32_UI_PREFS_MAGIC_V28 0x5346554C  // "SFUL": + resend
-#define SF32_UI_PREFS_MAGIC     0x5346554D  // "SFUM": + the T-Deck's keyboard light (in what was padding: the same size)
+#define SF32_UI_PREFS_MAGIC_V29 0x5346554D  // "SFUM": + the T-Deck's keyboard light (in what was padding: the same size)
+// A new version: add the one it replaces to every "older file" check below (p.magic != ...) too.
+// (Missed for V28 when V29 came in: V28 files were taken as ancient and several settings reset,
+// fixed with V30.)
+#define SF32_UI_PREFS_MAGIC     0x5346554E  // "SFUN": that byte now: triple press = SOS (on; the keyboard light's value dropped)
 
 static const uint8_t  BRIGHTNESS_STEPS[] = {25, 50, 80, 100};
 static const uint16_t TIMEOUT_SECS[] = {15, 30, 60, 300, 0};  // 0 = on while on USB power (else 60 s)
@@ -59,9 +63,12 @@ void UITask::loadUIPrefs() {
   int n = f ? f.read((uint8_t*)&p, sizeof(p)) : 0;
   if (n == sizeof(p) && p.magic == SF32_UI_PREFS_MAGIC) {
     _ui_prefs = p;
-  } else if (n >= 55 && p.magic == SF32_UI_PREFS_MAGIC_V28) {  // up to resend (kb_light was padding: anything)
+  } else if (n == sizeof(p) && p.magic == SF32_UI_PREFS_MAGIC_V29) {  // its last byte the dropped keyboard light
     _ui_prefs = p;
-    _ui_prefs.kb_light = SF32UIPrefs().kb_light;
+    _ui_prefs.sos_press = SF32UIPrefs().sos_press;
+  } else if (n >= 55 && p.magic == SF32_UI_PREFS_MAGIC_V28) {  // up to resend (the last byte was padding: anything)
+    _ui_prefs = p;
+    _ui_prefs.sos_press = SF32UIPrefs().sos_press;
   } else if (n >= 54 && p.magic == SF32_UI_PREFS_MAGIC_V27) {  // up to pet_sound
     _ui_prefs = p;
     _ui_prefs.resend = SF32UIPrefs().resend;
@@ -184,20 +191,20 @@ void UITask::loadUIPrefs() {
     _ui_prefs.theme = p.theme;
   }
   // older files: SOS went to the first channel (usually Public) unless chosen: now #emergency
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V22 && _ui_prefs.sos_chan == 0)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V22 && _ui_prefs.sos_chan == 0)
     _ui_prefs.sos_chan = 0xFF;
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: their bytes were padding
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: their bytes were padding
     _ui_prefs.low_power = 0;
     _ui_prefs.lp_auto = 0;
   }
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) _ui_prefs.tap_wake = 0;  // older: its byte was padding
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23) {  // older: no bot limits (their bytes were padding)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) _ui_prefs.tap_wake = 0;  // older: its byte was padding
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23) {  // older: no bot limits (their bytes were padding)
     SF32UIPrefs defaults;
     _ui_prefs.bot_max = defaults.bot_max;
     _ui_prefs.bot_repeat = defaults.bot_repeat;
     _ui_prefs.bot_gap = defaults.bot_gap;
   }
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V21 && p.magic != SF32_UI_PREFS_MAGIC_V22 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: these didn't exist (their bytes may be padding)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V21 && p.magic != SF32_UI_PREFS_MAGIC_V22 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: these didn't exist (their bytes may be padding)
     SF32UIPrefs defaults;
     _ui_prefs.batt_graph = defaults.batt_graph;
     _ui_prefs.batt_warn = defaults.batt_warn;
@@ -213,7 +220,7 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.low_power > 2) _ui_prefs.low_power = 0;
   if (_ui_prefs.lp_auto >= NUM_LP_AUTO) _ui_prefs.lp_auto = 0;
   _ui_prefs.glass_light = _ui_prefs.glass_light ? 1 : 0;
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V27) {
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27) {
     _ui_prefs.pet_sound = SF32UIPrefs().pet_sound;  // older: its byte was padding
     _ui_prefs.resend = SF32UIPrefs().resend;        // (and so was resend's)
     // the Games page went in before Power: Power's hide bit moves up one (Games starts shown)
@@ -226,7 +233,7 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.batt_graph >= NUM_BATT_GRAPH) _ui_prefs.batt_graph = SF32UIPrefs().batt_graph;
   if (_ui_prefs.batt_warn >= NUM_BATT_WARN) _ui_prefs.batt_warn = SF32UIPrefs().batt_warn;
   if (_ui_prefs.chg_limit >= NUM_CHG_LIMITS) _ui_prefs.chg_limit = 0;
-  if (_ui_prefs.kb_light > 2) _ui_prefs.kb_light = SF32UIPrefs().kb_light;  // (older files: what was padding)
+  if (_ui_prefs.sos_press > 1) _ui_prefs.sos_press = SF32UIPrefs().sos_press;
 #ifdef VESPER_TDECK
   // settings the T-Deck hides (no motion sensor, LCD, one screen direction, no USB app link):
   // off, so one set before can't stay on with no way to change it

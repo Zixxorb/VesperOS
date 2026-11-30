@@ -33,8 +33,9 @@ was done about each. Open items are in [TODO.md](TODO.md).
 
 ## Open (see TODO.md)
 
-**Decisions:** triple-press SOS on the trackball (no off switch; every press waits 280 ms for a
-possible second one); the radio's saved coding rate (CR 8, the preset is CR 5).
+**Decided:** triple-press SOS: a setting now (Settings > Mesh > "3 presses: SOS", on by default);
+the coding rate follows ChattaMesh's settings (CR 5; the T-Deck was on 8, set to 5).
+Every trackball press still waits 280 ms for a possible second one.
 
 **Released but never exercised on hardware (1.4.0):** DMs showing *delivered* and their retries;
 the clock and position from a GPS fix; the power-off at an empty battery and the battery % since

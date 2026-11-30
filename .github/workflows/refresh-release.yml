@@ -1,0 +1,60 @@
+name: Refresh a release's T-Deck files
+
+# By hand: Actions > "Refresh a release's T-Deck files" > Run workflow (the tag: v1.4.0).
+# Rebuilds that release's T-Deck package from the tag's own code (the firmware stays the tag's),
+# with today's packaging and guide from main (ci/build-tdeck.sh: tdeck-update.bin;
+# docs/FLASHING-TDECK.md), puts it on the release in place of tdeck.zip, redoes SHA256SUMS.txt,
+# and sets the release's notes to main's docs/RELEASE_NOTES.md.
+# (2026-11-30: 1.4.0's guide said tdeck-full.bin kept everything; it blanks the phone's pairing.)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: v1.4.0
+
+permissions:
+  contents: write  # replace release files and notes
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: main
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+          path: tag
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('main/tdeck/platformio.ini', 'main/ci/build-tdeck.sh') }}
+
+      - name: Today's packaging and guide over the tag's code
+        run: |
+          cp main/ci/build-tdeck.sh tag/ci/build-tdeck.sh
+          cp main/docs/FLASHING-TDECK.md tag/docs/FLASHING-TDECK.md
+
+      - name: Build the T-Deck package (the tag's firmware)
+        run: cd tag && SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" ci/build-tdeck.sh
+
+      - name: Replace tdeck.zip, the checksums and the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir rel && cd rel
+          gh release download "$TAG" -R "$REPO" -p companion.zip -p repeater.zip -p room_server.zip -p sf32-flash.py
+          cp ../tag/dist/tdeck.zip .
+          sha256sum *.zip sf32-flash.py > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" tdeck.zip SHA256SUMS.txt --clobber -R "$REPO"
+          gh release edit "$TAG" --notes-file ../main/docs/RELEASE_NOTES.md -R "$REPO"
