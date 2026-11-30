@@ -165,8 +165,8 @@ static const uint8_t BATT_WARN_LEVELS[] = {0, 10, 15, 20, 30};
 #define NUM_BATT_WARN 5
 static const uint8_t LP_AUTO_LEVELS[] = {0, 10, 15, 20, 30};  // low power mode on by itself at this % (0: never)
 #define NUM_LP_AUTO 5
-#ifdef VESPER_TDECK
 static int sf32HistoryLastPercent();  // ui_battery.inc: the newest sample's %, -1: none
+#ifdef VESPER_TDECK
 // The T-Deck's shown charge. On battery: the voltage, smoothed (a ~3 min average: the screen,
 // sending and the speaker pull it down for a moment, and around 3.5-3.6 V each 10 mV is ~4 %),
 // and not going back up by less than 3 % (a load just ended). On USB the cell can't be read
@@ -217,7 +217,11 @@ static int sf32ShownPercent(uint16_t mv) {
   bool usb = board.isExternalPowered();
   if (usb) {
     float floor = sf32OwnPercentF(mv > CHG_LIFT_MV ? mv - CHG_LIFT_MV : 0);
-    if (est < 0) est = floor;  // started on USB: nothing better to go on
+    if (est < 0) {  // started on USB (a restart or a flash while plugged in): from the last % saved,
+                    // not the voltage less the charger's lift alone (seen: 22 % for a ~58 % cell)
+      int h = sf32HistoryLastPercent();
+      est = h > floor ? h : floor;
+    }
     uint8_t st = board.chargeState();
     if (st == 3) est = floor > g_chg_full_pct ? floor : g_chg_full_pct;  // charge done (to the limit, or above it if lowered since)
     else if (st == 1 || st == 2) {

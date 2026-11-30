@@ -75,7 +75,9 @@ public:
     push((uint8_t)sf32ShownPercent(mv) | (usb ? BATT_ON_USB : 0), mv, board.chipTempC());
 #endif
     _d.last_t = clockNow();
-    if (++_unsaved >= 4) save();
+    // saved hourly; on USB every sample (the charge moves fast: a restart there, a flash say,
+    // starts its estimate from the newest saved one: ui_theme.inc)
+    if (++_unsaved >= (usb ? 1 : 4)) save();
   }
 
   void save() {
@@ -126,7 +128,6 @@ public:
 };
 
 static BatteryHistory batt_history;
-#ifdef VESPER_TDECK
 static int sf32HistoryLastPercent() {  // (ui_theme.inc: where the charge estimate starts on USB)
   for (int i = batt_history.count() - 1; i >= 0; i--) {
     uint8_t v = batt_history.at(i);
@@ -134,7 +135,6 @@ static int sf32HistoryLastPercent() {  // (ui_theme.inc: where the charge estima
   }
   return -1;
 }
-#endif
 
 // The graph: 48 h across, newest at the right; plugged-in stretches in the "good" colour.
 // Settings > Battery > Graph: how far back the Battery page's graph goes
