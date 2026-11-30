@@ -4,6 +4,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## SF32
 
+- **Radio: CR 8** (the T-Deck is; the SF32 is still on 5). Few repeaters in reach in town:
+  these nodes stay on CR 8 (ChattaMesh allows it for weak signal).
 - **Flash the fixes since 1.4.0** (and check its settings: the V28 to V29 change this morning
   reset low power, tap to wake, bot limits, battery graph / warning / charge limit, pet sound and
   Resend to their defaults; fixed for the future, not undone): the battery estimate (restarted or flashed while plugged in, it
