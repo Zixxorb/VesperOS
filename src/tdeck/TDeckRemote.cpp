@@ -13,6 +13,7 @@
 //                   the identity: /identity is refused)
 #ifdef TDECK_SHOT
 volatile bool sf32_sd_backup_now = false;
+volatile bool tdeck_sd_flush_now = false;  // ui_sdcard.inc: the logs written out now (remote: sdflush)
 volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  // ui_sdcard.inc: a backup now (remote.py sdbackup)
 #include <Arduino.h>
 #include "compat/rtthread.h"
@@ -214,6 +215,9 @@ void tdeck_shot_poll() {
       delay(1000);
       board.reboot();
     }
+    else if (strncmp(line, "gpsfake ", 8) == 0) { sensors.fakeFix(line[8] == '1'); Serial.println("OK"); }
+    else if (strcmp(line, "sdflush") == 0) { tdeck_sd_flush_now = true; Serial.println("OK"); }
+    else if (strncmp(line, "sdrm /", 6) == 0) { Serial.println(sdcard::remove(line + 5) ? "OK" : "ERR"); }
     else if (strncmp(line, "gpson ", 6) == 0) { sensors.setEnabled(line[6] == '1'); Serial.println("OK"); }
     else if (strcmp(line, "gps") == 0) {  // the GPS's state (TDeckGPS), never its position
       Serial.printf("GPS detected %d on %d awake %d adv %d fix %d type %d used %d heard %d best %d view %d hdop %.1f age %lu ms bytes %u good %u bad %u clock_set %lu ms ago\n",

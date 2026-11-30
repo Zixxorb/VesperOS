@@ -19,7 +19,7 @@
 
 struct GpsFile {
   uint32_t magic;
-  uint8_t on, adv, _pad[2];
+  uint8_t on, adv, cov, _pad;  // (cov: was padding, 0 in older files: off)
   double app_lat, app_lon;
 };
 
@@ -30,6 +30,7 @@ void TDeckGPS::load() {
     if (file.read((uint8_t*)&f, sizeof(f)) == sizeof(f) && f.magic == MAGIC) {
       _on = f.on;
       _adv = f.adv;
+      _cov = f.cov;
       _app_lat = f.app_lat;
       _app_lon = f.app_lon;
     }
@@ -42,6 +43,7 @@ void TDeckGPS::save() {
   f.magic = MAGIC;
   f.on = _on;
   f.adv = _adv;
+  f.cov = _cov;
   f.app_lat = _app_lat;
   f.app_lon = _app_lon;
   File file = SPIFFS.open(SETTINGS, "w");
@@ -209,6 +211,9 @@ void TDeckGPS::handle(char* s) {
 }
 
 void TDeckGPS::loop() {
+#ifdef TDECK_SHOT
+  if (_fake) { _lat = 0; _lon = 0; _alt = 0; _hdop = 1.0f; _used = 9; _fix_type = 3; _fix_at = millis() | 1; }
+#endif
   while (Serial1.available()) {
     int c = Serial1.read();
     _bytes++;

@@ -43,7 +43,7 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 - **Coverage log** (T-Deck Plus): every packet heard, with the GPS position, the repeater that
   sent it and its signal, as a CSV on the SD card, for a map of where each repeater reaches.
-  (In progress.)
+  (Built 2026-11-30, tested with a fake fix indoors: a real drive still to do.)
 - **Firmware update rollback**: a new firmware that crashes soon after starting goes back to the
   old one by itself (the Wi-Fi update keeps the old one until the new is checked, but not after).
 - **Tracker alerts**: an AirTag / Samsung / Tile tracker that keeps turning up near you ("following

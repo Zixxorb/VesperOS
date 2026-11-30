@@ -491,7 +491,7 @@ void UITask::menuAction(uint8_t action) {
     case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
       msgAction(action);
       break;
-    case ACT_GPS_MENU: case ACT_GPS_TOGGLE: case ACT_GPS_ADV:
+    case ACT_GPS_MENU: case ACT_GPS_TOGGLE: case ACT_GPS_ADV: case ACT_GPS_COVER:
       gpsAction(action);
       break;
     case ACT_WIFI_MENU: case ACT_WIFI_AUTO: case ACT_WIFI_SYNC: case ACT_WIFI_NETS: case ACT_WIFI_ADD: case ACT_WIFI_OTHER: case ACT_WIFI_ZONE: case ACT_WIFI_REMOTE:

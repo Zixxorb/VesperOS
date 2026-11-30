@@ -60,6 +60,12 @@ altitude, and when it last set the clock. Swipe up there, or Settings > GPS:
   "share location" setting. Turning GPS back off here puts the app's location back.
 - **The clock** is set from it at every fix that's 2 s or more out.
 - **SOS** messages give a GPS fix from the last 10 minutes, else the app's location.
+- **Coverage log** (off by default; needs the SD card): `/vesper/coverage.csv`, a row for every
+  packet heard while there's a fix (time, position, RSSI / SNR, route, type, hops, and who it was
+  heard from: a flooded packet's last repeater, named from your contacts, or "sender" when it came
+  straight from whoever sent it) and a position row every minute, so places where nothing was
+  heard show too. Open it in any map tool that reads CSV with lat / lon (Google My Maps, QGIS).
+  It only listens: nothing is sent, and the position stays on the card.
 
 ## Sound and the keyboard light
 

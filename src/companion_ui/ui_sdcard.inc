@@ -21,6 +21,7 @@
 #define SD_EVENTS       "/vesper/events.log"
 #define SD_BATT         "/vesper/battery.csv"
 #define SD_LORA         "/vesper/lora.csv"
+#define SD_COVER        "/vesper/coverage.csv"  // T-Deck Plus: packets heard where (ui_gps.inc)
 #define SD_BACKUPS      "/vesper/backup"
 #define SD_README       "/vesper/README.txt"
 #define SD_KEEP_BACKUPS 7
@@ -53,12 +54,15 @@ struct SdBuf {
 static char s_sd_ev_b[1536], s_sd_bt_b[1024], s_sd_lr_b[512];
 #define SD_BUF_MEM(n) n
 #endif
-static SdBuf s_sd_bufs[3] = {
+static SdBuf s_sd_bufs[] = {
   {SD_EVENTS, "# time | event | uptime s, battery mV, ... (as Settings > Logs)\n", SD_BUF_MEM(s_sd_ev_b), 1536, 0},
   {SD_BATT, "time,uptime_s,battery_mv,percent,usb,screen\n", SD_BUF_MEM(s_sd_bt_b), 1024, 0},
   {SD_LORA, "time,network,mhz,sf,bw_khz,rssi_dbm\n", SD_BUF_MEM(s_sd_lr_b), 512, 0},
+#ifdef VESPER_TDECK
+  {SD_COVER, "time,lat,lon,alt_m,hdop,sats,kind,rssi_dbm,snr_db,route,type,hops,heard_from,name\n", NULL, 2048, 0},
+#endif
 };
-enum { SD_BUF_EVENTS, SD_BUF_BATT, SD_BUF_LORA };
+enum { SD_BUF_EVENTS, SD_BUF_BATT, SD_BUF_LORA, SD_BUF_COVER };
 
 static struct {
   uint32_t magic;
@@ -367,6 +371,10 @@ void UITask::sdLoop() {
              board.isExternalPowered() ? 1 : 0, _display && _display->isOn() ? 1 : 0);
     sdQueue(SD_BUF_BATT, line);
   }
+#ifdef TDECK_SHOT
+  extern volatile bool tdeck_sd_flush_now;  // debug: write the logs out now (remote.py)
+  if (tdeck_sd_flush_now) { tdeck_sd_flush_now = false; s_sd_flush_wanted = true; }
+#endif
   if (s_sd_flush_wanted || now - s_sd_flushed_at >= SD_FLUSH_MS) sdFlush();
 #ifdef TDECK_SHOT
   extern volatile bool sf32_sd_backup_now;  // debug: remote.py sdbackup

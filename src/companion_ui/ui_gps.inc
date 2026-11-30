@@ -6,6 +6,72 @@
 
 #define GPS_SOS_FIX_MS (10UL * 60 * 1000)  // an SOS gives a fix this recent, else the app's location
 
+// ---- the coverage log (Settings > GPS > Coverage log): /vesper/coverage.csv on the SD card ----
+// A row for every packet heard while there's a fix ("rx": its signal, route, type, hops, and who
+// it was heard from: a flooded packet's last path entry is the repeater that just sent it, named
+// from the contacts; with no hops it's the originator), and a position row every minute ("pos")
+// so the places where nothing was heard show too. For a map of where each repeater reaches:
+// any tool that reads CSV with lat / lon columns (Google My Maps, QGIS, ...).
+#define COVER_POS_MS   60000UL
+#define COVER_FIX_MS   10000UL  // a fix older than this: not logged
+static uint32_t s_cover_rows = 0;  // this start
+static unsigned long s_cover_pos_at = 0;
+
+static void coverName(const uint8_t* hash, int size, char* out, int n) {  // a contact whose key starts so
+  out[0] = 0;
+  int found = 0;
+  ContactInfo c;
+  ContactsIterator it = the_mesh.startContactsIterator();
+  while (it.hasNext(&the_mesh, c)) {
+    if (memcmp(c.id.pub_key, hash, size) != 0) continue;
+    bool relay = c.type == ADV_TYPE_REPEATER || c.type == ADV_TYPE_ROOM;
+    if (found == 0 || relay) snprintf(out, n, "%s", c.name);  // (a repeater first: they relay)
+    found++;
+  }
+  if (found > 1) strncat(out, " (+more)", n - strlen(out) - 1);  // (a short hash several share)
+  for (char* p = out; *p; p++) if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') *p = ' ';
+}
+
+static void coverRow(const char* kind, const mesh::Packet* pkt, float rssi, float snr) {
+  char when[24], line[220];
+  sdTimeText(rtc_clock.getCurrentTime(), when, sizeof(when));
+  int k = snprintf(line, sizeof(line), "%s,%.6f,%.6f,%.0f,%.1f,%u,%s,", when, sensors.lat(), sensors.lon(),
+                   sensors.altitude(), sensors.hdop(), (unsigned)sensors.satsUsed(), kind);
+  if (pkt) {
+    static const char* const TYPES[16] = {"req", "response", "dm", "ack", "advert", "channel", "chan_data",
+                                          "anon_req", "path", "trace", "multipart", "control", "t12", "t13",
+                                          "t14", "raw"};
+    int hops = pkt->getPathHashCount(), size = pkt->getPathHashSize();
+    char from[20] = "", name[48] = "";
+    if (pkt->isRouteFlood() && hops > 0) {  // the last repeater on its way: the one heard
+      const uint8_t* h = pkt->path + (hops - 1) * size;
+      for (int i = 0; i < size && i < 8; i++) sprintf(from + 2 * i, "%02x", h[i]);
+      coverName(h, size, name, sizeof(name));
+    } else if (pkt->isRouteFlood() && pkt->getPayloadType() == PAYLOAD_TYPE_ADVERT && pkt->payload_len >= 32) {
+      for (int i = 0; i < 4; i++) sprintf(from + 2 * i, "%02x", pkt->payload[i]);  // (heard straight from the node)
+      coverName(pkt->payload, 4, name, sizeof(name));
+    } else if (pkt->isRouteFlood()) {
+      strcpy(from, "sender");  // straight from whoever sent it (who: encrypted, unknown here)
+    }
+    snprintf(line + k, sizeof(line) - k, "%.0f,%.2f,%s%s,%s,%d,%s,%s\n", rssi, snr,
+             pkt->isRouteFlood() ? "flood" : "direct", pkt->hasTransportCodes() ? "+scope" : "",
+             TYPES[pkt->getPayloadType() & 15], hops, from, name);
+  } else {
+    snprintf(line + k, sizeof(line) - k, ",,,,,,\n");
+  }
+  sdQueue(SD_BUF_COVER, line);
+  s_cover_rows++;
+}
+
+// the radio's tap (every frame sent or heard): the heard-repeats tracker's, then the log's
+static void coverageTap(bool tx, const uint8_t* bytes, int len) {
+  echoRawTap(tx, bytes, len);
+  if (tx || len <= 0 || len > 255 || !sensors.coverageLog() || !sensors.fixFresh(COVER_FIX_MS)) return;
+  mesh::Packet pkt;
+  if (!pkt.readFrom(bytes, (uint8_t)len)) return;
+  coverRow("rx", &pkt, radio_driver.getLastRSSI(), radio_driver.getLastSNR());
+}
+
 // main loop
 #ifdef TDECK_SHOT
 extern "C" void tdeck_heap_log(const char* stage);
@@ -18,6 +84,11 @@ void UITask::gpsLoop() {
   if (millis() > next_log && millis() < 120000) { next_log = millis() + 10000; tdeck_heap_log(bluetooth_connected() ? "loop, phone" : "loop"); }
 #endif
   sensors.setHeld(lowPower() && _ui_prefs.low_power != 3);  // (an SOS keeps it on: a live position)
+  if (radio_driver.raw_tap == echoRawTap) radio_driver.raw_tap = coverageTap;  // (the log's, after the tracker's)
+  if (sensors.coverageLog() && sensors.fixFresh(COVER_FIX_MS) && millis() - s_cover_pos_at > COVER_POS_MS) {
+    s_cover_pos_at = millis();
+    coverRow("pos", nullptr, 0, 0);  // (where nothing may be heard)
+  }
 }
 
 // the SOS's location: a recent fix, else the one set in the app (false: neither)
@@ -96,6 +167,11 @@ void UITask::buildGpsMenu(MenuScreen& m) {
   m.begin("GPS");
   m.add("GPS", ACT_GPS_TOGGLE, sensors.enabled() ? "On" : "Off");
   m.add("Adverts", ACT_GPS_ADV, sensors.advertPosition() ? "GPS" : "App's");
+  char v[16];
+  if (!sensors.coverageLog()) strcpy(v, "Off");
+  else if (!sdcard::mounted()) strcpy(v, "No card");
+  else snprintf(v, sizeof(v), "On: %lu", (unsigned long)s_cover_rows);
+  m.add("Coverage log", ACT_GPS_COVER, v);  // packets heard where, on the SD card
 }
 
 bool UITask::gpsAction(uint8_t act) {
@@ -106,6 +182,11 @@ bool UITask::gpsAction(uint8_t act) {
     case ACT_GPS_TOGGLE:
       sensors.setEnabled(!sensors.enabled());
       board.logEvent(sensors.enabled() ? "GPS on" : "GPS off");
+      openMenu(MENU_GPS);
+      return true;
+    case ACT_GPS_COVER:
+      sensors.setCoverageLog(!sensors.coverageLog());
+      if (sensors.coverageLog()) showAlert(sdcard::mounted() ? "Logging to /vesper/coverage.csv" : "Needs an SD card", 2000);
       openMenu(MENU_GPS);
       return true;
     case ACT_GPS_ADV:

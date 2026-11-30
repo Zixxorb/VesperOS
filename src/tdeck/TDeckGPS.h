@@ -31,7 +31,12 @@ public:
   void setEnabled(bool on);
   bool advertPosition() const { return _adv; }
   void setAdvertPosition(bool on);  // (keeps the app's location aside / puts it back)
-  void setHeld(bool held) { _held = held; }  // low power mode: asleep while held (the UI: not during an SOS)
+  void setHeld(bool held) { _held = held; }
+#ifdef TDECK_SHOT
+  void fakeFix(bool on) { _fake = on; }  // debug: a fix at 0,0 kept fresh (testing the coverage log indoors)
+#endif
+  bool coverageLog() const { return _cov; }  // every packet heard, with the position, on the SD card (ui_gps.inc)
+  void setCoverageLog(bool on) { if (on != _cov) { _cov = on; save(); } }  // low power mode: asleep while held (the UI: not during an SOS)
 
   // what it knows (the fix stays here: see the top)
   bool awake() const { return _awake; }
@@ -60,7 +65,7 @@ private:
   void wake();
   void sleepNow();
   void handle(char* s);
-  bool _detected = false, _awake = true, _on = true, _adv = false, _held = false;
+  bool _detected = false, _awake = true, _on = true, _adv = false, _held = false, _cov = false, _fake = false;
   double _app_lat = 0, _app_lon = 0;  // the app's location, kept aside while adverts use the GPS
   unsigned long _look_until = 0, _woke_at = 0, _fix_at = 0, _clock_set_at = 0;
   uint8_t _tries = 0;
