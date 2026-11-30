@@ -38,6 +38,8 @@ the history. From a new-message banner or the message view, **Enter** replies.
 - A DM shows *sent*, then *delivered* when the other node's ack comes back; without one it's
   tried again as the phone app does (up to 3 times, the last flooded), then *no reply*.
 - A channel message shows *sent*, then *heard Nx* when repeaters are heard passing it on.
+- The newest 20 messages of each conversation are kept in memory (read while the screen is dark),
+  so a conversation opens at once; scrolling up past them reads older ones from storage.
 - The history (the newest 100 per conversation, 40 conversations) is kept on the T-Deck, not in
   the SD card's backups. It holds what this T-Deck received and sent, and what the phone app
   sent through it (marked "(phone)", with its delivery too): the T-Deck watches the app's

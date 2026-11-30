@@ -215,6 +215,17 @@ void tdeck_shot_poll() {
       delay(1000);
       board.reboot();
     }
+    else if (strncmp(line, "fsopen /", 8) == 0) {  // how long opening a data file takes (5 tries)
+      for (int k = 0; k < 5; k++) {
+        unsigned long t0 = micros();
+        File f = SPIFFS.open(line + 7, "r");
+        unsigned long t1 = micros();
+        bool ok = (bool)f;
+        if (f) f.close();
+        Serial.printf("FSOPEN %s %s %lu us\n", line + 7, ok ? "ok" : "missing", t1 - t0);
+      }
+      Serial.println("END");
+    }
     else if (strncmp(line, "gpsfake ", 8) == 0) { sensors.fakeFix(line[8] == '1'); Serial.println("OK"); }
     else if (strcmp(line, "sdflush") == 0) { tdeck_sd_flush_now = true; Serial.println("OK"); }
     else if (strncmp(line, "sdrm /", 6) == 0) { Serial.println(sdcard::remove(line + 5) ? "OK" : "ERR"); }

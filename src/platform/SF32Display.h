@@ -145,6 +145,9 @@ public:
   // Text that's already translated passes through unchanged.
   void translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) override;
   void endFrame() override;
+  // one already-translated character's advance, in 1/16 physical px (fast text wrapping: a line
+  // measured a character at a time, without getTextWidth's copy and translation each time)
+  int advance16(unsigned char c) const { return charAdvance(c); }
 
 private:
   int drawChar(int pen16, int y, unsigned char c, unsigned char next = 0);  // returns the advance (1/16 px); next: an emoji's 2nd byte

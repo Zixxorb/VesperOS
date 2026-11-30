@@ -79,6 +79,25 @@ static void chanKey(const ChannelDetails& cd, uint8_t key[6]) {  // (a hash: the
   memcpy(key, h, 6);
 }
 
+// ---- the newest messages of each conversation, in PSRAM ----
+// Every LittleFS open on this partition takes 15-45 ms (measured 2026-11-30): a conversation's
+// first frame paid it, and an ack or a repeat count reopened the file each time. The newest
+// CONV_CACHE records of a conversation are kept here once read, and kept current by the store's
+// writes, so opening a conversation again and updating a message's status don't touch the file.
+#define CONV_CACHE 20
+struct ConvCache { bool loaded; uint16_t first; uint8_t n; ConvRec r[CONV_CACHE]; };
+static ConvCache* s_cache = nullptr;  // CONV_MAX of them (~160 KB of PSRAM, made on first use)
+
+static ConvCache* convCache(int ci) {
+  if (!s_cache) {
+    s_cache = (ConvCache*)ps_malloc(sizeof(ConvCache) * CONV_MAX);
+    if (!s_cache) return nullptr;
+    for (int i = 0; i < CONV_MAX; i++) s_cache[i].loaded = false;
+  }
+  return ci >= 0 && ci < CONV_MAX ? &s_cache[ci] : nullptr;
+}
+static void convCacheDrop(int ci) { ConvCache* k = convCache(ci); if (k) k->loaded = false; }
+
 // a conversation's index, made if need be (the least recent one goes when full); -1: none
 static int convFind(bool chan, const uint8_t key[6], const char* title, bool create) {
   convsLoad();
@@ -101,6 +120,7 @@ static int convFind(bool chan, const uint8_t key[6], const char* title, bool cre
     convPath(s_convs[slot], p, sizeof(p));
     InternalFS.remove(p);
   }
+  convCacheDrop(slot);
   Conv& c = s_convs[slot];
   memset(&c, 0, sizeof(c));
   c.used = 1;
@@ -111,7 +131,31 @@ static int convFind(bool chan, const uint8_t key[6], const char* title, bool cre
   return slot;
 }
 
+// the newest CONV_CACHE records into the cache (once per conversation); false: no file / no memory
+static void convPath(const Conv& c, char* out, size_t n);
+static ConvCache* convLoadCache(int ci) {
+  ConvCache* k = convCache(ci);
+  if (!k) return nullptr;
+  if (k->loaded) return k;
+  const Conv& c = s_convs[ci];
+  k->first = c.count > CONV_CACHE ? c.count - CONV_CACHE : 0;
+  k->n = 0;
+  if (c.count > 0) {
+    char p[24];
+    convPath(c, p, sizeof(p));
+    File f = InternalFS.open(p, "r");
+    if (!f) return nullptr;
+    f.seek((size_t)k->first * sizeof(ConvRec));
+    k->n = f.read((uint8_t*)k->r, sizeof(ConvRec) * (c.count - k->first)) / sizeof(ConvRec);
+    f.close();
+  }
+  k->loaded = true;
+  return k;
+}
+
 static bool convRead(int ci, int recno, ConvRec& r) {
+  ConvCache* k = convCache(ci);
+  if (k && k->loaded && recno >= k->first && recno < k->first + k->n) { r = k->r[recno - k->first]; return true; }
   char p[24];
   convPath(s_convs[ci], p, sizeof(p));
   File f = InternalFS.open(p, "r");
@@ -122,6 +166,8 @@ static bool convRead(int ci, int recno, ConvRec& r) {
 }
 
 static void convWrite(int ci, int recno, const ConvRec& r) {
+  ConvCache* k = convCache(ci);
+  if (k && k->loaded && recno >= k->first && recno < k->first + k->n) k->r[recno - k->first] = r;
   char p[24];
   convPath(s_convs[ci], p, sizeof(p));
   File f = InternalFS.open(p, "r+");
@@ -150,6 +196,14 @@ static int convAppend(int ci, const ConvRec& r) {
   f.close();
   int recno = c.count++;
   convNoteLast(c, r);
+  if (ConvCache* k = convCache(ci)) {
+    if (k->loaded && recno == k->first + k->n) {  // (the next one: kept, the oldest out when full)
+      if (k->n == CONV_CACHE) { memmove(k->r, k->r + 1, sizeof(ConvRec) * (CONV_CACHE - 1)); k->first++; k->n--; }
+      k->r[k->n++] = r;
+    } else if (k->loaded) {
+      k->loaded = false;  // (out of step: read again when needed)
+    }
+  }
   if (c.count > CONV_TRIM_AT) {  // keep the newest CONV_KEEP
     int drop = c.count - CONV_KEEP;
     ConvRec* keep = (ConvRec*)ps_malloc(sizeof(ConvRec) * CONV_KEEP);
@@ -162,6 +216,7 @@ static int convAppend(int ci, const ConvRec& r) {
         if (out) { out.write((const uint8_t*)keep, sizeof(ConvRec) * CONV_KEEP); out.close(); }
         c.count = CONV_KEEP;
         recno -= drop;
+        convCacheDrop(ci);  // (the numbers moved)
         s_trim_shift_ci = ci;
         s_trim_shift_n = drop;
       }
@@ -232,7 +287,10 @@ class ConversationScreen : public UIScreen {
   Line* _lines = nullptr;
   int _nlines = 0;
   bool _dirty = true;
-  static const int MAX_LINES = 300, SHOWN = 60;  // lines kept; messages read for them
+  static const int MAX_LINES = 300, SHOWN_FIRST = CONV_CACHE, SHOWN_MAX = 60;  // lines kept; messages read for them
+  int _shown = SHOWN_FIRST;    // the newest 20 when it opens; scrolling past the oldest loads up to 60
+  int _maxs = 0;               // (the scroll's limit, as last drawn)
+  ConvRec* _recs = nullptr;    // the messages read (PSRAM: one read, not one per message)
 
   void wrapInto(SF32Display& d, const char* text, uint8_t kind, int width, const char* first_prefix) {
     char t[CONV_TEXT + 32];
@@ -246,10 +304,16 @@ class ConversationScreen : public UIScreen {
       int start_n = n;
       const char* p = s;
       const char* cut = nullptr;
+      // the width so far, a character at a time in the font's own 1/16 px advances (measuring
+      // the whole line again for each character made a conversation's first frame slow: 2026-11-30)
+      line[n] = 0;
+      const int limit16 = (int)(width * 16 * SF32Display::SCALE);
+      int w = n ? (int)(d.getTextWidth(line) * 16 * SF32Display::SCALE) : 0;
       while (*p && n < (int)sizeof(line) - 1) {
+        int cw = d.advance16((unsigned char)*p);  // (the text is translated already: t above)
+        if (w + cw > limit16) break;
+        w += cw;
         line[n] = *p;
-        line[n + 1] = 0;
-        if (d.getTextWidth(line) > width) break;
         if (*p == ' ') { last_space = n; cut = p; }
         n++;
         p++;
@@ -265,23 +329,46 @@ class ConversationScreen : public UIScreen {
     }
   }
 
+  SF32Display* _d = nullptr;  // (set when drawn: the font to measure with)
+  void rebuildKeepPlace(int lines_before) {
+    if (!_d) return;
+    rebuild(*_d);
+    _scroll += _nlines - lines_before + 2;  // (the same lines on screen, then one step older)
+  }
   void rebuild(SF32Display& d) {
+#ifdef TDECK_SHOT
+    unsigned long t0 = millis();
+    struct Done { unsigned long t0; ~Done() { Serial.printf("CONVTIME rebuild %lu ms\n", millis() - t0); } } done{t0};
+#endif
     _dirty = false;
     _nlines = 0;
     if (_ci < 0 || !s_convs || !s_convs[_ci].used) return;
     if (!_lines) _lines = (Line*)ps_malloc(sizeof(Line) * MAX_LINES);
     if (!_lines) return;
     const Conv& c = s_convs[_ci];
-    int from = c.count > SHOWN ? c.count - SHOWN : 0;
-    char p[24];
-    convPath(c, p, sizeof(p));
-    File f = InternalFS.open(p, "r");
-    if (!f) return;
-    f.seek((size_t)from * sizeof(ConvRec));
+    ConvRec* recs;
+    int nrec;
+    ConvCache* k = _shown <= CONV_CACHE ? convLoadCache(_ci) : nullptr;
+    if (k) {  // the newest: from memory (no file opened once it's been read)
+      recs = k->r;
+      nrec = k->n;
+    } else {  // older ones too (scrolled up): the file
+      if (!_recs) _recs = (ConvRec*)ps_malloc(sizeof(ConvRec) * SHOWN_MAX);
+      if (!_recs) return;
+      int from = c.count > _shown ? c.count - _shown : 0;
+      char p[24];
+      convPath(c, p, sizeof(p));
+      File f = InternalFS.open(p, "r");
+      if (!f) return;
+      f.seek((size_t)from * sizeof(ConvRec));
+      nrec = f.read((uint8_t*)_recs, sizeof(ConvRec) * (c.count - from)) / (int)sizeof(ConvRec);
+      f.close();
+      recs = _recs;
+    }
     d.setTextSize(1);
     const int W = UI_W - 16;
-    ConvRec r;
-    for (int i = from; i < c.count && f.read((uint8_t*)&r, sizeof(r)) == sizeof(r); i++) {
+    for (int i = 0; i < nrec; i++) {
+      ConvRec r = recs[i];  // (a copy: the cache stays as stored)
       r.text[CONV_TEXT - 1] = 0;
       r.sender[sizeof(r.sender) - 1] = 0;
       if (r.out) {
@@ -300,12 +387,11 @@ class ConversationScreen : public UIScreen {
         wrapInto(d, r.text, 0, W, NULL);
       }
     }
-    f.close();
   }
 
 public:
   ConversationScreen(UITask* task) : _task(task) {}
-  void open(int ci) { if (ci != _ci) { _buf[0] = 0; _scroll = 0; } _ci = ci; _dirty = true; }
+  void open(int ci) { if (ci != _ci) { _buf[0] = 0; _scroll = 0; } _ci = ci; _shown = SHOWN_FIRST; _dirty = true; }
   int conv() const { return _ci; }
   void changed() { _dirty = true; }
   const char* text() const { return _buf; }
@@ -329,12 +415,17 @@ public:
     char title[36];
     snprintf(title, sizeof(title), "%s%s", c.chan && c.title[0] != '#' ? "#" : "", c.title);  // (hashtag channels have theirs)
     themeHeader(display, title, _task->getBattMilliVolts());
+    _d = &d;
     if (_dirty) rebuild(d);
+#ifdef TDECK_SHOT
+    extern unsigned long g_conv_open_at;
+#endif
     // the history: the newest at the bottom, above the typing line
     const int TOP = 26, BOTTOM = 102, LH = 11;
     int rows = (BOTTOM - TOP) / LH;
     int maxs = _nlines > rows ? _nlines - rows : 0;
     if (_scroll > maxs) _scroll = maxs;
+    _maxs = maxs;
     d.setTextSize(1);
     int first = _nlines - rows - _scroll;
     if (first < 0) first = 0;
@@ -360,12 +451,25 @@ public:
     if (!_buf[0]) { d.setColor(UIColor::secondary_txt); d.setCursor(8, 109); d.print(c.chan ? "type to the channel..." : "type a message..."); }
     else { d.setColor(UIColor::primary_txt); d.setCursor(8, 109); d.print(s); }
     if (rem[0]) { d.setColor(left < 10 ? UIColor::warning_txt : UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(120), 109, rem); }
+#ifdef TDECK_SHOT
+    if (g_conv_open_at) { Serial.printf("CONVTIME drawn %lu ms after the tap\n", millis() - g_conv_open_at); g_conv_open_at = 0; }
+#endif
     return 500;
   }
 
   bool handleInput(char c) override {
     if (c == KEY_ENTER) { if (_buf[0]) _task->msgSend(); return true; }       // (the trackball press)
-    if (c == KEY_PREV || c == KEY_UP) { _scroll += 2; return true; }         // older
+    if (c == KEY_PREV || c == KEY_UP) {  // older (past the oldest loaded: up to 60 more read)
+      if (_scroll >= _maxs && _ci >= 0 && s_convs && _shown < SHOWN_MAX && s_convs[_ci].count > _shown) {
+        int before = _nlines;
+        _shown = SHOWN_MAX;
+        _dirty = true;
+        rebuildKeepPlace(before);
+        return true;
+      }
+      _scroll += 2;
+      return true;
+    }
     if (c == KEY_NEXT || c == KEY_DOWN) { _scroll = _scroll > 2 ? _scroll - 2 : 0; return true; }
     return false;
   }
@@ -460,8 +564,15 @@ bool UITask::msgPageTap(int x, int y) {
   return true;
 }
 
+#ifdef TDECK_SHOT
+unsigned long g_conv_open_at = 0;  // debug: from the tap to the first frame (CONVTIME)
+#endif
 void UITask::openConversation(int ci, bool from_home) {
   if (ci < 0 || !s_convs || !s_convs[ci].used) return;
+#ifdef TDECK_SHOT
+  g_conv_open_at = millis();
+  Serial.printf("CONVTIME open (unread %d, %d records)\n", s_convs[ci].unread, s_convs[ci].count);
+#endif
   _conv_from_home = from_home;
   if (!conv_screen) conv_screen = new ConversationScreen(this);
   ConversationScreen* cs = (ConversationScreen*)conv_screen;
@@ -715,6 +826,14 @@ void UITask::msgsLoop() {
     _next_refresh = 0;
   }
   if (s_convs_dirty && now - s_convs_saved_at > 2000) convsSave();
+  // the conversations read into memory ahead of time, one per pass while the screen is dark (a
+  // file open costs ~45 ms here: never while you're using it), so even a first tap is instant
+  static int preload = 0;
+  if (preload < CONV_MAX && _display && !_display->isOn()) {
+    convsLoad();  // (the list itself: read on first use, perhaps not yet)
+    if (s_convs && s_convs[preload].used) convLoadCache(preload);
+    preload++;
+  }
 }
 
 void UITask::msgsMarkAllRead() {
