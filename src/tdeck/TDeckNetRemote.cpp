@@ -38,6 +38,10 @@
 extern "C" uint16_t* volatile sf32_shown_fb;      // SF32Display.cpp: the frame on the panel
 extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (zeroed) by the UI
 
+#ifdef TDECK_SHOT
+extern "C" volatile const char* g_where;  // (debug: TDeckBoard.cpp's watcher)
+#endif
+
 namespace tdeck_remote {
 
 #define IDLE_OFF_MS   (60UL * 60 * 1000)  // unused this long: off
@@ -77,6 +81,12 @@ uint32_t minutesLeft() {
 }
 
 static void dropClient() {
+#ifdef TDECK_SHOT
+  g_where = "remote: dropping";
+#endif
+#ifdef TDECK_SHOT
+  Serial.printf("wremote: client dropped (authed %d)\n", (int)s_authed);
+#endif
   if (s_ota.on) { Update.abort(); s_ota.on = false; }
   s_client.stop();
   s_authed = false;
@@ -91,6 +101,9 @@ void setOn(bool on) {
     if (!s_buf) s_buf = (uint8_t*)malloc(FRAME_MAX + 16);
     if (!s_chunk) s_chunk = (uint8_t*)malloc(64 + FRAME_MAX);
     if (!s_rx || !s_buf || !s_chunk) { s_on = false; return; }
+#ifdef TDECK_SHOT
+    Serial.printf("HEAPLOG remote buffers at %p %p %p (0x3FC8..0x3FCF: internal)\n", s_rx, s_buf, s_chunk);
+#endif
     for (int i = 0; i < KEY_LEN; i++) s_kb[i] = KEY_CHARS[esp_random() % (sizeof(KEY_CHARS) - 1)];
     snprintf(s_key, sizeof(s_key), "%.4s-%.4s-%.4s", (const char*)s_kb, (const char*)s_kb + 4, (const char*)s_kb + 8);
     s_fails = 0;
@@ -113,6 +126,23 @@ static void nonce(uint8_t iv[12], uint8_t dir, uint64_t ctr) {
   iv[0] = dir;
   memcpy(iv + 4, &ctr, 8);
 }
+// all of it, or false: on a slow link the socket takes part of a write (a 4 KB frame: seen
+// 2026-11-30, every screenshot and file over ~4 KB timing out), and a short write left the two
+// ends out of step for good. The rest is tried until it goes, or 5 s without progress.
+static bool writeAll(const uint8_t* p, size_t n) {
+  unsigned long last = millis();
+  while (n) {
+    size_t w = s_client.write(p, n);
+    if (w > 0) { p += w; n -= w; last = millis(); continue; }
+    if (!s_client.connected() || millis() - last > 3000) {
+      s_client.stop();  // (stuck: the session ends here, not after every line still to send)
+      return false;
+    }
+    delay(2);
+  }
+  return true;
+}
+
 static bool sendFrame(const void* data, size_t n) {
   if (n > FRAME_MAX || !s_client.connected()) return false;
   uint8_t iv[12];
@@ -124,7 +154,14 @@ static bool sendFrame(const void* data, size_t n) {
   c.computeTag(s_buf + n, 16);
   c.clear();
   uint8_t len[2] = {(uint8_t)((n + 16) & 0xFF), (uint8_t)((n + 16) >> 8)};
-  return s_client.write(len, 2) == 2 && s_client.write(s_buf, n + 16) == n + 16;
+#ifdef TDECK_SHOT
+  unsigned long t0 = millis();
+  bool ok = writeAll(len, 2) && writeAll(s_buf, n + 16);
+  if (n > 200 || !ok) Serial.printf("wremote: frame %u bytes %s in %lu ms\n", (unsigned)n, ok ? "sent" : "FAILED", millis() - t0);
+  return ok;
+#else
+  return writeAll(len, 2) && writeAll(s_buf, n + 16);
+#endif
 }
 static bool sendText(const char* s) { return sendFrame(s, strlen(s)); }
 static void sendFile(File& f, const char* head) {
@@ -364,8 +401,14 @@ static void authIn() {
   sendText("OK Vesper T-Deck");
 }
 
+#ifdef TDECK_SHOT
+  #define CRUMB(x) g_where = x
+#else
+  #define CRUMB(x)
+#endif
 void loop() {
   if (!s_on) return;
+  CRUMB("remote: start");
   unsigned long now = millis();
   if (now - s_last_use > IDLE_OFF_MS && !s_ota.on) { setOn(false); return; }
   // touches: one at a time, as the UI takes them
@@ -379,9 +422,16 @@ void loop() {
     if (s_listening) { s_server.end(); s_listening = false; }
     return;
   }
-  if (!s_listening) { s_server.begin(); s_server.setNoDelay(true); s_listening = true; }
+  if (!s_listening) {
+    s_server.begin(); s_server.setNoDelay(true); s_listening = true;
+#ifdef TDECK_SHOT
+    Serial.println("wremote: listening");
+#endif
+  }
+  CRUMB("remote: connected?");
   if (!s_client || !s_client.connected()) {
     if (s_client) dropClient();
+    CRUMB("remote: available");
     WiFiClient c = s_server.available();
     if (!c) return;
     s_client = c;
@@ -393,15 +443,24 @@ void loop() {
     for (int i = 0; i < 32; i++) s_ep_priv[i] = (uint8_t)esp_random();  // (RFC 7748 clamping:)
     s_ep_priv[0] &= 0xF8;
     s_ep_priv[31] = (s_ep_priv[31] & 0x7F) | 0x40;
+    CRUMB("remote: x25519");
     Curve25519::eval(s_ep_pub, s_ep_priv, NULL);  // (NULL: the base point)
+    CRUMB("remote: hello");
     uint8_t hello[5 + 16 + 32];
     memcpy(hello, "VSPR2", 5);
     memcpy(hello + 5, s_sn, 16);
     memcpy(hello + 21, s_ep_pub, 32);
-    s_client.write(hello, sizeof(hello));
+    size_t hw = s_client.write(hello, sizeof(hello));
+#ifdef TDECK_SHOT
+    Serial.printf("wremote: accepted, hello %u of %u bytes\n", (unsigned)hw, (unsigned)sizeof(hello));
+#else
+    (void)hw;
+#endif
     return;
   }
+  CRUMB("remote: auth wait");
   if (!s_authed && now - s_accepted_at > AUTH_MS) { dropClient(); return; }
+  CRUMB("remote: reading");
   // what's come in: the challenge answer, then frames
   for (int guard = 0; guard < 8 && s_client.available(); guard++) {
     size_t want = !s_authed ? AUTH_IN : s_rx_n < 2 ? 2 : 2 + (s_rx[0] | s_rx[1] << 8);
@@ -412,6 +471,7 @@ void loop() {
     if (s_rx_n < want) continue;
     if (!s_authed) { authIn(); continue; }
     if (want == 2) continue;  // (the length: now the frame)
+    CRUMB("remote: command");
     frameIn(want - 2);
     s_rx_n = 0;
     if (!s_client.connected()) return;

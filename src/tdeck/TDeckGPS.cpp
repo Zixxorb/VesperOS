@@ -48,13 +48,22 @@ void TDeckGPS::save() {
   if (file) { file.write((const uint8_t*)&f, sizeof(f)); file.close(); }
 }
 
+#ifdef TDECK_SHOT
+extern "C" void tdeck_heap_log(const char* stage);
+#endif
 bool TDeckGPS::begin() {
+#ifdef TDECK_SHOT
+  tdeck_heap_log("before GPS");
+#endif
   load();
   Serial1.setRxBufferSize(2048);  // (a busy moment: the SD card, a slide) must not lose sentences
   Serial1.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
   wake();  // (asleep since before a restart, it would say nothing)
   _look_until = millis() + LOOK_MS;
   _tries = 1;
+#ifdef TDECK_SHOT
+  tdeck_heap_log("after GPS");
+#endif
   return true;
 }
 

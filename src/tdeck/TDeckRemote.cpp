@@ -187,6 +187,18 @@ void tdeck_shot_poll() {
       }
       Serial.println("END");
     }
+    else if (strcmp(line, "wremote") == 0 || strncmp(line, "wremote ", 8) == 0) {
+      // the Wi-Fi remote from USB (the user's OK, 2026-11-30): "wremote 1" / "wremote 0", then
+      // "wremote" for its address and key (debug firmware only, like everything here)
+      if (line[7] == ' ') tdeck_remote::setOn(line[8] == '1');
+      Serial.printf("WREMOTE on %d ip %s key %s wifi %d rssi %d ch %d sleep %d client %d\n", tdeck_remote::on(), WiFi.localIP().toString().c_str(),
+                    tdeck_remote::on() ? tdeck_remote::key() : "-", (int)WiFi.status(), (int)WiFi.RSSI(), (int)WiFi.channel(),
+                    (int)WiFi.getSleep(), (int)tdeck_remote::clientConnected());
+      Serial.printf("HEAP internal free %u, largest %u, lowest ever %u; psram free %u\n",
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+      Serial.println("END");
+    }
     else if (strncmp(line, "gpson ", 6) == 0) { sensors.setEnabled(line[6] == '1'); Serial.println("OK"); }
     else if (strcmp(line, "gps") == 0) {  // the GPS's state (TDeckGPS), never its position
       Serial.printf("GPS detected %d on %d awake %d adv %d fix %d type %d used %d heard %d best %d view %d hdop %.1f age %lu ms bytes %u good %u bad %u clock_set %lu ms ago\n",

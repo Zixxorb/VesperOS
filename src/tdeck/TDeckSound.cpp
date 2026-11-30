@@ -128,12 +128,18 @@ static void sound_task(void*) {
   }
 }
 
+#ifdef TDECK_SHOT
+extern "C" void tdeck_heap_log(const char* stage);
+#endif
 static bool startTask() {
   if (!s_snd_set) sound.setTheme(0, 0, 0);  // Classic until the UI chooses
   if (s_q) return true;
   s_q = xQueueCreate(2, sizeof(uint32_t));
   if (!s_q) return false;
   // core 1 with the UI loop, just above it (1): a busy frame can't starve it into stutters
+#ifdef TDECK_SHOT
+  tdeck_heap_log("before sound");
+#endif
   if (xTaskCreatePinnedToCore(sound_task, "sound", 3072, NULL, 2, NULL, 1) != pdPASS) {
     vQueueDelete(s_q);
     s_q = NULL;

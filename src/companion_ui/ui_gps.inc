@@ -7,7 +7,16 @@
 #define GPS_SOS_FIX_MS (10UL * 60 * 1000)  // an SOS gives a fix this recent, else the app's location
 
 // main loop
+#ifdef TDECK_SHOT
+extern "C" void tdeck_heap_log(const char* stage);
+extern "C" void tdeck_watch_start();
+#endif
 void UITask::gpsLoop() {
+#ifdef TDECK_SHOT
+  { static bool w = false; if (!w) { w = true; tdeck_watch_start(); } }
+  static unsigned long next_log = 0;
+  if (millis() > next_log && millis() < 120000) { next_log = millis() + 10000; tdeck_heap_log(bluetooth_connected() ? "loop, phone" : "loop"); }
+#endif
   sensors.setHeld(lowPower() && _ui_prefs.low_power != 3);  // (an SOS keeps it on: a live position)
 }
 

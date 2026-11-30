@@ -13,8 +13,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Factory reset on LittleFS.** Untested since the storage move (2026-11-29). MeshCore's reset
   formats the partition as SPIFFS; the next start should see an empty SPIFFS and make a fresh
   LittleFS. Try it once with the T-Deck plugged into a PC (the data saved first).
-- **Wi-Fi backup and firmware update on LittleFS.** `wremote.py`'s backup and `ota` haven't been
-  run since the storage move.
+- **Wi-Fi remote on the debug build.** Normal firmware: backup and `ota` pass (2026-11-30, after
+  the internal-RAM fix). The debug build, remote access switched on over USB ~10 s after a restart:
+  the connection is accepted, but nothing the T-Deck sends arrives, and the main loop sticks in
+  the command (WATCH log: "remote: command"). Not yet known whether it's the debug build or the
+  early switch-on (before the 20 s clock sync).
 - **A release.** A build anyone can flash, with a short guide (no PlatformIO setup needed).
 - **Battery A/B run** (optional). The `tdeck_power_ab` firmware while unplugged, to measure what
   the power savings give.

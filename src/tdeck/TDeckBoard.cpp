@@ -243,11 +243,36 @@ int TDeckBoard::chipTempC() {
 
 extern "C" __attribute__((weak)) void sf32_sd_event(const char* line) { (void)line; }  // (ui_sdcard.inc)
 
+#ifdef TDECK_SHOT
+// debug: where the main loop is stuck (breadcrumbs, a watcher task printing them when it is)
+extern "C" volatile const char* g_where = "start";
+extern "C" volatile uint32_t g_loops = 0;
+static void watch_task(void*) {
+  uint32_t seen = 0;
+  unsigned long same_since = millis();
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    if (g_loops != seen) { seen = g_loops; same_since = millis(); continue; }
+    unsigned long s = (millis() - same_since) / 1000;
+    if (s >= 3) Serial.printf("WATCH main loop stuck %lu s at: %s\n", s, (const char*)g_where);
+  }
+}
+extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch", 2048, NULL, 1, NULL, 0); }
+// debug: free internal RAM at a moment (Wi-Fi needs ~40 KB of it; seen 2026-11-30: 6 KB left)
+extern "C" void tdeck_heap_log(const char* stage) {
+  Serial.printf("HEAPLOG %-14s internal free %6u largest %6u lowest %6u\n", stage,
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+}
+#endif
+
 void TDeckBoard::logEvent(const char* text, const char* extra) {
-  static char buf[LOG_MAX * LOG_LINE];
+  // (in PSRAM: 3.2 KB of internal RAM each was part of what left Wi-Fi short, 2026-11-30)
+  static char* buf = (char*)ps_malloc(LOG_MAX * LOG_LINE);
+  if (!buf) return;
   int n = 0;
   if (File f = SPIFFS.open(LOG_FILE, "r")) {
-    n = f.read((uint8_t*)buf, sizeof(buf) - 1);
+    n = f.read((uint8_t*)buf, LOG_MAX * LOG_LINE - 1);
     if (n < 0) n = 0;
   }
   buf[n] = 0;
@@ -277,10 +302,12 @@ void TDeckBoard::logEvent(const char* text, const char* extra) {
 }
 
 int TDeckBoard::readLog(uint32_t* times, char (*texts)[48], int max, char (*snaps)[LOG_SNAP_LEN]) {
-  static char buf[LOG_MAX * LOG_LINE];
+  // (in PSRAM: 3.2 KB of internal RAM each was part of what left Wi-Fi short, 2026-11-30)
+  static char* buf = (char*)ps_malloc(LOG_MAX * LOG_LINE);
+  if (!buf) return 0;
   int n = 0;
   if (File f = SPIFFS.open(LOG_FILE, "r")) {
-    n = f.read((uint8_t*)buf, sizeof(buf) - 1);
+    n = f.read((uint8_t*)buf, LOG_MAX * LOG_LINE - 1);
     if (n < 0) n = 0;
   }
   buf[n] = 0;

@@ -179,16 +179,19 @@ public:
 #ifdef VESPER_TDECK
   // the unread ones from one conversation taken out (read in the T-Deck's conversation view)
   void clearFrom(const char* name, bool chan) {
-    MsgEntry keep[MAX_UNREAD_MSGS];
+    // in place, oldest first: the ones kept close up from the oldest's slot, the newest kept
+    // becomes the head (a copy of all 32 was 4.6 KB of the loop's 8 KB stack)
+    int base = (head + MAX_UNREAD_MSGS - (num_unread > 0 ? num_unread - 1 : 0)) % MAX_UNREAD_MSGS;
     int n = 0;
-    for (int k = num_unread - 1; k >= 0; k--) {  // oldest first
-      const MsgEntry& e = unread[(head + MAX_UNREAD_MSGS - k) % MAX_UNREAD_MSGS];
+    for (int k = 0; k < num_unread; k++) {
+      MsgEntry& e = unread[(base + k) % MAX_UNREAD_MSGS];
       char nm[sizeof(e.origin)];
       originName(e, nm, sizeof(nm));
       if (e.chan == chan && strcmp(nm, name) == 0) continue;
-      keep[n++] = e;
+      if (n != k) unread[(base + n) % MAX_UNREAD_MSGS] = e;
+      n++;
     }
-    for (int i = 0; i < n; i++) unread[(head + MAX_UNREAD_MSGS - (n - 1 - i)) % MAX_UNREAD_MSGS] = keep[i];
+    if (n) head = (base + n - 1) % MAX_UNREAD_MSGS;
     num_unread = n;
   }
   static void originName(const MsgEntry& e, char* out, int n) {  // "(D) Name:" -> "Name"
@@ -712,19 +715,31 @@ bool UITask::isButtonPressed() const {
 #endif
 }
 
+#ifdef TDECK_SHOT  // debug: what holds the main loop up (a step over 300 ms, the gap between passes)
+extern "C" volatile const char* g_where;
+extern "C" volatile uint32_t g_loops;
+  #define STALL_T(name, call) { g_where = name; unsigned long _t = millis(); call; unsigned long _d = millis() - _t; if (_d > 300) Serial.printf("STALL %s %lu ms\n", name, _d); g_where = "ui"; }
+#else
+  #define STALL_T(name, call) call
+#endif
 void UITask::loop() {
   char c = 0;
-  handleTouchMenus();  // SF32
-  powerCare();         // SF32
+#ifdef TDECK_SHOT
+  { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 1000) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
+  g_loops++;
+  g_where = "ui";
+#endif
+  STALL_T("touchmenus", handleTouchMenus());  // SF32
+  STALL_T("powercare", powerCare());         // SF32
   botLoop();           // SF32
   if (_alert_expiry && !popupUp(_alert_expiry)) _alert_expiry = 0;     // SF32: (popupUp)
   if (_banner_expiry && !popupUp(_banner_expiry)) _banner_expiry = 0;
   usageLoop();         // SF32: battery use per part (ui_usage.inc)
-  sdLoop();            // SF32: microSD logs and backups (ui_sdcard.inc)
+  STALL_T("sd", sdLoop());            // SF32: microSD logs and backups (ui_sdcard.inc)
 #ifdef VESPER_TDECK
-  wifiLoop();          // T-Deck: Wi-Fi clock, typing (ui_wifi.inc)
-  tidyLoop();          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
-  msgsLoop();          // T-Deck: DM retries, repeats heard, conversations saved (ui_messages.inc)
+  STALL_T("wifi", wifiLoop());          // T-Deck: Wi-Fi clock, typing (ui_wifi.inc)
+  STALL_T("tidy", tidyLoop());          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
+  STALL_T("msgs", msgsLoop());          // T-Deck: DM retries, repeats heard, conversations saved (ui_messages.inc)
   gpsLoop();           // T-Deck Plus: the GPS asleep in low power mode (ui_gps.inc)
 #endif
   eventLoop();         // SF32: phone and charger sounds (ui_sounds.inc)
