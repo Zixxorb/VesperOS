@@ -46,7 +46,9 @@ public:
   float hdop() const { return _hdop; }
   uint8_t fixType() const { return _fix_type; }    // 2: 2D, 3: 3D (GSA)
   uint8_t satsUsed() const { return _used; }
-  uint8_t satsInView() const { return _view; }
+  uint8_t satsInView() const { return _view; }    // where the almanac says they are (not all received)
+  uint8_t satsHeard() const { return _heard; }    // received: a signal strength given (GSV)
+  uint8_t bestSignal() const { return _best; }    // the strongest one's, dB-Hz (0: none)
   unsigned long clockSetAt() const { return _clock_set_at; }  // millis (0: not yet)
   uint32_t bytesIn() const { return _bytes; }      // (debug: is it talking)
   uint32_t sentences() const { return _good; }
@@ -65,6 +67,7 @@ private:
   double _lat = 0, _lon = 0;
   float _alt = 0, _hdop = 99;
   uint8_t _fix_type = 0, _used = 0, _view = 0, _view_acc = 0, _gga_q = 0;
+  uint8_t _heard = 0, _heard_acc = 0, _best = 0, _best_acc = 0;
   char _line[100];
   int _n = 0;
   uint32_t _bytes = 0, _good = 0, _bad = 0;

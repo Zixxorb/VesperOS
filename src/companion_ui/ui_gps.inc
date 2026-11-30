@@ -47,7 +47,7 @@ int UITask::renderGpsPage(DisplayDriver& display) {
   } else if (!sensors.awake()) {
     display.drawTextRightAlign(UI_RX(122), 33, "low power mode");
   } else {
-    sprintf(tmp, "%d used / %d seen", sensors.satsUsed(), sensors.satsInView());
+    sprintf(tmp, "%d used / %d heard", sensors.satsUsed(), sensors.satsHeard());
     display.drawTextRightAlign(UI_RX(122), 33, tmp);
   }
   // the fix (or the last one)
@@ -65,7 +65,12 @@ int UITask::renderGpsPage(DisplayDriver& display) {
   } else {
     display.setColor(UIColor::secondary_txt);
     display.drawTextCentered(UI_CX, 54, "no fix yet");
-    display.drawTextCentered(UI_CX, 68, sensors.enabled() ? "it needs open sky" : "");
+    if (sensors.enabled() && sensors.awake()) {  // why: what it receives (a fix needs 4 strong, steady)
+      int b = sensors.bestSignal();
+      const char* q = b == 0 ? "none" : (b < 20 ? "weak" : (b < 30 ? "fair" : "strong"));
+      sprintf(tmp, "strongest signal: %s", q);
+      display.drawTextCentered(UI_CX, 68, b ? tmp : "no signal: it needs open sky");
+    }
   }
   // the clock and adverts
   if (sensors.clockSetAt()) { char a[16]; gpsAge(a, millis() - sensors.clockSetAt()); sprintf(tmp, "Clock: set from GPS %s", a); }

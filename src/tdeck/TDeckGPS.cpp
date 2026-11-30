@@ -151,8 +151,12 @@ void TDeckGPS::handle(char* s) {
   if (strlen(f[0]) != 6) return;
   const char* type = f[0] + 3;
   if (strcmp(type, "RMC") == 0 && nf >= 10) {
-    _view = _view_acc;  // (the satellites in view: the previous second's GSVs)
+    _view = _view_acc;  // (the satellites in view, and heard: the previous second's GSVs)
     _view_acc = 0;
+    _heard = _heard_acc;
+    _heard_acc = 0;
+    _best = _best_acc;
+    _best_acc = 0;
     if (f[2][0] != 'A' || !f[3][0] || !f[5][0]) return;
     _lat = nmeaDeg(f[3], f[4]);
     _lon = nmeaDeg(f[5], f[6]);
@@ -184,6 +188,14 @@ void TDeckGPS::handle(char* s) {
     _fix_type = atoi(f[2]);
   } else if (strcmp(type, "GSV") == 0 && nf >= 4) {
     if (atoi(f[2]) == 1) _view_acc += atoi(f[3]);  // (each system's first GSV has its count)
+    // then up to 4 satellites: number, elevation, azimuth, signal (empty: predicted, not received)
+    for (int k = 4; k + 3 < nf; k += 4) {
+      if (!f[k + 3][0]) continue;
+      int snr = atoi(f[k + 3]);
+      if (snr <= 0) continue;
+      if (_heard_acc < 255) _heard_acc++;
+      if (snr > _best_acc) _best_acc = snr > 255 ? 255 : snr;
+    }
   }
 }
 

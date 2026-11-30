@@ -45,7 +45,7 @@ the history. From a new-message banner or the message view, **Enter** replies.
 ## GPS (T-Deck Plus)
 
 The Plus's GPS is a u-blox MIA-M10Q (GPS, Galileo, BeiDou, GLONASS). Its page (the last one;
-not shown on a T-Deck without one) shows the fix, the satellites used and seen, the position and
+not shown on a T-Deck without one) shows the fix, the satellites used and heard (received, not just expected), the strongest signal, the position and
 altitude, and when it last set the clock. Swipe up there, or Settings > GPS:
 
 - **GPS** on / off. Off, the module is put in its backup sleep (it has no power switch: before
