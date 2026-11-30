@@ -4,14 +4,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## SF32
 
-- **Radio: CR 8** (the T-Deck is; the SF32 is still on 5). Few repeaters in reach in town:
-  these nodes stay on CR 8 (ChattaMesh allows it for weak signal).
-- **Flash the fixes since 1.4.0** (and check its settings: the V28 to V29 change this morning
-  reset low power, tap to wake, bot limits, battery graph / warning / charge limit, pet sound and
-  Resend to their defaults; fixed for the future, not undone): the battery estimate (restarted or flashed while plugged in, it
-  starts from the last saved % instead of a low voltage guess: seen 22 % for a ~58 % cell), and
-  Bluetooth (its page out of the rotation: Settings > Mesh > Bluetooth; Pair phone shows the PIN
-  on the Status page; phone and USB sounds logged).
+- **Re-check its settings** (flashed 2026-11-30 with everything to date, CR 8 set): the V28 to V29
+  change earlier that day reset low power, tap to wake, bot limits, battery graph / warning /
+  charge limit, pet sound and Resend to their defaults.
 
 ## T-Deck
 
