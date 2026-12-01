@@ -45,8 +45,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   connection event); measure first, then tune. **The SF32 first:** the app polls battery and
   storage every minute; on the T-Deck that cost a ~13 s stall each time (fixed 2026-11-30). The
   SF32 answers with statfs() on LittleFS, also a walk over the whole file system: measure it.
-  **The T-Deck's likely limit (found 2026-12-01, not yet measured):** MeshCore's ESP32 Bluetooth
-  interface sends at most one frame per 60 ms (BLE_WRITE_MIN_INTERVAL), one frame per contact:
+  **The likely limit, both boards (found 2026-12-01, not yet measured):** MeshCore's ESP32
+  Bluetooth interface sends at most one frame per 60 ms (BLE_WRITE_MIN_INTERVAL), and the SF32's
+  own interface copied it (SF32SerialBLEInterface.cpp); one frame per contact:
   ~320 contacts = 19 s at the least, before the per-message round trips. Measure a full sync
   with the phone (BLECMD timings, debug build), then try a shorter gap in TDeckBLE's
   pass-through (which already answers CMD 20), watching for dropped frames.
