@@ -58,6 +58,17 @@ the history. From a new-message banner or the message view, **Enter** replies.
 - The other way can't be done: the app's link has no way to tell it "this node sent a message",
   only "a message came in", so messages sent from the T-Deck aren't in the app's history.
 
+## Regions (Settings > Mesh > Region)
+
+MeshCore's regions (flood scopes): repeaters set up for regions pass on a flood only when it's
+marked for a region they allow. **In use** is the node's default region (the one the phone app's
+"default scope" sets too); every message, SOS, bot reply, node request and advert sent from here
+uses it (the app can also set a temporary one for its session, not shown here). **None** sends
+unscoped. **Find nearby** asks the repeaters within direct range which regions they allow (one
+discovery, then a question to each; nothing is sent until it's tapped) and lists the names to
+pick from; **Add by name** types one in. Public regions only: a private ("$") region's key can't
+be worked out from its name. The same page is on the SF32 (without typing).
+
 ## GPS (T-Deck Plus)
 
 The Plus's GPS is a u-blox MIA-M10Q (GPS, Galileo, BeiDou, GLONASS). Its page (the last one;

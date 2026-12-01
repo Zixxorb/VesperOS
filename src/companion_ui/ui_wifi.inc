@@ -84,7 +84,7 @@ public:
   }
 };
 
-enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS };
+enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION };
 
 void UITask::openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start) {
   if (!text_screen) text_screen = new TextEntryScreen(this);
@@ -115,6 +115,7 @@ void UITask::textDone(bool ok) {
     for (int k = 0; k < 4 && _menu_kind != MENU_WIFI && _menu_depth > 0; k++) openMenu(_menu_stack[_menu_depth - 1]);
     return;
   }
+  if (ok && t->purpose() == TEXT_REGION) regionTyped(s);  // Region > Add by name (ui_regions.inc)
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
   openMenu(_text_return_kind);
 }

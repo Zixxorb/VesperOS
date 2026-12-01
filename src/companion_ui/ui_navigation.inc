@@ -157,6 +157,7 @@ void UITask::openMenu(MenuKind kind) {
 #ifndef VESPER_TDECK  // (no USB app link on the T-Deck yet)
     m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable (PC tools, observer)
 #endif
+    { const char* rg = regionInUse(); m->add("Region", ACT_REGION_MENU, rg[0] ? rg : "None"); }  // flood scope (ui_regions.inc)
     m->add("Adverts", ACT_ADVERTS_MENU);  // scheduled adverts, what the Advert page's hold sends
     {
       static const char* const RESEND_NAMES[NUM_RESEND] = {"Off", "1x", "2x", "3x"};
@@ -310,6 +311,12 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_REGION) {
+    buildRegionMenu(*m);
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
   } else if (kind == MENU_STORAGE) {
     buildStorageMenu(*m);
     m->add("Back", ACT_MENU_BACK);
@@ -423,6 +430,7 @@ void UITask::menuAction(uint8_t action) {
     openMenu(MENU_PAGE_ORDER);
     return;
   }
+  if (action >= ACT_REGION_USE && action < ACT_REGION_USE + REGION_MAX) { regionAction(action); return; }  // Settings > Mesh > Region
 #ifdef VESPER_TDECK
   if (action >= ACT_WIFI_SAVED && action < ACT_WIFI_FOUND + WIFI_FOUND_ROWS) { wifiAction(action); return; }  // Wi-Fi lists
 #endif
@@ -495,6 +503,9 @@ void UITask::menuAction(uint8_t action) {
       openMenu(_menu_kind);
       break;
     case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
+    case ACT_REGION_MENU: case ACT_REGION_NONE_INFO: case ACT_REGION_NONE: case ACT_REGION_FIND: case ACT_REGION_ADD: case ACT_REGION_FORGET:
+      regionAction(action);
+      break;
 #ifdef VESPER_TDECK
     case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
       msgAction(action);

@@ -389,6 +389,7 @@ static uint32_t findsToday() {
 #include "ui_gps.inc"  // T-Deck Plus: the GPS's page and menu
 #include "ui_storage.inc"  // T-Deck: Settings > Storage
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
+#include "ui_regions.inc"  // Settings > Mesh > Region: MeshCore's flood scopes (both boards)
 #include "ui_tidy.inc"  // T-Deck: the data partition tidied (old contact files)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
 #include "ui_sos.inc"  // Mesh SOS: countdown, send to a channel, repeat
@@ -632,12 +633,14 @@ void UITask::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path
 
 // SF32: a reply MeshCore's companion code doesn't know: maybe My Nodes' battery request
 bool UITask::onUnhandledResponse(const ContactInfo &from, uint32_t tag, const uint8_t* data, uint8_t len) {
+  if (regionScanAnswer(tag, data, len)) { _next_refresh = 0; return true; }  // Region > Find nearby (ui_regions.inc)
   if (!my_nodes.onResponse(from, tag, data, len)) return false;
   _next_refresh = 0;
   return true;
 }
 
 void UITask::onControlDataRecv(const mesh::Packet* packet) {
+  if (regionScanDiscovered(packet)) return;  // Region > Find nearby's discovery (ui_regions.inc)
 #if UI_DISCOVER_SCREEN
   if (packet->payload_len >= 14 && (packet->payload[0] & 0xF0) == CTL_TYPE_NODE_DISCOVER_RESP) {
     ((HomeScreen *) home)->handleDiscoverResponse(packet);
@@ -738,6 +741,7 @@ void UITask::loop() {
   g_loops++;
   g_where = "ui";
 #endif
+  regionLoop();        // Region > Find nearby's steps (ui_regions.inc)
   STALL_T("touchmenus", handleTouchMenus());  // SF32
   STALL_T("powercare", powerCare());         // SF32
   botLoop();           // SF32

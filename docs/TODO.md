@@ -4,15 +4,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Soon: both boards
 
-- **Regions (flood scopes): the user's priority (2026-12-01): "really important".** MeshCore
-  1.18 has them (RegionMap, TransportKey, CMD_SET_DEFAULT_FLOOD_SCOPE / CMD_SET_FLOOD_SCOPE_KEY:
-  the phone app sets a default scope; sendFloodScoped uses it). First check: what our own sends
-  use (the T-Deck's messages, SOS, adverts, the bot, the Signal page) when the app has set a
-  scope, and whether the boards keep it across restarts. Then on-device: show the region in use;
-  pick one (Settings > Mesh > Region); maybe per channel. Ideas from wadamesh (GPL: ideas only):
-  find nearby regions by asking repeaters (a zero-hop discovery, then each repeater's allowed
-  public region names; private "$" regions can't be learnt that way), a "known regions" list,
-  a per-channel scope override that only affects sends. Check what ChattaMesh uses.
+- **Regions: built 2026-12-01 (both boards), Settings > Mesh > Region.** Checked: every send of
+  ours goes through MeshCore's scoped path (messages, SOS, bot, requests; adverts as MeshCore's
+  own); the page, Add by name (T-Deck), None, the list; a typed name's key = SHA-256("#name")[:16]
+  in /prefs.json, as repeaters work it out. **Still to do:** Find nearby live (transmits: a
+  zero-hop discovery and a question to each repeater; the user's OK first), on the SF32 after its
+  flash; which regions ChattaMesh uses. Later maybe: a per-channel region (MeshCore has none
+  yet: its "TODO: have per-channel send_scope"), the region on the Radio page.
 - **SF32: flash** with everything since 0e33e0b (menus after Back, mentions, the circle emoji,
   the contact-save timing).
 
