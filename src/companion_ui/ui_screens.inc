@@ -274,7 +274,11 @@ void UITask::closeAbout() {
 
 // ---- SF32: Settings > Logs (the board's event log, newest first) ----
 
+#ifdef VESPER_TDECK
+#define LOG_SHOW 40  // (the list's layer holds ~40 entries at the T-Deck's scale; 20 at the SF32's)
+#else
 #define LOG_SHOW 20
+#endif
 class LogScreen : public UIScreen {
 public:
   LogScreen(UITask* task) : _task(task) {}

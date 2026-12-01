@@ -186,7 +186,10 @@ static int sf32ShownPercent(uint16_t mv) {
   if (usb) {
     if (est < 0) {
       int h = sf32HistoryLastPercent();
-      est = h >= 0 ? h : 0;  // (nothing known: from 0, corrected once unplugged)
+      // nothing known (a new node, a factory reset, on USB): unknown (-1, shown "--") until it's
+      // unplugged once, not a climb from a made-up 0 %
+      if (h < 0) { was_usb = true; return -1; }
+      est = h;
     }
     while (dt_h > 0) {
       float step = dt_h > 0.05f ? 0.05f : dt_h;

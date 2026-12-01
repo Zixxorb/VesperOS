@@ -134,7 +134,14 @@ static void sdQueue(int which, const char* line) {
 }
 
 // SF32Board / TDeckBoard::logEvent's line ("utc|text<US>snapshot\n"), for the card too
+static void sdEventLine(const char* line);
+// a rare event (a crash, a rollback, storage): onto the card soon, not at the next 10-minute
+// write (a restart in between lost it); routine ones (sf32_sd_routine) wait for that
 extern "C" void sf32_sd_event(const char* line) {
+  sdEventLine(line);
+  s_sd_flush_wanted = true;
+}
+static void sdEventLine(const char* line) {
   const char* bar = strchr(line, '|');
   if (!bar) return;
   char when[24], out[220];
@@ -150,11 +157,11 @@ extern "C" void sf32_sd_event(const char* line) {
 }
 
 // a routine event (the phone connecting, USB, a remote session): the card's log only. The flash's
-// 20-line log is rewritten whole for each event and would lose the rare ones among them.
+// event log (20 lines; the T-Deck's 40) is rewritten whole for each event and would lose the rare ones among them.
 extern "C" void sf32_sd_routine(const char* text) {
   char line[96];
   snprintf(line, sizeof(line), "%lu|%s\x1f\n", (unsigned long)(rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 0), text);
-  sf32_sd_event(line);
+  sdEventLine(line);
 }
 
 // the LoRa networks finder heard one (ui_lora.inc)
@@ -211,7 +218,7 @@ static void sdWriteReadme() {
   if (sdcard::size(SD_README) > 0) return;
   static const char txt[] =
     "Vesper's folder on this card (VesperOS).\n\n"
-    "events.log   every event-log line (the device itself keeps the last 20)\n"
+    "events.log   every event-log line (the device itself keeps the last 20; a T-Deck 40)\n"
     "battery.csv  the battery once a minute: time, uptime, mV, %, USB, screen on\n"
     "lora.csv     LoRa networks the finder heard (Radio page > LoRa networks)\n"
     "backup/      a copy of the contacts, channels and settings each day, the last 7 days\n\n"

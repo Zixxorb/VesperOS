@@ -15,11 +15,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   the connection is accepted, but nothing the T-Deck sends arrives, and the main loop sticks in
   the command (WATCH log: "remote: command"). Not yet known whether it's the debug build or the
   early switch-on (before the 20 s clock sync).
-- **0 % on USB with no history.** A new node (or a factory reset) on USB shows 0 %: the T-Deck
-  can't read its cell on USB and has no saved reading to start from. Show no % until one is
-  known (unplugged once), instead of a misleading 0.
-- **Logs:** the event log keeps 20 lines (a remote session's "connected" lines push out the rest);
-  the SD events.log is flushed every 10 min, so a restart, crash or OTA loses the last minutes.
+- **Done 2026-12-01:** "--" instead of 0 % on USB with no history (until unplugged once); the
+  T-Deck's event log keeps 40 lines (routine events go to the card only since 2026-11-30); a rare
+  event (crash, rollback, storage) goes onto the card at once, routine ones still every 10 min.
+  Not tested: the "--" itself (needs a node with no battery history: a factory reset on USB).
 - **Battery on USB:** "100 %" / "charged" is an estimate this hardware can't confirm; and the
   chip temperature beside it reads like the battery's.
 - **Phone dropped during a Wi-Fi remote session** (one sighting, 8 s after connecting): Wi-Fi and
@@ -47,12 +46,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   2026-12-01): its small square screen sets the layout (2-3 tiles a row, big enough for a finger,
   more than one screen of tiles if needed); then the T-Deck (320x240: 3-4 a row, plus GPS and the
   keyboard light).
-- **T-Deck screen speed** (looked at 2026-12-01, not measured): the shared screen code reaches the
-  T-Deck's panel through a thin layer (a function call per frame: no real cost). The cost is in
-  sending the pixels: SPI at 40 MHz (a full frame ~31 ms at the least), the CPU converting each
-  chunk and then waiting for it to go out. Measure frame times first; then try overlapping the
-  two with DMA (convert the next chunk while one is sent) and a faster SPI clock for the panel
-  (the ST7789 is often run at 60-80 MHz; the bus is shared with the LoRa radio and microSD).
+- **T-Deck screen speed** (measured 2026-12-01, debug build: panellog, pverify). The shared screen
+  code's thin layer costs nothing measurable. A page swipe uses the panel's hardware scroll: 2
+  frames' worth of pixels over 264 ms, 86 ms of it sending (fine). A list drag sends the list area
+  (320x186) every frame: 32.4 ms sending + ~9.6 ms drawing = ~24 frames/s; the SPI moves 3.6 MB/s
+  of the 5.0 a 40 MHz clock allows (the CPU converts a chunk, then waits for it).
+  80 MHz (the next clock the S3 can make): NO. Read back from the panel's memory, a long run at
+  80 MHz garbled a command and the panel's state (every read wrong, even at 20 MHz, until a
+  restart). Left: DMA, converting the next chunk while one is sent (~25 % faster drags), which
+  means driving the SPI peripheral below Arduino's SPIClass on the bus the radio and microSD share:
+  not worth the risk for now.
 
 ## Speed, memory and storage (the T-Deck first: its features are growing)
 

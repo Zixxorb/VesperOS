@@ -23,8 +23,9 @@ static rt_err_t (*s_done)(rt_device_t, void*) = nullptr;
 static int s_x0, s_y0, s_x1, s_y1;  // the window (set_window)
 static uint8_t s_level = 0;         // backlight level now, 0 = off
 
+static uint32_t s_spi_hz = SPI_HZ;  // (debug builds: pverify tries others)
 static void begin_tx() {
-  tdeck_spi.beginTransaction(SPISettings(SPI_HZ, MSBFIRST, SPI_MODE0));
+  tdeck_spi.beginTransaction(SPISettings(s_spi_hz, MSBFIRST, SPI_MODE0));
   digitalWrite(PIN_TFT_CS, LOW);
 }
 static void end_tx() {
@@ -156,6 +157,76 @@ static uint32_t read_reg_raw(uint8_t reg, int bits = 25) {
   return v;
 }
 static uint32_t read_scan_raw() { return read_reg_raw(0x45); }
+
+#ifdef TDECK_SHOT
+// ---- debug: does the panel take what's written at a given SPI clock? (remote.py pverify HZ N)
+// Writes a row of random colours at that clock, reads the panel's memory back (RAMRD, bit by bit
+// on the data line, as read_reg_raw), counts the pixels that differ. The screenshots can't show
+// this: they're the frame buffer, not the panel. The first round finds where the read's bits
+// start (dummy bits; 18-bit read format), at the known-good clock.
+static int s_pv_off = -1;
+static int pv_bad(const uint8_t* bits, int off, const uint16_t* pat, int n) {
+  int bad = 0;
+  for (int i = 0; i < n; i++) {
+    uint8_t c[3] = {0, 0, 0};
+    for (int k = 0; k < 3; k++) for (int b = 0; b < 8; b++) c[k] = (c[k] << 1) | bits[off + i * 24 + k * 8 + b];
+    uint16_t p = pat[i];
+    if ((c[0] >> 3) != (p >> 11) || (c[1] >> 2) != ((p >> 5) & 63) || (c[2] >> 3) != (p & 31)) bad++;
+  }
+  return bad;
+}
+extern "C" void tdeck_panel_verify(uint32_t hz, int rounds) {
+  const int N = 48, ROW = 230, NB = 32 + N * 24;
+  static uint8_t bits[32 + 48 * 24];
+  uint16_t pat[N], wire[N];
+  uint32_t keep = s_spi_hz;
+  int bad_total = 0, px = 0;
+  if (s_scroll) scroll_to(0);
+  for (int r = 0; r < rounds; r++) {
+    for (int i = 0; i < N; i++) { pat[i] = (uint16_t)esp_random(); wire[i] = __builtin_bswap16(pat[i]); }
+    s_spi_hz = hz;
+    const uint8_t ca[] = {0, 0, 0, (uint8_t)(N - 1)}, ra[] = {0, ROW, 0, ROW};
+    command(0x2A, ca, 4);
+    command(0x2B, ra, 4);
+    begin_tx();
+    digitalWrite(TFT_DC, LOW);
+    tdeck_spi.write(0x2C);
+    digitalWrite(TFT_DC, HIGH);
+    tdeck_spi.writeBytes((const uint8_t*)wire, sizeof(wire));
+    end_tx();
+    s_spi_hz = keep;
+    command(0x2A, ca, 4);  // (the window again: RAMRD starts at its corner)
+    command(0x2B, ra, 4);
+    tdeck_spi.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(PIN_TFT_CS, LOW);
+    digitalWrite(TFT_DC, LOW);
+    tdeck_spi.transfer(0x2E);
+    digitalWrite(TFT_DC, HIGH);
+    pinMode(P_LORA_MOSI, INPUT);
+    pinMode(P_LORA_SCLK, OUTPUT);
+    digitalWrite(P_LORA_SCLK, LOW);
+    for (int i = 0; i < NB; i++) {
+      digitalWrite(P_LORA_SCLK, HIGH);
+      bits[i] = digitalRead(P_LORA_MOSI) ? 1 : 0;
+      digitalWrite(P_LORA_SCLK, LOW);
+    }
+    digitalWrite(PIN_TFT_CS, HIGH);
+    spiAttachSCK(tdeck_spi.bus(), P_LORA_SCLK);
+    spiAttachMOSI(tdeck_spi.bus(), P_LORA_MOSI);
+    tdeck_spi.endTransaction();
+    if (s_pv_off < 0) {  // (calibrating: the offset where the read matches)
+      int best = 1 << 30;
+      for (int off = 0; off <= 31; off++) { int b = pv_bad(bits, off, pat, N); if (b < best) { best = b; s_pv_off = off; } }
+      Serial.printf("PVERIFY calibrated: offset %d, %d of %d differ\n", s_pv_off, best, N);
+    }
+    bad_total += pv_bad(bits, s_pv_off, pat, N);
+    px += N;
+  }
+  Serial.printf("PVERIFY %lu Hz: %d of %d pixels differ\n", (unsigned long)hz, bad_total, px);
+  Serial.println("END");
+}
+extern "C" void tdeck_panel_set_hz(uint32_t hz) { s_spi_hz = hz; }  // (debug: try a clock for everything)
+#endif
 // The line being refreshed: 1..~325, held at 1 in the gap between frames (~1.4 ms; a frame is
 // ~17.4 ms). The answer has a dummy bit first (as the ID's: 0x858552). -1: no sensible answer.
 static int scan_line() {

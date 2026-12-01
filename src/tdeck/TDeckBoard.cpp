@@ -327,9 +327,9 @@ int TDeckBoard::chipTempC() {
   return t;
 }
 
-// ---- event log (Settings > Logs): the SF32's format and file, last 20 ----
+// ---- event log (Settings > Logs): the SF32's format and file, the last 40 (the SF32: 20) ----
 #define LOG_FILE "/sf32_log"
-#define LOG_MAX  20
+#define LOG_MAX  40
 #define LOG_LINE 160
 #define LOG_SEP  '\x1f'
 

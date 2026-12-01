@@ -286,8 +286,9 @@ class HomeScreen : public UIScreen {
     themeValue(d, 9, 64, tmp);
     themeCard(d, UI_C2, 52, UI_HALF_W, 30);
     themeLabel(d, UI_C2 + 5, 55, "Battery");
-    sprintf(tmp, "%d", mv ? batteryPercent(mv) : 0);
-    themeValue(d, UI_C2 + 5, 64, tmp, "%");
+    int bp = mv ? batteryPercent(mv) : 0;
+    if (bp < 0) strcpy(tmp, "--"); else sprintf(tmp, "%d", bp);  // (on USB, not known yet)
+    themeValue(d, UI_C2 + 5, 64, tmp, bp < 0 ? NULL : "%");
     themeCard(d, 4, 86, UI_HALF_W, 30);
     themeLabel(d, 9, 89, "Phone");
     themeValue(d, 9, 98, _task->hasConnection() ? "Yes" : "No");
@@ -1179,9 +1180,10 @@ public:
       bool usb = board.isExternalPowered();
       int pct = mv ? sf32ShownPercent(mv) : 0;
       display.setTextSize(3);
-      display.setColor(g_batt_colors && mv ? battColor(pct, UIColor::primary_txt)
+      display.setColor(pct < 0 ? UIColor::secondary_txt : g_batt_colors && mv ? battColor(pct, UIColor::primary_txt)
                        : usb ? THEME_GOOD : pct <= 15 ? UIColor::warning_txt : UIColor::primary_txt);
-      sprintf(tmp, "%d%%", pct);
+      if (pct < 0) strcpy(tmp, "--");  // (not known yet: unplug it once)
+      else sprintf(tmp, "%d%%", pct);
       display.setCursor(6, 28);
       display.print(tmp);
       display.setTextSize(1);

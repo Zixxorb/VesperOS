@@ -70,7 +70,9 @@ public:
     if (mv == 0) return;
 #ifdef VESPER_TDECK
     // (on USB the T-Deck reads its supply rail, not the cell: no voltage kept then)
-    push((uint8_t)sf32ShownPercent(mv) | (usb ? BATT_ON_USB : 0), usb ? 0 : mv, board.chipTempC());
+    int pct = sf32ShownPercent(mv);
+    if (pct < 0) return;  // (not known yet: nothing to keep)
+    push((uint8_t)pct | (usb ? BATT_ON_USB : 0), usb ? 0 : mv, board.chipTempC());
 #else
     push((uint8_t)sf32ShownPercent(mv) | (usb ? BATT_ON_USB : 0), mv, board.chipTempC());
 #endif

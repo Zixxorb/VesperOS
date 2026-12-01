@@ -67,6 +67,8 @@ static void shot() {
   Serial.flush();
 }
 
+extern "C" void tdeck_panel_verify(uint32_t hz, int rounds);  // TDeckPanel.cpp (debug)
+extern "C" void tdeck_panel_set_hz(uint32_t hz);
 void tdeck_shot_poll() {
   if (Serial.available() == -1234) Serial.print(tdeck_debug_build_mark);  // (never true: keeps the mark in the image)
 #ifdef SF32_REMOTE_TOUCH
@@ -312,6 +314,16 @@ void tdeck_shot_poll() {
     else if (strcmp(line, "tidygo") == 0) { sf32_tidy_dry = false; extern void sf32_tidy_restart(); sf32_tidy_restart(); Serial.println("OK"); }
     else if (strcmp(line, "sdbackup") == 0) { sf32_sd_backup_now = true; Serial.println("OK"); }
     else if (strcmp(line, "scantest") == 0) { extern void tdeck_panel_scan_test(); tdeck_panel_scan_test(); }
+    else if (strncmp(line, "logtest ", 8) == 0) { board.logEvent(line + 8); Serial.println("OK"); }  // an event-log line (debug)
+    else if (strncmp(line, "pverify ", 8) == 0) {  // pverify HZ ROUNDS: the panel read back after writes at HZ
+      unsigned long hz = 0; int n = 10;
+      sscanf(line + 8, "%lu %d", &hz, &n);
+      tdeck_panel_verify(hz, n);
+    }
+    else if (strncmp(line, "spihz ", 6) == 0) {  // spihz HZ: the panel's SPI clock from now on (until restart)
+      tdeck_panel_set_hz(strtoul(line + 6, NULL, 10));
+      Serial.println("OK");
+    }
     else if (strcmp(line, "plogon") == 0) { extern void tdeck_panel_log_start(); tdeck_panel_log_start(); Serial.println("OK"); }
     else if (strcmp(line, "plog") == 0) {
       extern void tdeck_panel_log_dump();
