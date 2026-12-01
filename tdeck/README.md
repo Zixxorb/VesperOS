@@ -36,6 +36,12 @@ Swipe up there for **New message** (a channel, a favourite (*) or a recently hea
 **Backspace** deletes (on an empty line: back to the list), the trackball scrolls back through
 the history. From a new-message banner or the message view, **Enter** replies.
 
+- The time shows between messages: before the first on screen and wherever 15 minutes or a day
+  passed ("2:14 PM", "Yesterday 2:14 PM", "Mon 2:14 PM", "Nov 28 2:14 PM"). Mentions show as
+  "@name" (the app sends "@[name]"); a channel writer's name is in the accent colour.
+- A contact's card (Nodes page, tap a node) has **Message** beside Battery: its conversation.
+- Waking the screen within 5 minutes carries on where it was (a conversation with something typed
+  in it: always); later, the Clock. (The SF32: 10 seconds.)
 - A DM shows *sent*, then *delivered* when the other node's ack comes back; without one it's
   tried again as the phone app does (up to 3 times, the last flooded), then *no reply*.
 - A channel message shows *sent*, then *heard Nx* when repeaters are heard passing it on.

@@ -62,8 +62,9 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Flashlight", ACT_FLASHLIGHT);
     m->add("Screen off", ACT_SCREEN_OFF);
     m->add("Low power", ACT_LOW_POWER, lowPower() ? "On" : "Off");
-    m->add(_sos_state == SOS_ACTIVE ? "SOS active" : "Send SOS", ACT_SOS);  // (on: shows its screen)
     m->add("Reboot / off", ACT_POWER_OFF_MENU);  // a step away from a stray tap
+    // (Send SOS not right under Low power, a row tapped to toggle: a stray tap there started an SOS countdown)
+    m->add(_sos_state == SOS_ACTIVE ? "SOS active" : "Send SOS", ACT_SOS);  // (on: shows its screen)
     m->add(_menu_depth > 0 ? "Back" : "Close", _menu_depth > 0 ? ACT_MENU_BACK : ACT_CLOSE);  // (button A users can leave too)
     m->setSelected(keep_sel);
     setCurrScreen(menu);

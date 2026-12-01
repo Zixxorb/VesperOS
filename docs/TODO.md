@@ -24,9 +24,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   chip temperature beside it reads like the battery's.
 - **Phone dropped during a Wi-Fi remote session** (one sighting, 8 s after connecting): Wi-Fi and
   Bluetooth share the radio. Watch it a few minutes with both on.
-- **UI from the review:** message times; "@[name]" mentions shown raw; a Message action on a
-  contact's card; after Back a list's selection can be off-screen; waking returns to the Clock;
-  Send SOS right under Low power in the Power menu; a stray glyph after some node names.
+- **UI from the review: done 2026-12-01** (times between messages, "@name", sender names in the
+  accent, Message on a contact's card, the list after Back, waking where it was (T-Deck: 5 min),
+  Send SOS moved, coloured-circle emoji). Still open from it: 4 rows per list on the T-Deck's
+  320x240 (denser lists), no keyboard shortcuts, the contact card's picture taking half the
+  screen, no SNR / path detail on a message.
 - **Process:** local builds aren't reproducible unless SOURCE_DATE_EPOCH is set (flash.sh,
   build.sh); no host tests (safePath, the battery curve, the message store); two trees synced
   by rsync.

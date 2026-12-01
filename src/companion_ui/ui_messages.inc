@@ -178,8 +178,10 @@ static void convWrite(int ci, int recno, const ConvRec& r) {
 
 static void convNoteLast(Conv& c, const ConvRec& r) {
   c.last_ts = r.ts;
-  if (r.sender[0]) snprintf(c.last, sizeof(c.last), "%s: %s", r.sender, r.text);
-  else snprintf(c.last, sizeof(c.last), "%s%s", r.out ? "You: " : "", r.text);
+  char t[sizeof(c.last)];
+  plainMentions(t, sizeof(t), r.text);  // ("@[name]" as "@name")
+  if (r.sender[0]) snprintf(c.last, sizeof(c.last), "%s: %s", r.sender, t);
+  else snprintf(c.last, sizeof(c.last), "%s%s", r.out ? "You: " : "", t);
   s_convs_dirty = true;
 }
 
@@ -283,7 +285,7 @@ class ConversationScreen : public UIScreen {
   char _buf[CONV_TEXT] = "";
   int _scroll = 0;             // lines up from the newest
   // the history, wrapped into lines (rebuilt when it changes)
-  struct Line { char text[56]; uint8_t kind; };  // kind: 0 theirs, 1 a channel writer, 2 ours, 3 a status
+  struct Line { char text[56]; uint8_t kind, pre; };  // kind: 0 theirs, 1 a channel writer's first line (pre: the name's length), 2 ours, 3 a status, 4 a time
   Line* _lines = nullptr;
   int _nlines = 0;
   bool _dirty = true;
@@ -293,8 +295,10 @@ class ConversationScreen : public UIScreen {
   ConvRec* _recs = nullptr;    // the messages read (PSRAM: one read, not one per message)
 
   void wrapInto(SF32Display& d, const char* text, uint8_t kind, int width, const char* first_prefix) {
-    char t[CONV_TEXT + 32];
-    d.translateUTF8ToBlocks(t, text, sizeof(t));
+    char plain[CONV_TEXT], t[CONV_TEXT + 32], pre[40];
+    plainMentions(plain, sizeof(plain), text);  // ("@[name]" as "@name")
+    d.translateUTF8ToBlocks(t, plain, sizeof(t));
+    if (first_prefix) { d.translateUTF8ToBlocks(pre, first_prefix, sizeof(pre)); first_prefix = pre; }  // (the name: the font's characters too)
     const char* s = t;
     bool first = true;
     while (*s && _nlines < MAX_LINES) {
@@ -323,10 +327,35 @@ class ConversationScreen : public UIScreen {
       Line& L = _lines[_nlines++];
       snprintf(L.text, sizeof(L.text), "%s", line);
       L.kind = (first && first_prefix) ? 1 : kind;
+      L.pre = (first && first_prefix) ? (uint8_t)start_n : 0;
       first = false;
       s = p;
       if (n == start_n && *s) s++;  // (a character wider than the line: skip it)
     }
+  }
+
+  // a time between messages: before the first shown, and where 15 minutes or a day passed
+  // ("2:14 PM", "Yesterday 2:14 PM", "Mon 2:14 PM", "Nov 28 2:14 PM"); none while the clock's unknown
+  static bool tsKnown(uint32_t ts) { return ts >= 1735689600UL; }
+  void timeLine(uint32_t ts) {
+    if (_nlines >= MAX_LINES) return;
+    uint32_t now = rtc_clock.getCurrentTime();
+    time_t lt = (time_t)ts + _task->localOffsetSecs(ts);
+    long day = (long)(lt / 86400), today = (long)(((time_t)now + _task->localOffsetSecs(now)) / 86400);
+    struct tm tm;
+    gmtime_r(&lt, &tm);
+    char hm[12];
+    if (_task->uiPrefs().clock24) snprintf(hm, sizeof(hm), "%d:%02d", tm.tm_hour, tm.tm_min);
+    else snprintf(hm, sizeof(hm), "%d:%02d %s", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min, tm.tm_hour < 12 ? "AM" : "PM");
+    static const char* const DAYS[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char* const MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    Line& L = _lines[_nlines++];
+    L.kind = 4;
+    L.pre = 0;
+    if (!tsKnown(now) || day == today || day > today) snprintf(L.text, sizeof(L.text), "%s", hm);
+    else if (day == today - 1) snprintf(L.text, sizeof(L.text), "Yesterday %s", hm);
+    else if (day > today - 7) snprintf(L.text, sizeof(L.text), "%s %s", DAYS[tm.tm_wday], hm);
+    else snprintf(L.text, sizeof(L.text), "%s %d %s", MONTHS[tm.tm_mon], tm.tm_mday, hm);
   }
 
   SF32Display* _d = nullptr;  // (set when drawn: the font to measure with)
@@ -367,10 +396,17 @@ class ConversationScreen : public UIScreen {
     }
     d.setTextSize(1);
     const int W = UI_W - 16;
+    uint32_t prev_ts = 0;
     for (int i = 0; i < nrec; i++) {
       ConvRec r = recs[i];  // (a copy: the cache stays as stored)
       r.text[CONV_TEXT - 1] = 0;
       r.sender[sizeof(r.sender) - 1] = 0;
+      if (tsKnown(r.ts)) {
+        int32_t off = _task->localOffsetSecs(r.ts);
+        bool new_day = prev_ts && ((long)((r.ts + off) / 86400) != (long)((prev_ts + off) / 86400));
+        if (!prev_ts || r.ts >= prev_ts + 15 * 60 || new_day) timeLine(r.ts);
+        prev_ts = r.ts;
+      }
       if (r.out) {
         wrapInto(d, r.text, 2, W - 16, NULL);
         static const char* const ST[] = {"", "sending...", "sent", "delivered", "no reply", "not sent"};
@@ -434,7 +470,19 @@ public:
       const Line& L = _lines[i];
       if (L.kind == 2) { d.setColor(THEME_ACCENT); d.drawTextRightAlign(UI_RX(122), y, L.text); }
       else if (L.kind == 3) { d.setColor(UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(122), y, L.text); }
-      else { d.setColor(L.kind == 1 ? THEME_ACCENT : UIColor::primary_txt); d.setCursor(6, y); d.print(L.text); }
+      else if (L.kind == 4) { d.setColor(UIColor::secondary_txt); d.drawTextCentered(UI_CX, y, L.text); }
+      else if (L.kind == 1 && L.pre) {  // a channel writer: the name in the accent, what they wrote as theirs
+        char name[56];
+        memcpy(name, L.text, L.pre);
+        name[L.pre] = 0;
+        d.setColor(THEME_ACCENT);
+        d.setCursor(6, y);
+        d.print(name);
+        d.setColor(UIColor::primary_txt);
+        d.setCursor(6 + d.getTextWidth(name), y);
+        d.print(L.text + L.pre);
+      }
+      else { d.setColor(UIColor::primary_txt); d.setCursor(6, y); d.print(L.text); }
     }
     if (_nlines == 0) { d.setColor(UIColor::secondary_txt); d.drawTextCentered(UI_CX, 56, "No messages yet"); }
     if (_scroll > 0) { d.setColor(UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(122), TOP, "^ older"); }
@@ -968,5 +1016,11 @@ bool UITask::msgAction(uint8_t act) {
     }
   }
   return false;
+}
+
+void UITask::msgOpenContact(const ContactInfo& c) {  // a contact's card > Message (back: the page under the card)
+  int ci = convFind(false, c.id.pub_key, c.name, true);
+  if (ci < 0) { showAlert("Couldn't open it", 1200); return; }
+  openConversation(ci, true);
 }
 #endif  // VESPER_TDECK

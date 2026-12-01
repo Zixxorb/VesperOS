@@ -242,7 +242,7 @@ public:
     } else {
       sprintf(p->origin, "(%d) %s:", (uint32_t) path_len, from_name);
     }
-    StrHelper::strncpy(p->msg, msg, sizeof(p->msg));
+    plainMentions(p->msg, sizeof(p->msg), msg);  // ("@[name]" as "@name")
     p->chan = chan;
   }
 

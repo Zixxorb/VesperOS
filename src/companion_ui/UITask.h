@@ -402,6 +402,7 @@ public:
   bool msgPageTap(int x, int y);
   void msgSend();
   bool msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread);
+  void msgOpenContact(const ContactInfo& c);  // a contact's card > Message: its conversation
   void msgsLoop();
   void msgsMarkAllRead();
   int msgConvForPreview(const char* origin_name, bool chan);

@@ -113,8 +113,11 @@ public:
   bool scrolls() const { return maxScroll() > 0; }
 
   // dir > 0: show later rows (button / no-touch use)
-  void scrollBy(int dir) { _ds.set(_ds.pos + dir * 2 * (ROW_H + ROW_GAP)); }
+  void scrollBy(int dir) { _ds.max = maxScroll(); _ds.set(_ds.pos + dir * 2 * (ROW_H + ROW_GAP)); }
   void ensureVisible(int i) {
+    // (the limit first: after resetScroll() it's 0, and set() clamped every row back to the top:
+    // after Back the list showed its top with the selection below it, off-screen)
+    _ds.max = maxScroll();
     int top = i * (ROW_H + ROW_GAP), bottom = top + ROW_H;
     if (top < _ds.pos) _ds.set(top);
     if (bottom > _ds.pos + LIST_HEIGHT) _ds.set(bottom - LIST_HEIGHT);

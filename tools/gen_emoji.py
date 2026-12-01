@@ -28,7 +28,26 @@ EMOJI = [  # most used first (Unicode's emoji frequency list), then mesh and sta
     "1f381", "1f4a5", "1f64b", "2639", "1f611", "1f974", "1f448", "1f4a9", "2705", "1f44b",
     "1f44e", "274c", "26a0", "2757", "2753", "2b50", "1f4e1", "1f4f6", "1f50b", "26a1",
     "1f4cd", "1f3f7", "1f916", "1f319", "1f327", "1f3e0", "1f697", "1f6f0",
+    # coloured circles (node names use them: "Name 🟢"): drawn here (SYNTH), not from Noto
+    "1f534", "1f7e0", "1f7e1", "1f7e2", "1f535", "1f7e3", "1f7e4", "26ab", "26aa",
 ]
+SYNTH = {  # code point: fill, rim (Material colours, close to Noto's)
+    "1f534": ((229, 57, 53), None), "1f7e0": ((251, 140, 0), None), "1f7e1": ((253, 216, 53), None),
+    "1f7e2": ((67, 160, 71), None), "1f535": ((30, 136, 229), None), "1f7e3": ((142, 36, 170), None),
+    "1f7e4": ((121, 85, 72), None), "26ab": ((33, 33, 33), (120, 120, 120)), "26aa": ((250, 250, 250), None),
+}
+
+def circle(fill, rim):
+    """a 128 px circle (as Noto's PNGs), drawn 4x and shrunk: smooth edges"""
+    from PIL import ImageDraw
+    big = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    m = 40
+    if rim:
+        d.ellipse((m, m, 511 - m, 511 - m), fill=rim + (255,))
+        m += 28
+    d.ellipse((m, m, 511 - m, 511 - m), fill=fill + (255,))
+    return big.resize((128, 128), Image.LANCZOS)
 SCALE = float(os.environ.get("SCALE", "3.5"))  # SF32Display::SCALE
 PX = round(7 * SCALE)  # text size 1: 7 logical px
 OUT = os.environ.get("OUT", "src/platform/SF32Emoji.h")
@@ -37,6 +56,7 @@ def pictures(src):
     """(code point, RGBA image) for each of EMOJI: from Noto's PNGs, or from an SF32Emoji.h"""
     if not src.endswith(".h"):
         for e in EMOJI:
+            if e in SYNTH: yield e, circle(*SYNTH[e]); continue
             yield e, Image.open(os.path.join(src, f"emoji_u{e}.png")).convert("RGBA")
         return
     text = open(src).read()
@@ -46,6 +66,9 @@ def pictures(src):
     rgb = [int(v, 16) for v in re.search(r"sf32_emoji_rgb\[\] = \{(.*?)\};", text, re.S).group(1).replace(",", " ").split()]
     alpha = [int(v) for v in re.search(r"sf32_emoji_a\[\] = \{(.*?)\};", text, re.S).group(1).replace(",", " ").split()]
     for k, e in enumerate(EMOJI):
+        if e not in cps:  # (one added since: drawn, if it's one of ours)
+            yield e, circle(*SYNTH[e])
+            continue
         i = cps.index(e) * n * n
         im = Image.new("RGBA", (n, n))
         im.putdata([(((v >> 11) & 31) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31, a)
@@ -57,7 +80,7 @@ def main():
     assert len(EMOJI) <= 128 and len(set(EMOJI)) == len(EMOJI)
     rgb, alpha = [], []
     for e, im in pictures(src):
-        im = im.resize((PX, PX), Image.LANCZOS)
+        if im.size != (PX, PX): im = im.resize((PX, PX), Image.LANCZOS)  # (the same size: as it is)
         for r, g, b, a in im.getdata():
             rgb.append((((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)) if a else 0)
             alpha.append(a)

@@ -807,6 +807,10 @@ public:
       if (c && y >= CARD_BTN_Y - 2) {
         if (NodePing::pingable(*c) && x >= UI_CX) {
           if (ping(*c)) _ping_view = true;
+#ifdef VESPER_TDECK
+        } else if (c->type == ADV_TYPE_CHAT && x >= UI_CX) {  // Message: its conversation
+          _task->msgOpenContact(*c);
+#endif
         } else if (!my_nodes.ask(*c)) {
           _task->showAlert(my_nodes.waiting() ? "Still waiting for a reply" : "Wait a few seconds", 1200);
         }
@@ -864,7 +868,12 @@ public:
       d.drawTextCentered(UI_CX, 102, tmp);
       // the Battery button: asks it (once, when tapped); shows the answer
       NodeReading* r = my_nodes.reading(c.id.pub_key, false);
-      if (NodePing::pingable(c)) {  // a repeater / room server: Battery and Ping, side by side
+#ifdef VESPER_TDECK
+      bool msg_btn = c.type == ADV_TYPE_CHAT;  // a person's node: Battery and Message
+#else
+      bool msg_btn = false;
+#endif
+      if (NodePing::pingable(c) || msg_btn) {  // a repeater / room server: Battery and Ping, side by side
         ColorVal bc2 = UIColor::primary_txt;
         if (r && r->state == 1) strcpy(tmp, "asking...");
         else if (r && r->state == 3) { strcpy(tmp, "no reply"); bc2 = UIColor::warning_txt; }
@@ -878,9 +887,14 @@ public:
         d.setColor(bc2);
         if (d.getTextWidth(tmp) > UI_HALF_W - 4) d.drawTextEllipsized(6, CARD_BTN_Y + 3, UI_HALF_W - 4, tmp); else d.drawTextCentered(4 + UI_HALF_W / 2, CARD_BTN_Y + 3, tmp);
         themeCard(d, UI_C2, CARD_BTN_Y, UI_HALF_W, 14);
-        uint8_t rt[PING_MAX_HOPS * 2]; int hops; uint8_t h;
-        d.setColor(NodePing::route(c, rt, hops, h) ? UIColor::primary_txt : THEME_DIM);
-        d.drawTextCentered(UI_C2 + UI_HALF_W / 2, CARD_BTN_Y + 3, "Ping");
+        if (msg_btn) {
+          d.setColor(THEME_ACCENT);
+          d.drawTextCentered(UI_C2 + UI_HALF_W / 2, CARD_BTN_Y + 3, "Message");
+        } else {
+          uint8_t rt[PING_MAX_HOPS * 2]; int hops; uint8_t h;
+          d.setColor(NodePing::route(c, rt, hops, h) ? UIColor::primary_txt : THEME_DIM);
+          d.drawTextCentered(UI_C2 + UI_HALF_W / 2, CARD_BTN_Y + 3, "Ping");
+        }
         if (my_nodes.expire()) {}
         return still ? 60000 : 80;
       }

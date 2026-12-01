@@ -7,10 +7,18 @@ int32_t UITask::localOffsetSecs(uint32_t utc) const {
 }
 
 void UITask::resumeOrReset() {
-  // woken within 10 s of turning off: carry on where it was; otherwise the clock
+  // woken soon after turning off (10 s; the T-Deck: 5 minutes): carry on where it was; otherwise the clock
   if (isRadioScreen() && radioHasChanges()) return;  // unsaved radio changes: never drop them
   if (_sos_state != 0) { setCurrScreen(sos_screen); return; }  // an SOS in progress stays up
-  if (curr != splash && millis() - _display_off_at > 10000UL) {
+#ifdef VESPER_TDECK
+  // the T-Deck: where it was for 5 minutes (it's used in sittings: a message, a pause, the reply),
+  // and always back to a conversation with something typed in it
+  const unsigned long KEEP_MS = 5UL * 60 * 1000;
+  if (curr == conv_screen && conv_screen && ((ConversationScreen*)conv_screen)->text()[0]) return;
+#else
+  const unsigned long KEEP_MS = 10000UL;
+#endif
+  if (curr != splash && millis() - _display_off_at > KEEP_MS) {
     ((HomeScreen*)home)->showClock();
     _menu_return = NULL;
     setCurrScreen(home);
