@@ -45,6 +45,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   connection event); measure first, then tune. **The SF32 first:** the app polls battery and
   storage every minute; on the T-Deck that cost a ~13 s stall each time (fixed 2026-11-30). The
   SF32 answers with statfs() on LittleFS, also a walk over the whole file system: measure it.
+  **The T-Deck's likely limit (found 2026-12-01, not yet measured):** MeshCore's ESP32 Bluetooth
+  interface sends at most one frame per 60 ms (BLE_WRITE_MIN_INTERVAL), one frame per contact:
+  ~320 contacts = 19 s at the least, before the per-message round trips. Measure a full sync
+  with the phone (BLECMD timings, debug build), then try a shorter gap in TDeckBLE's
+  pass-through (which already answers CMD 20), watching for dropped frames.
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check
