@@ -64,6 +64,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Speed, memory and storage (the T-Deck first: its features are growing)
 
+- **Internal RAM (done 2026-12-01):** MeshCore's companion object (the_mesh: 350 contacts, the
+  phone's offline queue; 96.8 KB) is made in PSRAM at start-up (vesper.py builds MeshCore's
+  main.cpp from a copy with that line changed; tdeck_platform.h maps the_mesh to the pointer).
+  Measured (debug build): free after start-up 79 -> 175 KB; lowest during the Wi-Fi sync ~30 ->
+  125 KB; largest free piece after Wi-Fi 18 -> 115 KB. Contacts, messages and the radio checked.
+  Room now for Bluetooth scanning (tracker alerts) and more background tasks.
+
 - **Faster message and contact sync with the phone app, both boards.** How long the app takes to
   pull contacts and queued messages over Bluetooth (MTU, connection interval, frames per
   connection event); measure first, then tune. **The SF32 first:** the app polls battery and
