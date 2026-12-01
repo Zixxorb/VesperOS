@@ -2,11 +2,12 @@
 """Save the T-Deck's data partition (LittleFS since 2026-11-29, SPIFFS before: identity, contacts,
 channels, settings) before a flash. unpack_data.py reads a copy.   save_data.py PORT OUT_DIR
 
-Reading all 3.4 MB over the T-Deck's USB takes ~6 minutes, so it's saved at most once a day
-(the user's choice, 2026-11-21: flashing the app never writes the data partition): if today's
-copy exists, nothing is read. Otherwise the chip first works out the partition's MD5 itself (a
-second or two): if it matches the newest copy, that copy is enough. FORCE_SAVE=1 always reads.
-Exit 0 = saved (or not needed), 1 = not saved.
+Before every flash (as the SF32's savelogs). Reading all 3.4 MB over the T-Deck's USB takes ~6
+minutes, so only what changed since the newest copy is read: the chip works out MD5s itself
+(fast), of each 64 KB piece, then of each 4 KB block in a piece that differs; those blocks are
+read, laid over the newest copy, and the result checked against the chip's MD5 of the whole
+partition. Unchanged since the newest copy: nothing new is written. No copy yet, or FORCE_SAVE=1:
+all of it is read. Exit 0 = saved (or not needed), 1 = not saved.
 The copies hold the node's private key: board-logs/ is never committed.
 """
 import glob
@@ -26,28 +27,50 @@ def newest_copy(logs):
     return copies[-1] if copies else None
 
 
+PIECE = 0x10000  # 64 KB: compared first
+BLOCK = 0x1000   # 4 KB (LittleFS's block): read when it differs
+
+
+def md5(b):
+    return hashlib.md5(b).hexdigest()
+
+
 def main():
     port, out = sys.argv[1], sys.argv[2]
     logs = os.path.dirname(os.path.abspath(out))
-    today = os.path.basename(out)[:10]  # YYYY-MM-DD
     last = newest_copy(logs)
-    if last and not os.environ.get("FORCE_SAVE") and os.path.basename(os.path.dirname(last)).startswith(today):
-        print(f"Data partition already saved today ({os.path.relpath(last)}): not read again")
-        return 0
+    old = open(last, "rb").read() if last else None
+    if old is not None and len(old) != DATA_SIZE:
+        old = None  # (another size: read it all)
     esp = esptool.cmds.detect_chip(port, 115200)
     esp = esp.run_stub()
     try:
         esp.change_baud(921600)
         on_chip = esp.flash_md5sum(DATA_OFFSET, DATA_SIZE)
-        if last and hashlib.md5(open(last, "rb").read()).hexdigest() == on_chip:
+        if old is not None and md5(old) == on_chip:
             print(f"Data partition unchanged since {os.path.relpath(last)}: not read again")
             return 0
-        os.makedirs(out, exist_ok=True)
-        print(f"Saving the data partition to {out} (about 6 minutes)")
-        data = esp.read_flash(DATA_OFFSET, DATA_SIZE)
-        if hashlib.md5(data).hexdigest() != on_chip:
+        if old is None or os.environ.get("FORCE_SAVE"):
+            print(f"Saving the whole data partition to {out} (about 6 minutes)")
+            data = esp.read_flash(DATA_OFFSET, DATA_SIZE)
+        else:
+            data = bytearray(old)
+            blocks = []
+            for p in range(0, DATA_SIZE, PIECE):
+                if esp.flash_md5sum(DATA_OFFSET + p, PIECE) == md5(old[p:p + PIECE]):
+                    continue
+                for b in range(p, p + PIECE, BLOCK):
+                    if esp.flash_md5sum(DATA_OFFSET + b, BLOCK) != md5(old[b:b + BLOCK]):
+                        blocks.append(b)
+            print(f"Saving the data partition to {out}: {len(blocks)} changed 4 KB blocks since "
+                  f"{os.path.relpath(last)} (~{len(blocks) * BLOCK / 9500:.0f} s)")
+            for b in blocks:
+                data[b:b + BLOCK] = esp.read_flash(DATA_OFFSET + b, BLOCK)
+            data = bytes(data)
+        if md5(data) != on_chip:
             print("The copy doesn't match the chip's checksum")
             return 1
+        os.makedirs(out, exist_ok=True)
         with open(os.path.join(out, "spiffs.bin"), "wb") as f:
             f.write(data)
         with open(os.path.join(out, "spiffs.bin.md5"), "w") as f:

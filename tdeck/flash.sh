@@ -2,8 +2,8 @@
 # Flash the T-Deck.   ./flash.sh [/dev/ttyACM1]   (debug firmware: ENV=tdeck_debug ./flash.sh)
 #
 # First it saves the T-Deck's data partition (LittleFS: identity, contacts, channels, settings)
-# to ../board-logs/ (save_data.py; at most once a day), like the SF32's savelogs: flashing doesn't erase it, but a
-# bad build could. The copy holds the node's private key: board-logs/ is never committed.
+# to ../board-logs/ (save_data.py: before every flash, reading only the 4 KB blocks changed since the
+# newest copy, seconds to a minute), like the SF32's savelogs: flashing doesn't erase it, but a bad build could. The copy holds the node's private key: board-logs/ is never committed.
 # SKIP_SAVELOGS=1 skips it.
 # If the T-Deck doesn't show up (a crashing build): hold the trackball down, press reset.
 set -e

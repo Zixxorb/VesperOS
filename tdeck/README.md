@@ -8,7 +8,7 @@ The same companion firmware as the SF32 (src/companion_ui), on the LilyGo T-Deck
 
 ```
 ./build.sh            # PlatformIO (normal firmware: tdeck_companion)
-./flash.sh            # saves the data partition first (at most once a day), then flashes
+./flash.sh            # saves the data partition first (what changed since the last copy: ~40 s), then flashes
 ```
 
 `ENV=tdeck_debug ./flash.sh` flashes the debug firmware (USB screenshots and remote control
