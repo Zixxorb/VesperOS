@@ -769,7 +769,9 @@ void UITask::loop() {
   if (sf32_fake_msg) {  // debug: a pretend direct message, through the same steps as onMessageRecv
     sf32_fake_msg = 0;
     bool was_on = _display != NULL && _display->isOn();
-    ((MsgPreviewScreen*)msg_preview)->addPreview(0xFF, "TestBuddy", "Hello! This is a test message to try the banner and the message view.");
+    extern char sf32_fake_text[];  // (debug: "fakemsg HEX": its text; else the usual one)
+    ((MsgPreviewScreen*)msg_preview)->addPreview(0xFF, "TestBuddy", sf32_fake_text[0] ? sf32_fake_text : "Hello! This is a test message to try the banner and the message view.");
+    sf32_fake_text[0] = 0;
     showNewMessage(true);
     if (_display != NULL && _display->isOn()) {
       if (was_on) _auto_off = millis() + autoOffMillis();

@@ -1456,8 +1456,12 @@ static const SF32Glyph* find_glyph(int text_size, unsigned char c, const uint8_t
   return nullptr;
 }
 
-// an emoji in translated text: a lead byte 0xF8.. and a second byte 0x80..0xBF
-static inline bool emoji_lead(unsigned char c) { return c >= 0xF8 && c <= 0xF8 + ((SF32_EMOJI_N - 1) >> 6); }
+// an emoji in translated text: a lead byte EMOJI_LEAD.. and a second byte 0x80..0xBF. 0xF5-0xFF never
+// occur in UTF-8, so translated text stays as it is when translated again: 11 leads x 64 = 704 emoji
+// (gen_emoji.py's MAX). The codes exist only in translated text, which is never stored.
+#define EMOJI_LEAD 0xF5
+static_assert(SF32_EMOJI_N <= (0x100 - EMOJI_LEAD) * 64, "more emoji than the 2-byte codes hold");
+static inline bool emoji_lead(unsigned char c) { return c >= EMOJI_LEAD && c <= EMOJI_LEAD + ((SF32_EMOJI_N - 1) >> 6); }
 static inline bool emoji_tail(unsigned char c) { return c >= 0x80 && c <= 0xBF; }
 
 int SF32Display::charAdvance(unsigned char c) const {
@@ -1494,7 +1498,7 @@ int SF32Display::drawLogo(int cx, int y) {
 int SF32Display::drawChar(int pen16, int y, unsigned char c, unsigned char next) {
   int ox = (pen16 + 8) >> 4, oy = px_y(y);
   if (emoji_lead(c)) {  // a colour picture, scaled up for bigger text
-    int idx = ((c - 0xF8) << 6) | (next & 0x3F);
+    int idx = ((c - EMOJI_LEAD) << 6) | (next & 0x3F);
     int k = _text_size < 1 ? 1 : _text_size, n = SF32_EMOJI_PX * k;
     if (!emoji_tail(next) || idx >= SF32_EMOJI_N) return charAdvance(c);
     int ex = ox + k, ey = oy + ((int)(8 * k * SCALE) - n) / 2;
@@ -1696,7 +1700,7 @@ void SF32Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest
         i += 2;
         continue;
       }
-      if (emoji_tail(c) || c >= 0xF8) { i++; continue; }  // half an emoji (cut short): nothing
+      if (emoji_tail(c) || c >= EMOJI_LEAD) { i++; continue; }  // half an emoji (cut short): nothing
       dest[j++] = (char)0xDB;  // the placeholder, or a broken character
       i++;
       while ((s[i] & 0xC0) == 0x80) i++;
@@ -1712,8 +1716,19 @@ void SF32Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest
     if (cp >= 0x1F1E6 && cp <= 0x1F1FF) {  // a flag: two regional letters, one picture
       uint32_t next;
       int m = utf8_decode(s + i, &next);
-      if (m && next >= 0x1F1E6 && next <= 0x1F1FF) i += m;
-      dest[j++] = (char)0xDB;
+      char l1 = (char)('A' + (cp - 0x1F1E6)), l2 = 0;
+      if (m && next >= 0x1F1E6 && next <= 0x1F1FF) { i += m; l2 = (char)('A' + (next - 0x1F1E6)); }
+      // its picture (gen_emoji.py's FLAGS: 0xF0 then the letters), else the letters themselves ("US")
+      uint32_t key = 0xF00000u | ((uint32_t)(uint8_t)l1 << 8) | (uint8_t)l2;
+      int e = -1;
+      if (l2) for (int k = 0; k < SF32_EMOJI_N; k++) if (sf32_emoji_cp[k] == key) { e = k; break; }
+      if (e >= 0) {
+        if (j + 2 < dest_size) { dest[j++] = (char)(EMOJI_LEAD + (e >> 6)); dest[j++] = (char)(0x80 + (e & 63)); }
+        else j = dest_size - 1;
+      } else {
+        dest[j++] = l1;
+        if (l2 && j + 1 < dest_size) dest[j++] = l2;
+      }
       continue;
     }
     const char* plain = plain_for(cp);
@@ -1721,7 +1736,7 @@ void SF32Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest
       int e = -1;
       for (int k = 0; k < SF32_EMOJI_N; k++) if (sf32_emoji_cp[k] == cp) { e = k; break; }
       if (e >= 0) {  // a picture (two bytes), if there's room for both
-        if (j + 2 < dest_size) { dest[j++] = (char)(0xF8 + (e >> 6)); dest[j++] = (char)(0x80 + (e & 63)); }
+        if (j + 2 < dest_size) { dest[j++] = (char)(EMOJI_LEAD + (e >> 6)); dest[j++] = (char)(0x80 + (e & 63)); }
         else j = dest_size - 1;
       } else {
         dest[j++] = (char)0xDB;

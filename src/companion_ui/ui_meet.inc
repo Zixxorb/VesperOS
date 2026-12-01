@@ -131,4 +131,5 @@ static StarlitMeet starlit_meet;
 // Starlit's hello, so a meeting can be tried with one board
 volatile uint32_t sf32_fake_meet = 0;
 volatile uint32_t sf32_fake_msg = 0;  // non-zero: a pretend direct message (UITask::loop)
+char sf32_fake_text[160] = "";        // its text, if set (T-Deck remote: fakemsg HEX); else the usual one
 #endif

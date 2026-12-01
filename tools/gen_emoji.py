@@ -5,7 +5,7 @@
 # puts image resources under Apache 2.0; its LICENSE file (licenses/Noto-Emoji-LICENSE.txt)
 # is the SIL OFL 1.1. Either allows this.
 #
-# SF32Display::translateUTF8ToBlocks turns each into two bytes, 0xF8 + (i >> 6) then
+# SF32Display::translateUTF8ToBlocks turns each into two bytes, 0xF5 + (i >> 6) then
 # 0x80 + (i & 63): bytes that never occur in UTF-8 text, so translated text stays as it is
 # when it's translated again. Others show as the placeholder block.
 #
@@ -37,6 +37,67 @@ SYNTH = {  # code point: fill, rim (Material colours, close to Noto's)
     "1f7e4": ((121, 85, 72), None), "26ab": ((33, 33, 33), (120, 120, 120)), "26aa": ((250, 250, 250), None),
 }
 
+# More (2026-12-01): drawn from the Noto Color Emoji font (FONT: the same artwork as Noto's PNGs),
+# up to MAX in all. Most useful first (faces, hearts, hands, status and mesh symbols, weather, tech,
+# nature, food, travel, play); single code points only (no joined sequences), and no religious
+# symbols (the project's rule). Flags: "f" + two letters (regional indicators), cp 0xF0LLLL.
+FONT = os.environ.get("EMOJI_FONT", "/usr/share/fonts/noto/NotoColorEmoji.ttf")
+MAX = 704  # 2-byte codes: lead 0xF5-0xFF, 64 each (SF32Display.cpp, EMOJI_LEAD)
+MORE = (
+    "😃😄😆🤣🙂🙃😉😋😛😝🤨🧐🤓🥸🤩😒😔😟😕🙁😣😖😫🥺😢😤😠🤬🤯😳🥶😨😰😥😓🤗🫡🤫🤥😶"
+    "😑🙄😯😦😧😮😲🥱😪😵🤐🤢🤮🤧😷🤒🤕🤑🤠🤡👻👽👾🎃😺😸😹😻😼🙀😿😾"
+    "🧡💛💙🤍🤎💕💞💓💗💘💝💟💢💫💦💨💬💭💤"
+    "🤚🖐✋🖖🤌🤏🤟🤘🤙👆👇☝👊✊🤛🤜🫶👐🤲🤝✍💅🤳🦾👂👃🧠👁👅"
+    "❗❓❕❔‼⁉✔☑❎➕➖✖♾🆘🆗🆒🆕🆓🆙⛔🚫📵🔞☢☣🚸🔅🔆📳📴🔇🔈🔉🔊📢📣🔔🔕"
+    "🏁🚩🏳🏴🟥🟧🟨🟩🟦🟪🟫⬛⬜🔶🔷🔸🔹🔺🔻"
+    "▶⏸⏹⏺⏭⏮⏩⏪◀🔼🔽➡⬅⬆⬇↗↘↙↖↔↕🔁🔄🔃🎵"
+    "🌝🌚🌕🌗🌑🌓🌎🌍🌏🪐🌟☄🌪🌈🌤⛅🌥☁🌦⛈🌩🌨❄☃⛄🌬💧☔🌊🌫🌡"
+    "📱💻⌨🖥🖱💾📷📸📹📞☎📟📺📻🎙🧭⏱⏰⌛⏳🔌💡🔦🪫🛰🚀🛸🔭🔬🧲🔋⚙🔧🔨🛠🔩🔑🔒🔓🔐🔍🔎"
+    "📦📬📭📮📝✏📌📎✂📅📆📊📈📉📋📁📚📖🗺🧰🧯🩹💊🧪🗑"
+    "🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🙈🙉🙊🐔🐧🐦🐤🦆🦅🦉🦇🐺🐴🦄🐝🦋🐌🐞🐢🐍🐙🦀🐠🐬🐳🦈🐘🦒🐄🐑🦌🐕🐈🐓🐇"
+    "🌵🎄🌲🌳🌴🌱🌿☘🍀🍁🍂🍃🍄🌷🌺🌼🌻🥀"
+    "🍎🍊🍋🍌🍉🍇🍓🍒🍑🍍🥑🍅🌶🌽🥕🥔🍞🧀🥚🍳🥓🍗🍔🍟🍕🌭🌮🌯🥗🍝🍜🍣🍩🍪🍫🍬🍭🍰🧁🍦🍿☕🍵🥤🍺🍻🍷🥂🍸🍹"
+    "🚗🚕🚙🚌🚓🚑🚒🚚🚜🏍🛵🚲🚨🚦🚧⛽✈🚁⛵🚢⚓🏔⛰🏕⛺🏖🏝🏜🌋🏡🏢🏭🏥🏫🌉🌁"
+    "⚽🏀🏈⚾🎾🏐🎱🏓⛳🎣🏆🥇🥈🥉🏅🎯🎲🎮🧩🎨🎬🎤🎧🎸🎹🥁🎺🎷🎻"
+)
+FLAGS = "US CA MX GB IE DE FR NL BE ES PT IT CH AT SE NO DK FI PL CZ UA JP KR CN TW IN AU NZ BR AR ZA PH SG HK".split()
+
+def key(e):
+    """the code point as sf32_emoji_cp holds it (a flag: 0xF0 then its two letters)"""
+    return (0xF00000 | (ord(e[1]) << 8) | ord(e[2])) if e.startswith("f") and len(e) == 3 and e[1:].isupper() else int(e, 16)
+
+def chars(e):
+    """the emoji's text, for the font"""
+    if e.startswith("f") and len(e) == 3 and e[1:].isupper():
+        return "".join(chr(0x1F1E6 + ord(ch) - 65) for ch in e[1:])
+    c = chr(int(e, 16))
+    return c + "\ufe0f" if int(e, 16) < 0x1F000 else c  # (emoji presentation for the older symbols)
+
+def from_font(e):
+    """a 128 px picture of the emoji from the font, framed as Noto's PNGs (its cell's middle 128)"""
+    from PIL import ImageFont, ImageDraw
+    f = ImageFont.truetype(FONT, 109, layout_engine=ImageFont.Layout.RAQM)
+    im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((100, 100), chars(e), font=f, embedded_color=True, anchor="mm")
+    if not im.getbbox():
+        raise SystemExit("gen_emoji.py: the font has nothing for %s" % e)
+    return im.crop((36, 36, 164, 164))
+
+def full_list():
+    out = list(EMOJI)
+    have = set(key(e) for e in out)
+    extra = []
+    for ch in MORE:
+        if ch in "\ufe0f\u200d":
+            continue
+        e = "%x" % ord(ch)
+        if key(e) not in have:
+            have.add(key(e))
+            extra.append(e)
+    flags = ["f" + c for c in FLAGS]
+    room = MAX - len(out) - len(flags)
+    return out + flags + extra[:room]
+
 def circle(fill, rim):
     """a 128 px circle (as Noto's PNGs), drawn 4x and shrunk: smooth edges"""
     from PIL import ImageDraw
@@ -55,21 +116,22 @@ OUT = os.environ.get("OUT", "src/platform/SF32Emoji.h")
 def pictures(src):
     """(code point, RGBA image) for each of EMOJI: from Noto's PNGs, or from an SF32Emoji.h"""
     if not src.endswith(".h"):
-        for e in EMOJI:
+        for e in full_list():
             if e in SYNTH: yield e, circle(*SYNTH[e]); continue
-            yield e, Image.open(os.path.join(src, f"emoji_u{e}.png")).convert("RGBA")
+            png = os.path.join(src, f"emoji_u{e}.png")
+            yield e, Image.open(png).convert("RGBA") if os.path.exists(png) else from_font(e)
         return
     text = open(src).read()
     n = int(re.search(r"SF32_EMOJI_PX (\d+)", text).group(1))
     cps = re.search(r"sf32_emoji_cp\[[^]]*\] = \{(.*?)\};", text, re.S).group(1)
-    cps = [c.strip()[2:] for c in cps.split(",") if c.strip()]
+    cps = [int(c.strip(), 16) for c in cps.split(",") if c.strip()]
     rgb = [int(v, 16) for v in re.search(r"sf32_emoji_rgb\[\] = \{(.*?)\};", text, re.S).group(1).replace(",", " ").split()]
     alpha = [int(v) for v in re.search(r"sf32_emoji_a\[\] = \{(.*?)\};", text, re.S).group(1).replace(",", " ").split()]
-    for k, e in enumerate(EMOJI):
-        if e not in cps:  # (one added since: drawn, if it's one of ours)
-            yield e, circle(*SYNTH[e])
+    for k, e in enumerate(full_list()):
+        if key(e) not in cps:  # (one added since: drawn, ours or from the font)
+            yield e, circle(*SYNTH[e]) if e in SYNTH else from_font(e)
             continue
-        i = cps.index(e) * n * n
+        i = cps.index(key(e)) * n * n
         im = Image.new("RGBA", (n, n))
         im.putdata([(((v >> 11) & 31) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31, a)
                     for v, a in zip(rgb[i:i + n * n], alpha[i:i + n * n])])
@@ -77,25 +139,26 @@ def pictures(src):
 
 def main():
     src = sys.argv[1]
-    assert len(EMOJI) <= 128 and len(set(EMOJI)) == len(EMOJI)
+    LIST = full_list()
+    assert len(LIST) <= MAX and len(set(key(e) for e in LIST)) == len(LIST)
     rgb, alpha = [], []
     for e, im in pictures(src):
         if im.size != (PX, PX): im = im.resize((PX, PX), Image.LANCZOS)  # (the same size: as it is)
         for r, g, b, a in im.getdata():
             rgb.append((((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)) if a else 0)
             alpha.append(a)
-    out = ["// Generated by tools/gen_emoji.py from Noto emoji PNGs (see THIRD_PARTY.md). Do not edit.",
+    out = ["// Generated by tools/gen_emoji.py from Noto emoji (its PNGs, and the Noto Color Emoji font for the later ones; see THIRD_PARTY.md). Do not edit.",
            "#pragma once", "#include <stdint.h>", "",
-           f"#define SF32_EMOJI_N  {len(EMOJI)}",
+           f"#define SF32_EMOJI_N  {len(LIST)}",
            f"#define SF32_EMOJI_PX {PX}",
            "static const uint32_t sf32_emoji_cp[SF32_EMOJI_N] = {"]
-    out += ["  " + ", ".join("0x" + e for e in EMOJI[i:i + 10]) + "," for i in range(0, len(EMOJI), 10)]
+    out += ["  " + ", ".join("0x%x" % key(e) for e in LIST[i:i + 10]) + "," for i in range(0, len(LIST), 10)]
     out += ["};", "static const uint16_t sf32_emoji_rgb[] = {"]
     out += ["  " + ",".join(f"0x{v:04x}" for v in rgb[i:i + 24]) + "," for i in range(0, len(rgb), 24)]
     out += ["};", "static const uint8_t sf32_emoji_a[] = {"]
     out += ["  " + ",".join(str(v) for v in alpha[i:i + 32]) + "," for i in range(0, len(alpha), 32)]
     out += ["};"]
     open(OUT, "w").write("\n".join(out) + "\n")
-    print(len(EMOJI), "emoji,", PX, "px,", len(rgb) * 3 // 1024, "KB")
+    print(len(LIST), "emoji,", PX, "px,", len(rgb) * 3 // 1024, "KB")
 
 main()

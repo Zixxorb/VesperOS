@@ -45,6 +45,7 @@ void tdeck_panel_retune(uint8_t groups);  // TDeckPanel.cpp
 #ifdef SF32_REMOTE_TOUCH
 extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (zeroed) by the UI
 extern volatile uint32_t sf32_fake_msg, sf32_fake_meet;  // ui_meet.inc
+extern char sf32_fake_text[];  // (fakemsg HEX's text: ui_meet.inc)
 static uint32_t s_rt[32];
 static int s_rt_head = 0, s_rt_n = 0;
 #endif
@@ -79,7 +80,7 @@ void tdeck_shot_poll() {
     s_rt_n--;
   }
 #endif
-  static char line[48];
+  static char line[330];  // (long enough for fakemsg HEX: ~160 bytes of text)
   static int n = 0;
   while (Serial.available()) {
     char c = Serial.read();
@@ -422,6 +423,13 @@ void tdeck_shot_poll() {
       s_rt_n++;
       Serial.println("OK");
     } else if (strcmp(line, "fakemsg") == 0) { sf32_fake_msg = 1; Serial.println("OK"); }
+    else if (strncmp(line, "fakemsg ", 8) == 0) {  // fakemsg HEX: a pretend message with this UTF-8 text (emoji tests)
+      int n = 0;
+      for (const char* h = line + 8; h[0] && h[1] && n < 159; h += 2) { char b[3] = {h[0], h[1], 0}; sf32_fake_text[n++] = (char)strtoul(b, NULL, 16); }
+      sf32_fake_text[n] = 0;
+      sf32_fake_msg = 1;
+      Serial.println("OK");
+    }
     else if (strncmp(line, "fakemeet ", 9) == 0) { sf32_fake_meet = strtoul(line + 9, NULL, 16); Serial.println("OK"); }
 #endif
   }

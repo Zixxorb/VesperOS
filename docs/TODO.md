@@ -111,12 +111,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Ideas (from wadamesh, the user's old firmware: GPL-3.0, ideas only, no code)
 
-- **Emoji:** Vesper has 127 built in (2-byte codes: 128 at most); the rest show as a block.
-  wadamesh: 280 built in; flags (two regional-indicator letters, common in node names) and
-  other sequences (families, keycaps) as one picture; an optional much bigger pack on the SD card,
-  checked before use and loaded in slices, the built-in set the fallback. For Vesper: flags
-  first; a bigger built-in set (needs a wider code than 2 bytes; flash has room, the T-Deck
-  especially); an SD pack only as an extra (no feature needs the card).
+- **Emoji: done 2026-12-01 (both boards):** 615 built in (was 127): the 127 kept as they were,
+  the rest drawn from the Noto Color Emoji font (faces, hearts, hands, status, weather, tech,
+  nature, food, travel, play; no religious symbols); 36 country flags as pictures, any other flag
+  as its two letters ("IS"); keycaps as their digit. 2-byte codes widened to lead 0xF5-0xFF (704).
+  Left: joined sequences (families, the rainbow flag) still show their first emoji; an optional
+  SD-card pack (wadamesh's idea) only if the 704 run out.
 - **Nearest city from GPS** (offline, a small table): the GPS page, the coverage log.
 - **Offline maps** (if maps happen): PNG tiles / PMTiles on the SD card.
 - Not wanted: emoji reactions (the user uses the official MeshCore app), repeater management
