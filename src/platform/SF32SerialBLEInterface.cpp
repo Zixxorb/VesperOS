@@ -16,7 +16,10 @@ extern "C" {
 #define LOG_TAG "ble"
 #include <ulog.h>
 
-#define BLE_WRITE_MIN_INTERVAL 60  // ms between notifications, as in MeshCore's ESP32 interface
+// ms between notifications, as in MeshCore's ESP32 interface (60): a variable, so a phone sync can be
+// measured at other gaps (debug: tools/sf32_debug_uart.py mem_write32 at its address, nm)
+extern "C" { volatile uint32_t sf32_ble_gap_ms = 60; }
+#define BLE_WRITE_MIN_INTERVAL sf32_ble_gap_ms
 #define BOND_RESET_MARKER "/ble_bonds_v2"
 
 // Nordic UART service, little-endian byte order as the stack expects.

@@ -77,6 +77,22 @@ def _patch_main_psram(t):
                  "  // (Vesper, T-Deck: in PSRAM)", "main.cpp the_mesh")
 
 
+def generate_ble(src_file, out_dir):
+    """MeshCore's ESP32 SerialBLEInterface.cpp (the T-Deck) with its gap between notifications
+    (BLE_WRITE_MIN_INTERVAL, 60 ms) the variable vesper_ble_gap_ms (60 unless changed: TDeckBLE.cpp;
+    the debug build's `blegap N`), to measure the phone sync at other gaps."""
+    t = open(src_file).read()
+    t = _once(t, '#include "SerialBLEInterface.h"', '#include <helpers/esp32/SerialBLEInterface.h>', "SerialBLEInterface.cpp include")
+    t = _once(t, "#define  BLE_WRITE_MIN_INTERVAL   60",
+              "extern volatile uint16_t vesper_ble_gap_ms;  // (Vesper, tools/gen_meshcore.py: 60 unless changed)\n"
+              "#define  BLE_WRITE_MIN_INTERVAL   vesper_ble_gap_ms", "SerialBLEInterface.cpp gap")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, "SerialBLEInterface.cpp")
+    if not os.path.exists(out) or open(out).read() != t:
+        with open(out, "w") as f:
+            f.write(t)
+
+
 def generate(src_dir, out_dir, psram_mesh=False):
     os.makedirs(out_dir, exist_ok=True)
     for name in FILES:

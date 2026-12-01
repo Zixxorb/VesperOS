@@ -27,6 +27,7 @@ extern "C" bool tdeck_storage_kb(uint32_t* used_kb, uint32_t* total_kb);  // ui_
 #include "TDeckBoard.h"
 extern TDeckBoard board;
 
+extern volatile uint16_t vesper_ble_gap_ms;  // (below: MeshCore's gap between notifications)
 class WatchedLink : public BaseSerialInterface {  // MeshCore's Bluetooth interface, every call passed on
 public:
   BaseSerialInterface* in = NULL;
@@ -50,8 +51,36 @@ public:
     size_t r = in->writeFrame(src, len);
 #endif
     if (s_tap && len) s_tap(src, len, false);
+#ifdef TDECK_SHOT
+    syncFrameOut(len ? src[0] : 0);
+#endif
     return r;
   }
+#ifdef TDECK_SHOT
+  // debug: how long the phone's syncs take (BLESYNC lines): its contacts (CMD_GET_CONTACTS 4 ...
+  // RESP_CODE_END_OF_CONTACTS 4, each RESP_CODE_CONTACT 3 counted), its messages (CMD_SYNC_NEXT_MESSAGE
+  // 10, one per message, until RESP_CODE_NO_MORE_MESSAGES 10)
+  unsigned long c_at = 0, m_at = 0;
+  int c_n = 0, m_n = 0;
+  bool m_wait = false;
+  void syncCmdIn(uint8_t cmd) {
+    if (cmd == 4) { c_at = millis(); c_n = 0; }
+    if (cmd == 10) { if (!m_at) { m_at = millis(); m_n = 0; } m_wait = true; }
+  }
+  void syncFrameOut(uint8_t code) {
+    if (c_at && code == 3) c_n++;
+    if (c_at && code == 4) {
+      Serial.printf("BLESYNC contacts: %d in %lu ms (gap %u ms)\n", c_n, millis() - c_at, (unsigned)vesper_ble_gap_ms);
+      c_at = 0;
+    }
+    if (m_at && m_wait && code != 10) { m_n++; m_wait = false; }  // (the reply to a CMD_SYNC_NEXT_MESSAGE: a message)
+    if (m_at && m_wait && code == 10) {
+      Serial.printf("BLESYNC messages: %d in %lu ms (gap %u ms)\n", m_n, millis() - m_at, (unsigned)vesper_ble_gap_ms);
+      m_at = 0;
+      m_wait = false;
+    }
+  }
+#endif
   size_t checkRecvFrame(uint8_t dest[]) override {
     size_t n = in->checkRecvFrame(dest);
     if (n >= 1 && dest[0] == 20) {  // CMD_GET_BATT_AND_STORAGE: answered here, MeshCore's reply
@@ -72,12 +101,18 @@ public:
     }
 #ifdef TDECK_SHOT
     if (n) Serial.printf("BLECMD %u (%u bytes) at %lu\n", dest[0], (unsigned)n, millis());
+    if (n) syncCmdIn(dest[0]);
 #endif
     if (s_tap && n) s_tap(dest, n, true);  // (before MeshCore acts on it)
     return n;
   }
 };
 static WatchedLink s_watched;
+
+// MeshCore's gap between notifications to the phone (its BLE_WRITE_MIN_INTERVAL, made this variable
+// by tools/gen_meshcore.py): one frame per gap, one contact per frame, so it sets how long a phone
+// sync takes (~320 contacts x 60 ms = 19 s at least). The debug build's `blegap N` tries others.
+volatile uint16_t vesper_ble_gap_ms = 60;
 
 void tdeckWatchPhone(TDeckPhoneTap tap) {
   s_tap = tap;

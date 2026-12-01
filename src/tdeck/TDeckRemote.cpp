@@ -323,6 +323,12 @@ void tdeck_shot_poll() {
       tdeck_panel_verify(hz, n);
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
+    else if (strncmp(line, "blegap ", 7) == 0) {  // blegap N: ms between notifications to the phone (MeshCore's 60)
+      extern volatile uint16_t vesper_ble_gap_ms;
+      int g = atoi(line + 7);
+      if (g >= 5 && g <= 200) vesper_ble_gap_ms = (uint16_t)g;
+      Serial.printf("BLEGAP %u ms\n", (unsigned)vesper_ble_gap_ms);
+    }
     else if (strncmp(line, "spihz ", 6) == 0) {  // spihz HZ: the panel's SPI clock from now on (until restart)
       tdeck_panel_set_hz(strtoul(line + 6, NULL, 10));
       Serial.println("OK");

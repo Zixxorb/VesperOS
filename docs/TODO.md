@@ -72,8 +72,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   fps, was ~24); slides unchanged; the panel read back after drags, slides and a minute's soak
   matches the frame (pcompare). Cost: 3.3 KB of internal RAM (the task; normal build, measured
   from the event log: free at start 81360 -> 78092, lowest during the Wi-Fi clock sync 40888 ->
-  37628; the sync worked). Still to check (debug build, next time): one continuous drag of 10 s+
-  watching for "task_wdt", and the real screen watched for flicker while scrolling. Left: DMA (converting while sending: ~25 % more), which means
+  37628; the sync worked). A 12 s continuous drag (296 moves) showed no task_wdt, stall or crash
+  (2026-12-01). Still to check: the real screen watched for flicker while scrolling. Left: DMA (converting while sending: ~25 % more), which means
   driving the SPI peripheral below SPIClass on the bus the radio and microSD share: not worth it.
 
 ## Speed, memory and storage (the T-Deck first: its features are growing)
@@ -96,6 +96,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   ~320 contacts = 19 s at the least, before the per-message round trips. Measure a full sync
   with the phone (BLECMD timings, debug build), then try a shorter gap in TDeckBLE's
   pass-through (which already answers CMD 20), watching for dropped frames.
+  **Ready (2026-12-01):** the gap is a variable on both boards (T-Deck: vesper_ble_gap_ms, MeshCore's
+  file copied by gen_meshcore.py, debug `blegap N`; SF32: sf32_ble_gap_ms, mem_write32); the
+  T-Deck's debug build prints BLESYNC lines (contacts / messages: how many, how long, the gap).
+  At home: a full sync at 60, then at e.g. 30 and 20, compare, check nothing's missing in the app.
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check

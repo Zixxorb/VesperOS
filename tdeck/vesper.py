@@ -27,3 +27,5 @@ sys.path.insert(0, os.path.join(root, "tools"))
 import gen_meshcore  # noqa: E402
 gen_meshcore.generate(os.path.join(root, "lib", "MeshCore", "examples", "companion_radio"),
                       os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"), psram_mesh=True)  # type: ignore
+gen_meshcore.generate_ble(os.path.join(root, "lib", "MeshCore", "src", "helpers", "esp32", "SerialBLEInterface.cpp"),
+                          os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"))  # type: ignore
