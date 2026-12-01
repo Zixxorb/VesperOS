@@ -53,9 +53,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   of the 5.0 a 40 MHz clock allows (the CPU converts a chunk, then waits for it).
   80 MHz (the next clock the S3 can make): NO. Read back from the panel's memory, a long run at
   80 MHz garbled a command and the panel's state (every read wrong, even at 20 MHz, until a
-  restart). Left: DMA, converting the next chunk while one is sent (~25 % faster drags), which
-  means driving the SPI peripheral below Arduino's SPIClass on the bus the radio and microSD share:
-  not worth the risk for now.
+  restart). Done instead (2026-12-01): frames are sent by a task on core 0 while the UI draws the
+  next one (the shared code's double buffering, as on the SF32): list drags 33.2 ms a frame (~30
+  fps, was ~24); slides unchanged; the panel read back after drags, slides and a minute's soak
+  matches the frame (pcompare). Left: DMA (converting while sending: ~25 % more), which means
+  driving the SPI peripheral below SPIClass on the bus the radio and microSD share: not worth it.
 
 ## Speed, memory and storage (the T-Deck first: its features are growing)
 

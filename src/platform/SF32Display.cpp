@@ -1884,6 +1884,7 @@ void SF32Display::slideTo(Transition dir, int off) {
     const int SLIDE_STEP_COLS = 36;
     const bool to_end = off == 0 || off == W;
     while (s_rev != off) {
+      waitFlush();  // (the last strip out first: the scan line and the scroll below talk to the panel)
       int to = off > s_rev ? (off - s_rev > SLIDE_STEP_COLS ? s_rev + SLIDE_STEP_COLS : off)
                            : (s_rev - off > SLIDE_STEP_COLS ? s_rev - SLIDE_STEP_COLS : off);
       int a, n;

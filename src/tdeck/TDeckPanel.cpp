@@ -24,6 +24,18 @@ static int s_x0, s_y0, s_x1, s_y1;  // the window (set_window)
 static uint8_t s_level = 0;         // backlight level now, 0 = off
 
 static uint32_t s_spi_hz = SPI_HZ;  // (debug builds: pverify tries others)
+// The panel, one user at a time: frames are sent by a task on core 0 (tx_task below) while the UI
+// draws the next one, so anything else that talks to the panel (a scroll, the scan line, a
+// register) waits until a frame's window, pixels and all have gone out. Recursive: a frame's
+// send uses command() and scroll_to() itself. (The bus itself: SPIClass's own lock, per
+// transaction, shared with the radio and microSD.)
+extern "C" uint16_t* volatile sf32_shown_fb;  // SF32Display.cpp: the frame on the panel
+static SemaphoreHandle_t panel_mx() { static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex(); return m; }
+struct PanelLock {
+  PanelLock() { xSemaphoreTakeRecursive(panel_mx(), portMAX_DELAY); }
+  ~PanelLock() { xSemaphoreGiveRecursive(panel_mx()); }
+};
+
 static void begin_tx() {
   tdeck_spi.beginTransaction(SPISettings(s_spi_hz, MSBFIRST, SPI_MODE0));
   digitalWrite(PIN_TFT_CS, LOW);
@@ -33,6 +45,7 @@ static void end_tx() {
   tdeck_spi.endTransaction();
 }
 static void command(uint8_t c, const uint8_t* data = nullptr, int n = 0) {
+  PanelLock lock;
   begin_tx();
   digitalWrite(TFT_DC, LOW);
   tdeck_spi.write(c);
@@ -116,6 +129,7 @@ void tdeck_panel_log_dump() {  // "PLOG n", then a line per op, then "END"
 #define PLOG(op, x0, y0, x1, y1, ptr, v, t0)
 #endif
 static void scroll_to(int o) {
+  PanelLock lock;
   o %= TFT_W;
   if (o < 0) o += TFT_W;
   if (o == s_scroll) return;
@@ -136,6 +150,7 @@ static void scroll_to(int o) {
 // through the SPI hardware, then SCK and MOSI by hand for `bits` clocks, MOSI as an input, then
 // both pins back to the SPI hardware. CS stays low throughout.
 static uint32_t read_reg_raw(uint8_t reg, int bits = 25) {
+  PanelLock lock;
   tdeck_spi.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
   digitalWrite(PIN_TFT_CS, LOW);
   digitalWrite(TFT_DC, LOW);
@@ -176,6 +191,7 @@ static int pv_bad(const uint8_t* bits, int off, const uint16_t* pat, int n) {
   return bad;
 }
 extern "C" void tdeck_panel_verify(uint32_t hz, int rounds) {
+  PanelLock lock;
   const int N = 48, ROW = 230, NB = 32 + N * 24;
   static uint8_t bits[32 + 48 * 24];
   uint16_t pat[N], wire[N];
@@ -225,7 +241,53 @@ extern "C" void tdeck_panel_verify(uint32_t hz, int rounds) {
   Serial.printf("PVERIFY %lu Hz: %d of %d pixels differ\n", (unsigned long)hz, bad_total, px);
   Serial.println("END");
 }
-extern "C" void tdeck_panel_set_hz(uint32_t hz) { s_spi_hz = hz; }  // (debug: try a clock for everything)
+extern "C" void tdeck_panel_set_hz(uint32_t hz) { s_spi_hz = hz; }
+// debug: does the panel hold the frame the UI thinks is on it? (remote.py pcompare) Rows read
+// back (48 px at the left and at the right of 5 rows) against the shown buffer through the
+// colour table: a frame sent while it was still being drawn into, or a send cut short, shows.
+extern "C" void tdeck_panel_compare() {
+  PanelLock lock;
+  const int N = 48, NB = 32 + N * 24;
+  static uint8_t bits[32 + 48 * 24];
+  if (s_pv_off < 0) { Serial.println("PCOMPARE: run pverify 40000000 1 first (calibrates the read)"); Serial.println("END"); return; }
+  if (s_scroll) { Serial.println("PCOMPARE: the panel is scrolled (a slide): try again"); Serial.println("END"); return; }
+  const int ROWS[] = {12, 60, 120, 180, 228}, XS[] = {0, TFT_W - N};
+  int bad = 0, px = 0;
+  for (int ry : ROWS) for (int x0 : XS) {
+    uint16_t want[N];
+    for (int i = 0; i < N; i++) {
+      uint16_t v = sf32_shown_fb[ry * TFT_W + x0 + i];
+      want[i] = __builtin_bswap16(tdeck_color_lut ? tdeck_color_lut[v] : __builtin_bswap16(v));
+    }
+    const uint8_t ca[] = {(uint8_t)(x0 >> 8), (uint8_t)x0, (uint8_t)((x0 + N - 1) >> 8), (uint8_t)(x0 + N - 1)};
+    const uint8_t ra[] = {0, (uint8_t)ry, 0, (uint8_t)ry};
+    command(0x2A, ca, 4);
+    command(0x2B, ra, 4);
+    tdeck_spi.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(PIN_TFT_CS, LOW);
+    digitalWrite(TFT_DC, LOW);
+    tdeck_spi.transfer(0x2E);
+    digitalWrite(TFT_DC, HIGH);
+    pinMode(P_LORA_MOSI, INPUT);
+    pinMode(P_LORA_SCLK, OUTPUT);
+    digitalWrite(P_LORA_SCLK, LOW);
+    for (int i = 0; i < NB; i++) {
+      digitalWrite(P_LORA_SCLK, HIGH);
+      bits[i] = digitalRead(P_LORA_MOSI) ? 1 : 0;
+      digitalWrite(P_LORA_SCLK, LOW);
+    }
+    digitalWrite(PIN_TFT_CS, HIGH);
+    spiAttachSCK(tdeck_spi.bus(), P_LORA_SCLK);
+    spiAttachMOSI(tdeck_spi.bus(), P_LORA_MOSI);
+    tdeck_spi.endTransaction();
+    int b = pv_bad(bits, s_pv_off, want, N);
+    if (b) Serial.printf("PCOMPARE row %d x %d: %d of %d differ\n", ry, x0, b, N);
+    bad += b;
+    px += N;
+  }
+  Serial.printf("PCOMPARE %d of %d pixels differ\n", bad, px);
+  Serial.println("END");
+}  // (debug: try a clock for everything)
 #endif
 // The line being refreshed: 1..~325, held at 1 in the gap between frames (~1.4 ms; a frame is
 // ~17.4 ms). The answer has a dummy bit first (as the ID's: 0x858552). -1: no sensible answer.
@@ -235,6 +297,7 @@ static int scan_line() {
 }
 // Wait (at most max_us) until the refresh is on a line in [lo, hi]; false if it never was.
 extern "C" bool tdeck_panel_wait_line(int lo, int hi, uint32_t max_us) {
+  PanelLock lock;
   uint32_t t0 = micros();
   int in_a_row = 0;  // two answers in a row in range (one can be misread)
   for (;;) {
@@ -254,6 +317,7 @@ extern "C" void tdeck_panel_wait_gap() {
 // remote.py scrolltest N: 10 px bars across the screen (white every 80 px, between them red,
 // orange, yellow, green, cyan, blue, magenta), then the scroll at N for 20 s (blocking), then back
 static void fill_cols(int x, int w, uint16_t color) {
+  PanelLock lock;
   const uint8_t ca[] = {(uint8_t)(x >> 8), (uint8_t)x, (uint8_t)((x + w - 1) >> 8), (uint8_t)(x + w - 1)};
   const uint8_t ra[] = {0, 0, (uint8_t)((TFT_H - 1) >> 8), (uint8_t)(TFT_H - 1)};
   command(0x2A, ca, 4);
@@ -293,6 +357,7 @@ static void set_window(rt_uint16_t x1, rt_uint16_t y1, rt_uint16_t x2, rt_uint16
 
 // the panel wants each pixel high byte first; the frame buffers hold them little endian
 static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
+  PanelLock lock;
   uint32_t t_start = micros();
   if (s_scroll && !s_reveal) scroll_to(0);  // (not a slide's strip: the frame as it is)
   const uint8_t ca[] = {(uint8_t)(s_x0 >> 8), (uint8_t)s_x0, (uint8_t)(s_x1 >> 8), (uint8_t)s_x1};
@@ -322,7 +387,32 @@ static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
   if (s_done) s_done(&tdeck_lcd_device, (void*)pixels);
 }
 
-static struct rt_device_graphic_ops s_ops = {set_window, draw_rect};
+// Frames in the background: draw_rect_async hands the frame to tx_task (core 0) and returns; the
+// UI draws the next into the other buffer meanwhile, and waits (SF32Display::waitFlush, on the
+// "send done" semaphore draw_rect releases through s_done) before sending again or touching the
+// one being sent. A list drag was ~32 ms sending + ~10 ms drawing a frame one after the other
+// (~24 fps): overlapped, ~32 ms (~30 fps). The window (set_window) and the frame's row length are
+// set by the UI before each send, while nothing is being sent.
+static TaskHandle_t s_tx = nullptr;
+static SemaphoreHandle_t s_tx_go = nullptr;
+static const char* volatile s_tx_px = nullptr;
+static volatile bool s_tx_busy = false;  // a frame handed over and not sent yet
+static void tx_task(void*) {
+  for (;;) {
+    xSemaphoreTake(s_tx_go, portMAX_DELAY);
+    draw_rect(s_tx_px, 0, 0, 0, 0);  // (the window: s_x0.. from set_window)
+    s_tx_busy = false;
+  }
+}
+static void draw_rect_async(const char* pixels, int x1, int y1, int x2, int y2) {
+  if (!s_tx) { draw_rect(pixels, x1, y1, x2, y2); return; }  // (no task: as before)
+  s_tx_px = pixels;
+  s_tx_busy = true;
+  xSemaphoreGive(s_tx_go);
+}
+static void tx_idle() { while (s_tx_busy) vTaskDelay(1); }  // (before setting the window outside the UI's own sends)
+
+static struct rt_device_graphic_ops s_ops = {set_window, draw_rect_async};
 
 struct rt_device_graphic_ops* rt_graphix_ops(rt_device_t) { return &s_ops; }
 extern "C" LCDC_HandleTypeDef* get_drv_lcd_handler(void) { return &s_lcdc; }
@@ -400,14 +490,18 @@ static rt_err_t lcd_open(rt_device_t dev) {
   digitalWrite(TFT_BL, LOW);
   panel_setup();
   tdeckColorSet(-1);  // (the default)
+  if (!s_tx) {  // the frames' sender (core 0, beside Wi-Fi and Bluetooth; the UI is on core 1)
+    s_tx_go = xSemaphoreCreateBinary();
+    if (s_tx_go) xTaskCreatePinnedToCore(tx_task, "paneltx", 2560, NULL, 3, &s_tx, 0);
+  }
   return RT_EOK;
 }
 
 #ifdef TDECK_SHOT
 // debug firmware (remote.py tune N): set the panel up again with tuning groups N, and show
 // the frame again
-extern "C" uint16_t* volatile sf32_shown_fb;
 void tdeck_panel_resend() {  // the shown frame again (a colour preset tried)
+  tx_idle();
   s_x0 = 0; s_y0 = 0; s_x1 = TFT_W - 1; s_y1 = TFT_H - 1;
   rt_err_t (*done)(rt_device_t, void*) = s_done;
   s_done = nullptr;
@@ -415,6 +509,7 @@ void tdeck_panel_resend() {  // the shown frame again (a colour preset tried)
   s_done = done;
 }
 void tdeck_panel_retune(uint8_t groups) {
+  tx_idle();
   s_tuning = groups;
   uint8_t level = s_level;
   panel_setup();

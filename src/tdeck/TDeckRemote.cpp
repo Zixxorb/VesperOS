@@ -69,6 +69,7 @@ static void shot() {
 
 extern "C" void tdeck_panel_verify(uint32_t hz, int rounds);  // TDeckPanel.cpp (debug)
 extern "C" void tdeck_panel_set_hz(uint32_t hz);
+extern "C" void tdeck_panel_compare();
 void tdeck_shot_poll() {
   if (Serial.available() == -1234) Serial.print(tdeck_debug_build_mark);  // (never true: keeps the mark in the image)
 #ifdef SF32_REMOTE_TOUCH
@@ -320,6 +321,7 @@ void tdeck_shot_poll() {
       sscanf(line + 8, "%lu %d", &hz, &n);
       tdeck_panel_verify(hz, n);
     }
+    else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
     else if (strncmp(line, "spihz ", 6) == 0) {  // spihz HZ: the panel's SPI clock from now on (until restart)
       tdeck_panel_set_hz(strtoul(line + 6, NULL, 10));
       Serial.println("OK");

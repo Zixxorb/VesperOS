@@ -4,6 +4,8 @@
 #pragma once
 #include <Arduino.h>
 #include <stdint.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 typedef int rt_err_t;
 typedef uint32_t rt_tick_t;
@@ -34,19 +36,24 @@ static inline rt_err_t rt_thread_delay(rt_tick_t t) { delay(t); return RT_EOK; }
 static inline rt_err_t rt_thread_mdelay(int32_t ms) { delay(ms); return RT_EOK; }
 #define rt_kprintf(...) Serial.printf(__VA_ARGS__)
 
-// A semaphore without threads: the panel sends synchronously, so a "send done" is always
-// released before anyone waits for it.
-struct rt_semaphore { volatile int value; };
-static inline rt_err_t rt_sem_init(struct rt_semaphore* s, const char*, uint32_t v, uint8_t) { s->value = v; return RT_EOK; }
-static inline rt_err_t rt_sem_release(struct rt_semaphore* s) { s->value++; return RT_EOK; }
-static inline rt_err_t rt_sem_trytake(struct rt_semaphore* s) {
-  if (s->value <= 0) return RT_ETIMEOUT;
-  s->value--;
+// A semaphore: the panel's "send done" (SF32Display's s_flush_done). The panel sends in a task
+// on the other core (TDeckPanel.cpp: the next frame is drawn meanwhile), so a real one (FreeRTOS).
+struct rt_semaphore { SemaphoreHandle_t h; };
+static inline rt_err_t rt_sem_init(struct rt_semaphore* s, const char*, uint32_t v, uint8_t) {
+  if (!s->h) s->h = xSemaphoreCreateCounting(16, 0);  // (begin() may run twice: made once)
+  while (xSemaphoreTake(s->h, 0) == pdTRUE) {}
+  while (v--) xSemaphoreGive(s->h);
   return RT_EOK;
 }
-static inline rt_err_t rt_sem_take(struct rt_semaphore* s, int32_t) { return rt_sem_trytake(s); }
+static inline rt_err_t rt_sem_release(struct rt_semaphore* s) { if (s->h) xSemaphoreGive(s->h); return RT_EOK; }
+static inline rt_err_t rt_sem_trytake(struct rt_semaphore* s) {
+  return s->h && xSemaphoreTake(s->h, 0) == pdTRUE ? RT_EOK : RT_ETIMEOUT;
+}
+static inline rt_err_t rt_sem_take(struct rt_semaphore* s, int32_t ms) {  // (ticks = ms: 1000 Hz)
+  return s->h && xSemaphoreTake(s->h, ms < 0 ? portMAX_DELAY : (TickType_t)ms) == pdTRUE ? RT_EOK : RT_ETIMEOUT;
+}
 static inline rt_err_t rt_sem_control(struct rt_semaphore* s, int cmd, void*) {
-  if (cmd == RT_IPC_CMD_RESET) s->value = 0;
+  if (cmd == RT_IPC_CMD_RESET && s->h) while (xSemaphoreTake(s->h, 0) == pdTRUE) {}
   return RT_EOK;
 }
 
