@@ -60,14 +60,29 @@ MORE = (
     "🚗🚕🚙🚌🚓🚑🚒🚚🚜🏍🛵🚲🚨🚦🚧⛽✈🚁⛵🚢⚓🏔⛰🏕⛺🏖🏝🏜🌋🏡🏢🏭🏥🏫🌉🌁"
     "⚽🏀🏈⚾🎾🏐🎱🏓⛳🎣🏆🥇🥈🥉🏅🎯🎲🎮🧩🎨🎬🎤🎧🎸🎹🥁🎺🎷🎻"
 )
+# Joined emoji (ZWJ sequences), each one picture: the LGBT+ ones (the user's request, 2026-12-01).
+# "s" + its number; cp 0xE00000 + the number; SF32Display matches them (sf32_emoji_seq: the code
+# points without the joiners and variation selectors). Longest first.
+SEQS = ["👩‍❤️‍💋‍👩", "👨‍❤️‍💋‍👨", "👩‍❤️‍👩", "👨‍❤️‍👨", "👩‍👩‍👦", "👨‍👨‍👦", "🏳️‍⚧️", "🏳️‍🌈"]
+LGBT = "⚧👭👬👫💑💏👩👨🧑"  # (single code points: ahead of MORE, so the limit never cuts them; the people too)
 FLAGS = "US CA MX GB IE DE FR NL BE ES PT IT CH AT SE NO DK FI PL CZ UA JP KR CN TW IN AU NZ BR AR ZA PH SG HK".split()
 
+def is_seq(e):
+    return e.startswith("s") and e[1:].isdigit()
+
+def seq_cps(q):
+    return [ord(c) for c in SEQS[q] if c not in "\ufe0f\u200d"]
+
 def key(e):
-    """the code point as sf32_emoji_cp holds it (a flag: 0xF0 then its two letters)"""
+    """the code point as sf32_emoji_cp holds it (a flag: 0xF0 then its two letters; a sequence: 0xE0...)"""
+    if is_seq(e):
+        return 0xE00000 + int(e[1:])
     return (0xF00000 | (ord(e[1]) << 8) | ord(e[2])) if e.startswith("f") and len(e) == 3 and e[1:].isupper() else int(e, 16)
 
 def chars(e):
     """the emoji's text, for the font"""
+    if is_seq(e):
+        return SEQS[int(e[1:])]
     if e.startswith("f") and len(e) == 3 and e[1:].isupper():
         return "".join(chr(0x1F1E6 + ord(ch) - 65) for ch in e[1:])
     c = chr(int(e, 16))
@@ -87,14 +102,14 @@ def full_list():
     out = list(EMOJI)
     have = set(key(e) for e in out)
     extra = []
-    for ch in MORE:
+    for ch in LGBT + MORE:
         if ch in "\ufe0f\u200d":
             continue
         e = "%x" % ord(ch)
         if key(e) not in have:
             have.add(key(e))
             extra.append(e)
-    flags = ["f" + c for c in FLAGS]
+    flags = ["f" + c for c in FLAGS] + ["s%d" % q for q in range(len(SEQS))]
     room = MAX - len(out) - len(flags)
     return out + flags + extra[:room]
 
@@ -153,6 +168,11 @@ def main():
            f"#define SF32_EMOJI_PX {PX}",
            "static const uint32_t sf32_emoji_cp[SF32_EMOJI_N] = {"]
     out += ["  " + ", ".join("0x%x" % key(e) for e in LIST[i:i + 10]) + "," for i in range(0, len(LIST), 10)]
+    out += ["};", "// joined emoji: picture sf32_emoji_cp == 0xE00000 + row; its code points, joiners and variation",
+            "// selectors left out (SF32Display.cpp matches them)",
+            f"#define SF32_EMOJI_SEQ_N {len(SEQS)}",
+            "static const uint32_t sf32_emoji_seq[SF32_EMOJI_SEQ_N][5] = {"]
+    out += ["  {" + ", ".join("0x%x" % c for c in seq_cps(q)) + "}," for q in range(len(SEQS))]
     out += ["};", "static const uint16_t sf32_emoji_rgb[] = {"]
     out += ["  " + ",".join(f"0x{v:04x}" for v in rgb[i:i + 24]) + "," for i in range(0, len(rgb), 24)]
     out += ["};", "static const uint8_t sf32_emoji_a[] = {"]

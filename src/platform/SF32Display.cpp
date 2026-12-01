@@ -1682,6 +1682,33 @@ static const char* plain_for(uint32_t cp) {
   return NULL;
 }
 
+// a joined emoji (gen_emoji.py's SEQS: the rainbow and transgender flags, couples, families) starting
+// with `first`, the rest at `s`: its picture's index (and the bytes after `first` it takes), or -1.
+// Variation selectors (U+FE0F) may come after any part, a joiner (U+200D) between the parts.
+static int emoji_seq_match(const unsigned char* s, uint32_t first, int* used) {
+  for (int q = 0; q < SF32_EMOJI_SEQ_N; q++) {
+    const uint32_t* seq = sf32_emoji_seq[q];
+    if (seq[0] != first) continue;
+    int at = 0;
+    bool ok = true;
+    uint32_t c;
+    int m;
+    while ((m = utf8_decode(s + at, &c)) && c == 0xFE0F) at += m;
+    for (int k = 1; k < 5 && seq[k] && ok; k++) {
+      m = utf8_decode(s + at, &c);
+      if (!m || c != 0x200D) { ok = false; break; }
+      at += m;
+      m = utf8_decode(s + at, &c);
+      if (!m || c != seq[k]) { ok = false; break; }
+      at += m;
+      while ((m = utf8_decode(s + at, &c)) && c == 0xFE0F) at += m;
+    }
+    if (!ok) continue;
+    for (int e = 0; e < SF32_EMOJI_N; e++) if (sf32_emoji_cp[e] == 0xE00000u + (uint32_t)q) { *used = at; return e; }
+  }
+  return -1;
+}
+
 void SF32Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) {
   size_t j = 0;
   const unsigned char* s = (const unsigned char*)src;
@@ -1707,6 +1734,15 @@ void SF32Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest
       continue;
     }
     i += n;
+    if (cp == 0x1F3F3 || cp == 0x1F468 || cp == 0x1F469) {  // maybe a joined emoji with its own picture
+      int used = 0, e = emoji_seq_match(s + i, cp, &used);
+      if (e >= 0) {
+        i += used;
+        if (j + 2 < dest_size) { dest[j++] = (char)(EMOJI_LEAD + (e >> 6)); dest[j++] = (char)(0x80 + (e & 63)); }
+        else j = dest_size - 1;
+        continue;
+      }
+    }
     if (cp == 0x200D) {  // zero width joiner: an emoji sequence (family, ...) is one picture
       uint32_t next;
       int m = utf8_decode(s + i, &next);

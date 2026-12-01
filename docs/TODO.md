@@ -9,9 +9,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   own); the page, Add by name (T-Deck), None, the list; a typed name's key = SHA-256("#name")[:16]
   in /prefs.json, as repeaters work it out. Find nearby run live on the T-Deck (the user's OK):
   6 regions from the repeaters in range: us, us-east, us-southeast, us-tn, us-tn-cha, us-tn-east
-  (nested names; a repeater passes a scoped flood only for a region on its own list). **Still to
-  do:** whether they pass unscoped floods (the new "Unscoped" row: another search, the user's
-  OK); the user's choice of region (left None); the SF32 after its flash. Later maybe: a per-channel region (MeshCore has none
+  (nested names; a repeater passes a scoped flood only for a region on its own list). A second
+  search: 1 of 1 repeater answered, "Unscoped: passed" (it passes unscoped floods too). The user:
+  companions stay on None for now. Left: the SF32 after its flash. Later maybe: a per-channel region (MeshCore has none
   yet: its "TODO: have per-channel send_scope"), the region on the Radio page.
 - **SF32: flash** with everything since 0e33e0b (menus after Back, mentions, the circle emoji,
   the contact-save timing).
@@ -115,7 +115,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   the rest drawn from the Noto Color Emoji font (faces, hearts, hands, status, weather, tech,
   nature, food, travel, play; no religious symbols); 36 country flags as pictures, any other flag
   as its two letters ("IS"); keycaps as their digit. 2-byte codes widened to lead 0xF5-0xFF (704).
-  Left: joined sequences (families, the rainbow flag) still show their first emoji; an optional
+  Joined emoji: the LGBT+ ones (the user's request): the rainbow and transgender flags, couples
+  and kisses (two women, two men), families (two mums, two dads), plus ⚧ 👭 👬 👫 💑 💏 and the
+  single 👩 👨 🧑 (632 in all). Other joined ones still show their first part; an optional
   SD-card pack (wadamesh's idea) only if the 704 run out.
 - **Nearest city from GPS** (offline, a small table): the GPS page, the coverage log.
 - **Offline maps** (if maps happen): PNG tiles / PMTiles on the SD card.
