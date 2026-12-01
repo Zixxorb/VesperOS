@@ -34,9 +34,23 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   by rsync.
 - **Battery A/B run** (optional). The `tdeck_power_ab` firmware while unplugged, to measure what
   the power savings give.
-- **GPS: a fix by a window.** The driver, sleep and page are tested indoors (no fix there): the
-  clock from GPS and the shown position still need a real fix.
+- **GPS:** a fix indoors at last (2026-12-01: 4 satellites used of 8 heard, the page showing a
+  position). Still to check: the clock taken from GPS (Wi-Fi set it first here) and the fix while
+  moving (a drive, with the coverage log).
 - **Maps.** Undecided; the GPS is the groundwork.
+- **Swipe-down menu as quick settings, like a phone's** (user's request, 2026-12-01). Today it's a
+  list (Flashlight, Screen off, Low power, Reboot / off, Send SOS). Instead: a brightness slider
+  across the top, then tiles that toggle with one tap and show their state in colour: Flashlight,
+  Bluetooth, Wi-Fi, Low power, Do not disturb, Sound, GPS (T-Deck Plus), keyboard light; Screen off
+  and Reboot / off as a row at the bottom. Send SOS kept apart and deliberate (its own red row,
+  hold to start, never a tile among the toggles). T-Deck first (320x240: 3-4 tiles a row); the
+  SF32 version after, if it fits its screen.
+- **T-Deck screen speed** (looked at 2026-12-01, not measured): the shared screen code reaches the
+  T-Deck's panel through a thin layer (a function call per frame: no real cost). The cost is in
+  sending the pixels: SPI at 40 MHz (a full frame ~31 ms at the least), the CPU converting each
+  chunk and then waiting for it to go out. Measure frame times first; then try overlapping the
+  two with DMA (convert the next chunk while one is sent) and a faster SPI clock for the panel
+  (the ST7789 is often run at 60-80 MHz; the bus is shared with the LoRa radio and microSD).
 
 ## Speed, memory and storage (the T-Deck first: its features are growing)
 

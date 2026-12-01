@@ -40,6 +40,9 @@ the history. From a new-message banner or the message view, **Enter** replies.
   passed ("2:14 PM", "Yesterday 2:14 PM", "Mon 2:14 PM", "Nov 28 2:14 PM"). Mentions show as
   "@name" (the app sends "@[name]"); a channel writer's name is in the accent colour.
 - A contact's card (Nodes page, tap a node) has **Message** beside Battery: its conversation.
+  In a conversation, tap a sender's message (a channel), or the title or their message (a DM),
+  for their card; Back returns to the conversation. Someone heard on a channel who isn't in your
+  contacts: "Not in your contacts".
 - Waking the screen within 5 minutes carries on where it was (a conversation with something typed
   in it: always); later, the Clock. (The SF32: 10 seconds.)
 - A DM shows *sent*, then *delivered* when the other node's ack comes back; without one it's

@@ -285,7 +285,7 @@ class ConversationScreen : public UIScreen {
   char _buf[CONV_TEXT] = "";
   int _scroll = 0;             // lines up from the newest
   // the history, wrapped into lines (rebuilt when it changes)
-  struct Line { char text[56]; uint8_t kind, pre; };  // kind: 0 theirs, 1 a channel writer's first line (pre: the name's length), 2 ours, 3 a status, 4 a time
+  struct Line { char text[56]; uint8_t kind, pre; char who[24]; };  // who: a channel message's writer (a tap: their card)  // kind: 0 theirs, 1 a channel writer's first line (pre: the name's length), 2 ours, 3 a status, 4 a time
   Line* _lines = nullptr;
   int _nlines = 0;
   bool _dirty = true;
@@ -352,6 +352,7 @@ class ConversationScreen : public UIScreen {
     Line& L = _lines[_nlines++];
     L.kind = 4;
     L.pre = 0;
+    L.who[0] = 0;
     if (!tsKnown(now) || day == today || day > today) snprintf(L.text, sizeof(L.text), "%s", hm);
     else if (day == today - 1) snprintf(L.text, sizeof(L.text), "Yesterday %s", hm);
     else if (day > today - 7) snprintf(L.text, sizeof(L.text), "%s %s", DAYS[tm.tm_wday], hm);
@@ -407,6 +408,7 @@ class ConversationScreen : public UIScreen {
         if (!prev_ts || r.ts >= prev_ts + 15 * 60 || new_day) timeLine(r.ts);
         prev_ts = r.ts;
       }
+      int from_line = _nlines;
       if (r.out) {
         wrapInto(d, r.text, 2, W - 16, NULL);
         static const char* const ST[] = {"", "sending...", "sent", "delivered", "no reply", "not sent"};
@@ -422,8 +424,11 @@ class ConversationScreen : public UIScreen {
       } else {
         wrapInto(d, r.text, 0, W, NULL);
       }
+      for (int k = from_line; k < _nlines; k++) snprintf(_lines[k].who, sizeof(_lines[k].who), "%s", r.out ? "" : r.sender);
     }
   }
+  int _drawn_first = 0, _drawn_y0 = 0, _drawn_end = 0;  // the lines on screen (render): taps
+  static const int LINE_H = 11, LIST_TOP = 26;
 
 public:
   ConversationScreen(UITask* task) : _task(task) {}
@@ -466,6 +471,9 @@ public:
     int first = _nlines - rows - _scroll;
     if (first < 0) first = 0;
     int y = BOTTOM - LH * (_nlines - first - _scroll < rows ? _nlines - first - _scroll : rows);
+    _drawn_first = first;
+    _drawn_y0 = y;
+    _drawn_end = _nlines - _scroll;
     for (int i = first; i < _nlines - _scroll && y < BOTTOM; i++, y += LH) {
       const Line& L = _lines[i];
       if (L.kind == 2) { d.setColor(THEME_ACCENT); d.drawTextRightAlign(UI_RX(122), y, L.text); }
@@ -503,6 +511,31 @@ public:
     if (g_conv_open_at) { Serial.printf("CONVTIME drawn %lu ms after the tap\n", millis() - g_conv_open_at); g_conv_open_at = 0; }
 #endif
     return 500;
+  }
+
+  // a tap: on a writer's message (a channel), their message or the title (a DM): their card.
+  // Not a contact (heard on a channel, never advertised to us): a note.
+  void handleTap(int x, int y) {
+    if (_ci < 0 || !s_convs || !s_convs[_ci].used) return;
+    const Conv& c = s_convs[_ci];
+    const Line* L = nullptr;
+    if (y >= _drawn_y0 && y < 102) {
+      int i = _drawn_first + (y - _drawn_y0) / LINE_H;
+      if (i >= 0 && i < _drawn_end && i < _nlines) L = &_lines[i];
+    }
+    ContactInfo* who = nullptr;
+    if (L && L->who[0]) {  // a channel writer: their contact, by name
+      ContactsIterator it = the_mesh.startContactsIterator();
+      ContactInfo ci;
+      while (it.hasNext(&the_mesh, ci)) {
+        if (strcmp(ci.name, L->who) == 0) { who = the_mesh.lookupContactByPubKey(ci.id.pub_key, PUB_KEY_SIZE); break; }
+      }
+      if (!who) { _task->showAlert("Not in your contacts", 1200); return; }
+    } else if (!c.chan && (y < LIST_TOP - 2 || (L && (L->kind == 0 || L->kind == 1)))) {
+      who = convContact(_ci);
+      if (!who) { _task->showAlert("Not in your contacts", 1200); return; }
+    }
+    if (who) _task->openNodeCardFrom(*who, this);
   }
 
   bool handleInput(char c) override {
@@ -1019,8 +1052,14 @@ bool UITask::msgAction(uint8_t act) {
 }
 
 void UITask::msgOpenContact(const ContactInfo& c) {  // a contact's card > Message (back: the page under the card)
+  _card_return = NULL;
   int ci = convFind(false, c.id.pub_key, c.name, true);
   if (ci < 0) { showAlert("Couldn't open it", 1200); return; }
   openConversation(ci, true);
+}
+bool UITask::msgConvTap(int x, int y) {  // a tap in a conversation (touch routing)
+  if (!conv_screen || curr != conv_screen) return false;
+  ((ConversationScreen*)conv_screen)->handleTap(x, y);
+  return true;
 }
 #endif  // VESPER_TDECK

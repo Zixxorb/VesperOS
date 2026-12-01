@@ -1066,13 +1066,19 @@ private:
 };
 
 void UITask::openFriends() {
+  _card_return = NULL;
   if (!friends_screen) friends_screen = new FriendsScreen(this);
   ((FriendsScreen*)friends_screen)->reset();
   _menu_return = NULL;
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
   setCurrScreen(friends_screen);
 }
+void UITask::openNodeCardFrom(const ContactInfo& c, UIScreen* back_to) {
+  openNodeCard(c);
+  _card_return = back_to;
+}
 void UITask::openNodeCard(const ContactInfo& c) {  // a node's card by itself (from the Nodes page)
+  _card_return = NULL;
   if (!friends_screen) friends_screen = new FriendsScreen(this);
   ((FriendsScreen*)friends_screen)->reset();
   ((FriendsScreen*)friends_screen)->openCard(c, true);
@@ -1082,5 +1088,6 @@ void UITask::openNodeCard(const ContactInfo& c) {  // a node's card by itself (f
 }
 void UITask::closeFriends() {
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
+  if (_card_return) { UIScreen* s = _card_return; _card_return = NULL; setCurrScreen(s); return; }  // (opened from a conversation)
   setCurrScreen(home);
 }

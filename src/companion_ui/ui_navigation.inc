@@ -1008,6 +1008,9 @@ void UITask::handleTouchMenus() {
   bool editor = isRadioScreen() || curr == theme_screen || curr == about_screen || curr == logs_screen ||
                 curr == tz_screen || curr == hour_screen || curr == sos_screen ||
                 curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen || curr == msg_preview;
+#ifdef VESPER_TDECK
+  editor = editor || (conv_screen && curr == conv_screen);  // (a conversation: a tap is a tap (a sender's card), never a click)
+#endif
   touch_input.setDirectTaps(curr == menu || editor || page_taps);
   if (_drag_on && (curr != home || _display == NULL || !_display->isOn())) {
     _drag_on = false;  // something else took over mid-drag: the next frame draws what's current
@@ -1201,6 +1204,11 @@ void UITask::handleTouchMenus() {
     ((TimezoneScreen*)tz_screen)->handleTap(x, y);
   } else if (curr == hour_screen) {
     ((HourScreen*)hour_screen)->handleTap(x, y);
+#ifdef VESPER_TDECK
+  } else if (curr == conv_screen) {
+    msgConvTap(x, y);  // a sender: their card
+    _next_refresh = 0;
+#endif
   } else if (curr == friends_screen) {
     if (!((FriendsScreen*)friends_screen)->handleTap(x, y)) closeFriends();  // a friend: its card; a card: Battery, or back
     _next_refresh = 0;

@@ -321,6 +321,8 @@ public:
   void closeScan();
   void openFriends();  // the Starlits of the nodes heard (ui_pet.inc)
   void openNodeCard(const ContactInfo& c);  // one node's card (ui_pet.inc)
+  void openNodeCardFrom(const ContactInfo& c, UIScreen* back_to);  // the same, Back returning to back_to (a conversation)
+  UIScreen* _card_return = NULL;  // (openNodeCardFrom: where the card's Back goes)
   void closeFriends();
   void openQr();   // share this node's contact as a QR code (ui_qr.inc)
   void closeQr();
@@ -403,6 +405,7 @@ public:
   void msgSend();
   bool msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread);
   void msgOpenContact(const ContactInfo& c);  // a contact's card > Message: its conversation
+  bool msgConvTap(int x, int y);  // a tap in a conversation: a sender's card
   void msgsLoop();
   void msgsMarkAllRead();
   int msgConvForPreview(const char* origin_name, bool chan);
