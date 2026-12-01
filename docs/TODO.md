@@ -7,9 +7,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Regions: built 2026-12-01 (both boards), Settings > Mesh > Region.** Checked: every send of
   ours goes through MeshCore's scoped path (messages, SOS, bot, requests; adverts as MeshCore's
   own); the page, Add by name (T-Deck), None, the list; a typed name's key = SHA-256("#name")[:16]
-  in /prefs.json, as repeaters work it out. **Still to do:** Find nearby live (transmits: a
-  zero-hop discovery and a question to each repeater; the user's OK first), on the SF32 after its
-  flash; which regions ChattaMesh uses. Later maybe: a per-channel region (MeshCore has none
+  in /prefs.json, as repeaters work it out. Find nearby run live on the T-Deck (the user's OK):
+  6 regions from the repeaters in range: us, us-east, us-southeast, us-tn, us-tn-cha, us-tn-east
+  (nested names; a repeater passes a scoped flood only for a region on its own list). **Still to
+  do:** whether they pass unscoped floods (the new "Unscoped" row: another search, the user's
+  OK); the user's choice of region (left None); the SF32 after its flash. Later maybe: a per-channel region (MeshCore has none
   yet: its "TODO: have per-channel send_scope"), the region on the Radio page.
 - **SF32: flash** with everything since 0e33e0b (menus after Back, mentions, the circle emoji,
   the contact-save timing).

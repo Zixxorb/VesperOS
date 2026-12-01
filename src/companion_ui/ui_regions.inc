@@ -115,7 +115,7 @@ static struct RegionScan {
   uint8_t keys[REGION_ASK_MAX][PUB_KEY_SIZE];
   uint32_t tags[REGION_ASK_MAX];       // each question's tag (its answer's)
   uint8_t n_keys, next, answered, found_new;
-  bool any;                            // a repeater said "*": unscoped floods pass too
+  uint8_t star;                        // answers with "*": the repeater passes unscoped floods too
 } s_rscan = {};
 
 static bool regionScanStart() {
@@ -172,14 +172,14 @@ static bool regionScanAnswer(uint32_t tag, const uint8_t* data, uint8_t len) {
   if (i >= s_rscan.n_keys) return false;
   s_rscan.tags[i] = 0;  // (one answer each)
   s_rscan.answered++;
-  if (len <= 4) return true;  // (its clock only: no regions)
+  if (len <= 4) return true;  // (its clock only: no regions, and no "*")
   char list[160];
   int n = len - 4 < (int)sizeof(list) - 1 ? len - 4 : (int)sizeof(list) - 1;
   memcpy(list, data + 4, n);
   list[n] = 0;
   bool changed = false;
   for (char* name = strtok(list, ","); name; name = strtok(NULL, ",")) {
-    if (strcmp(name, "*") == 0) { s_rscan.any = true; continue; }
+    if (strcmp(name, "*") == 0) { s_rscan.star++; continue; }
     if (regionsAdd(name)) { s_rscan.found_new++; changed = true; }
   }
   if (changed) regionsSave();
@@ -235,6 +235,12 @@ void UITask::buildRegionMenu(MenuScreen& m) {
   for (int i = 0; i < s_regions.n; i++) m.add(s_regions.names[i], ACT_REGION_USE + i, strcmp(s_regions.names[i], use) == 0 ? "in use" : "");
   regionScanText(v, sizeof(v));
   m.add("Find nearby", ACT_REGION_FIND, v);  // asks the repeaters within range
+  if (s_rscan.state == 3 && s_rscan.answered) {  // what the search found out about them
+    snprintf(v, sizeof(v), "%d of %d", s_rscan.answered, s_rscan.n_keys);
+    m.add("Answered", ACT_REGION_NONE_INFO, v);
+    // "*" in a repeater's list: it passes unscoped floods (what None sends) as well
+    m.add("Unscoped", ACT_REGION_NONE_INFO, s_rscan.star == s_rscan.answered ? "passed" : s_rscan.star ? "by some" : "not passed");
+  }
 #ifdef VESPER_TDECK
   m.add("Add by name", ACT_REGION_ADD);
 #endif
