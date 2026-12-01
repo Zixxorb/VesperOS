@@ -43,8 +43,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   across the top, then tiles that toggle with one tap and show their state in colour: Flashlight,
   Bluetooth, Wi-Fi, Low power, Do not disturb, Sound, GPS (T-Deck Plus), keyboard light; Screen off
   and Reboot / off as a row at the bottom. Send SOS kept apart and deliberate (its own red row,
-  hold to start, never a tile among the toggles). T-Deck first (320x240: 3-4 tiles a row); the
-  SF32 version after, if it fits its screen.
+  hold to start, never a tile among the toggles). **SF32 first** (the user's choice,
+  2026-12-01): its small square screen sets the layout (2-3 tiles a row, big enough for a finger,
+  more than one screen of tiles if needed); then the T-Deck (320x240: 3-4 a row, plus GPS and the
+  keyboard light).
 - **T-Deck screen speed** (looked at 2026-12-01, not measured): the shared screen code reaches the
   T-Deck's panel through a thin layer (a function call per frame: no real cost). The cost is in
   sending the pixels: SPI at 40 MHz (a full frame ~31 ms at the least), the CPU converting each
