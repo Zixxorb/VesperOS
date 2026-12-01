@@ -1133,7 +1133,8 @@ void UITask::loop() {
 #ifdef TDECK_SHOT
   g_where = "ble";
 #endif
-  tdeck_ble.loop();  // advertising: fast for a moment after a phone leaves, then slow
+  tdeck_ble.setPin(the_mesh.getBLEPin());  // (the pairing window's real PIN)
+  tdeck_ble.loop();  // advertising: fast for a moment after a phone leaves, then slow; the pairing window
   // a keyboard key (typing included; not the trackball): the tap sound, as a touch has, while
   // the screen is on (a key that wakes it is silent, as a waking touch is)
   if (tdeckTakeKeyPress() && tapSnd() && !_aod && _display && _display->isOn()) sound.tap(tapSnd(), tapVolume());

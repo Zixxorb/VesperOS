@@ -36,6 +36,7 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include "SF32SDCard.h"
 
 #include "TDeckColor.h"
+#include <esp_ota_ops.h>
 #include "target.h"
 #include <Wire.h>
 
@@ -225,6 +226,22 @@ void tdeck_shot_poll() {
         Serial.printf("FSOPEN %s %s %lu us\n", line + 7, ok ? "ok" : "missing", t1 - t0);
       }
       Serial.println("END");
+    }
+    else if (strcmp(line, "otastate") == 0) {  // the running slot, its rollback state, the last rolled-back one
+      const esp_partition_t* run = esp_ota_get_running_partition();
+      esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
+      esp_err_t e = run ? esp_ota_get_state_partition(run, &st) : ESP_FAIL;
+      const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
+      Serial.printf("OTASTATE running %s state %d (err %d; 0 new, 1 pending verify, 2 valid, 3 invalid, 4 aborted, -1 undefined) last invalid %s\n",
+                    run ? run->label : "?", (int)st, (int)e, bad ? bad->label : "none");
+      Serial.println("END");
+    }
+    else if (strcmp(line, "otatest") == 0) {  // boot the other slot as an update on trial (what an OTA does at its end)
+      const esp_partition_t* next = esp_ota_get_next_update_partition(NULL);
+      esp_err_t e = next ? esp_ota_set_boot_partition(next) : ESP_FAIL;
+      Serial.printf("OTATEST boot %s: err %d; restarting\n", next ? next->label : "?", (int)e);
+      Serial.flush();
+      if (e == ESP_OK) { delay(200); ESP.restart(); }
     }
     else if (strncmp(line, "gpsfake ", 8) == 0) { sensors.fakeFix(line[8] == '1'); Serial.println("OK"); }
     else if (strcmp(line, "sdflush") == 0) { tdeck_sd_flush_now = true; Serial.println("OK"); }

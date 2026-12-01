@@ -10,6 +10,43 @@
 #include "target.h"
 #include "SF32TouchInput.h"
 #include "TDeckBLE.h"
+#include <esp_ota_ops.h>
+
+// ---- a firmware update on trial (rollback) ----
+// The bootloader (this core's: CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) boots a newly updated firmware
+// as "pending verify", and if it restarts before it's marked good, goes back to the previous one.
+// The Arduino core marks every firmware good the moment it starts (initArduino), so a crash a few
+// seconds in was never caught. Here it isn't marked at start-up (verifyRollbackLater), but after
+// OTA_TRIAL_MS of running (the mesh, the UI loop and the radio going): an update that crashes or
+// hangs (the watchdog) before then comes back as the firmware before it, by itself.
+// (A USB flash writes boot_app0: no trial, nothing to roll back to.)
+#define OTA_TRIAL_MS 60000UL
+extern "C" bool verifyRollbackLater() { return true; }
+
+static void otaCheckRolledBack(TDeckBoard& b) {  // at start-up: the last update rolled back? (logged once)
+  const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
+  if (!bad) return;
+  uint8_t sha[32];
+  if (esp_partition_get_sha256(bad, sha) != ESP_OK) return;
+  uint8_t seen[8] = {};
+  File f = SPIFFS.open("/vesper_ota", "r");  // (the rolled-back image's hash, once it's been logged)
+  if (f) { f.read(seen, 8); f.close(); }
+  if (memcmp(seen, sha, 8) == 0) return;
+  b.logEvent("Update rolled back: it crashed", bad->label);
+  if (File w = SPIFFS.open("/vesper_ota", "w")) { w.write(sha, 8); w.close(); }
+}
+
+static void otaConfirmLoop(TDeckBoard& b) {  // after the trial: an update on trial marked good
+  static bool done = false;
+  if (done || millis() < OTA_TRIAL_MS) return;
+  done = true;
+  const esp_partition_t* run = esp_ota_get_running_partition();
+  esp_ota_img_states_t st;
+  if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    b.logEvent("Update confirmed", run->label);
+  }
+}
 
 #define ON_HOLD_MS 1000  // powered off: the trackball held this long turns it on
 
@@ -45,8 +82,31 @@ static void checkPowerOnHold() {
 }
 
 static bool storageOnUsb() { return board.isExternalPowered(); }
-static void storageNote(const char* title, const char* line) {  // (the screen isn't up yet: serial)
+// The storage check's messages ("Storage problem", "Updating storage", "plug in USB"): on USB serial
+// and on the screen, which isn't up yet at this point of start-up (MeshCore starts it later): brought
+// up here. Without it a T-Deck stopped by the check (a first install over another firmware, say)
+// looked dead.
+static void storageNote(const char* title, const char* line) {
   Serial.printf("%s: %s\n", title, line);
+  static bool up = false, tried = false;
+  if (!tried) { tried = true; up = display.begin(); if (up) display.turnOn(); }
+  if (!up) return;
+  bool problem = strstr(title, "problem") != NULL;
+  display.startFrame();
+  display.setSquareLayout(true);  // (the full screen: startFrame sets the narrow layout each frame, as the UI knows)
+  display.setTextSize(2);
+  display.setColor(problem ? UIColor::warning_txt : UIColor::primary_txt);
+  display.drawTextCentered(display.width() / 2, 18, title);
+  display.setTextSize(1);
+  display.setColor(UIColor::primary_txt);
+  display.setCursor(8, 46);
+  display.printWordWrap(line, display.width() - 16);
+  if (problem) {
+    display.setColor(UIColor::secondary_txt);
+    display.setCursor(8, 92);
+    display.printWordWrap("Nothing was changed or started. To start fresh: erase and flash again (FLASHING-TDECK.md).", display.width() - 16);
+  }
+  display.endFrame();
 }
 
 void TDeckBoard::begin() {
@@ -142,7 +202,12 @@ void TDeckBoard::loop() {
       logEvent("Storage: new LittleFS");
     }
     checkBattery(true);
+    otaCheckRolledBack(*this);
   }
+  otaConfirmLoop(*this);
+#ifdef TDECK_CRASH_TEST  // (a test build: crashes 10 s in, so an update to it should roll back)
+  if (millis() > 10000) { Serial.println("CRASH TEST: abort"); Serial.flush(); abort(); }
+#endif
   if (millis() - _batt_check_at >= BATT_CHECK_MS) checkBattery(false);
   {  // internal RAM running short (Wi-Fi drops packets under ~10 KB: 2026-11-30): once per start, in
      // the event log, with the lowest seen (Settings > Logs; the remote's `log`)

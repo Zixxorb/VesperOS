@@ -154,16 +154,27 @@ static bool freshLittleFS() {
   return true;
 }
 
+#ifdef TDECK_SHOT
+void tdeck_shot_poll();  // TDeckRemote.cpp: screenshots over USB (debug builds)
+#endif
 static void stop(const char* why, TDeckStorageNote note) {
   for (;;) {  // never on to MeshCore (see the top)
     Serial.printf("STORAGE STOPPED: %s. Nothing was started; the PC has copies (board-logs/).\n", why);
     if (note) note("Storage problem", why);
-    delay(3000);
+    for (int i = 0; i < 300; i++) {  // 3 s (debug builds: screenshots answered meanwhile)
+#ifdef TDECK_SHOT
+      tdeck_shot_poll();
+#endif
+      delay(10);
+    }
   }
 }
 
 TDeckStorageResult tdeckStorageBegin(bool (*on_usb)(), TDeckStorageNote note) {
   TDeckStorageResult r = {};
+#ifdef TDECK_STORAGE_STOP_TEST  // (a test build: the stop screen, before anything is read or written)
+  stop("test: what a stop looks like (nothing is wrong)", note);
+#endif
   if (LittleFS.begin(false)) {
     if (LittleFS.exists(MARK)) return r;
     stop("LittleFS without its marker: a move that didn't finish", note);

@@ -18,9 +18,6 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **0 % on USB with no history.** A new node (or a factory reset) on USB shows 0 %: the T-Deck
   can't read its cell on USB and has no saved reading to start from. Show no % until one is
   known (unplugged once), instead of a misleading 0.
-- **"Storage problem" on the screen.** It's only printed to USB serial (the screen isn't up yet):
-  a T-Deck installed over another firmware without erasing just stays dark.
-- **Enforce the pairing window on the T-Deck** (as the SF32 does), not only show it.
 - **Logs:** the event log keeps 20 lines (a remote session's "connected" lines push out the rest);
   the SD events.log is flushed every 10 min, so a restart, crash or OTA loses the last minutes.
 - **Battery on USB:** "100 %" / "charged" is an estimate this hardware can't confirm; and the
@@ -64,8 +61,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Coverage log** (T-Deck Plus): every packet heard, with the GPS position, the repeater that
   sent it and its signal, as a CSV on the SD card, for a map of where each repeater reaches.
   (Built 2026-11-30, tested with a fake fix indoors: a real drive still to do.)
-- **Firmware update rollback**: a new firmware that crashes soon after starting goes back to the
-  old one by itself (the Wi-Fi update keeps the old one until the new is checked, but not after).
+- **Done 2026-12-01 (T-Deck safety):** update rollback (an update that restarts within its first
+  minute goes back to the firmware before it; tested with a build that crashes at 10 s); "Storage
+  problem" and the other storage-check messages on the screen; the pairing window enforced.
+  SF32: no rollback yet (its updates are USB / UART only, so there's no second slot to go back to).
 - **Tracker alerts**: an AirTag / Samsung / Tile tracker that keeps turning up near you ("following
   you"). Bluetooth scanning beside the phone link: the T-Deck's internal RAM is tight with Wi-Fi
   on; the SF32's Bluetooth stack would need checking.

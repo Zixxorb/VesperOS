@@ -89,6 +89,15 @@ void tdeckWatchPhone(TDeckPhoneTap tap) {
 
 void TDeckBLE::loop() {
   if (!bluetooth_interface.isEnabled()) { _adv_ms = 0; _was_connected = true; return; }
+  // the pairing window: the real PIN only while it's open (see TDeckBLE.h)
+  if (_pin) {
+    bool open = pairingOpen() || (millis() < 5UL * 60 * 1000 && esp_ble_get_bond_device_num() == 0);
+    if (open != _pin_live) {
+      uint32_t key = open ? _pin : 100000 + esp_random() % 900000;  // (closed: a random one nobody's shown)
+      esp_ble_gap_set_security_param(ESP_BLE_SM_SET_STATIC_PASSKEY, &key, sizeof(key));
+      _pin_live = open;
+    }
+  }
   bool conn = bluetooth_interface.isConnected();
   if (conn) { _was_connected = true; return; }  // (MeshCore stops advertising while connected)
   unsigned long now = millis();

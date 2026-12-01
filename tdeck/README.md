@@ -18,10 +18,11 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 
 - **Trackball**: roll to move (menus: up/down), press = button A. Powered off: hold it 1 s to
   start.
-- **Bluetooth**: Settings > Mesh > Bluetooth (on / off, Pair phone, Forget phones). The T-Deck
-  accepts a pairing whenever the PIN is right (shown by Pair phone; random at each restart unless a
-  fixed one is set in the app); the
-  SF32's pairing window isn't enforced here yet.
+- **Bluetooth**: Settings > Mesh > Bluetooth (on / off, Pair phone, Forget phones). A new phone
+  can pair only while Pair phone's 2-minute window is open (or in the first 5 minutes after
+  start-up while no phone is paired, as on the SF32); outside it the Bluetooth stack holds a
+  random PIN nobody is shown, so even the right PIN fails. Phones already paired reconnect as
+  always (their stored keys: no PIN).
 - **Keyboard**: Backspace = back. In a text field (Wi-Fi names and passwords) the keys type:
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
@@ -119,6 +120,13 @@ card, backup, reboot.)
   `../board-logs/`, then sends the firmware. The new firmware goes into the second program slot
   and is only started once it's complete and its SHA-256 matches; a debug build is refused (by
   the PC tool and again by the T-Deck), so the debug tools never reach it over Wi-Fi.
+  **Rollback:** the new firmware runs on trial for its first minute. If it crashes, hangs into a
+  watchdog restart, or is switched off in that minute, the T-Deck goes back to the firmware before
+  it by itself, and the event log says "Update rolled back: it crashed"; after the minute it's kept
+  ("Update confirmed"). A USB flash has no trial (there's nothing to go back to).
+- **If the storage check stops start-up** (a T-Deck flashed over another firmware without erasing,
+  say), the screen says "Storage problem" and why; nothing is changed. Erase and flash again
+  (FLASHING-TDECK.md).
 
 ## microSD card
 

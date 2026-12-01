@@ -6,8 +6,12 @@
 class TDeckBLE {
 public:
   bool forgetBonds();  // drop every paired phone; false: Bluetooth isn't on
-  // The pairing window (Settings > Bluetooth > Pair a phone): the PIN is shown while it's open.
-  // (Not enforced yet: MeshCore's ESP32 interface accepts a pairing any time.)
+  // The pairing window (Settings > Mesh > Bluetooth > Pair phone): a new phone can pair only while
+  // it's open, or in the first 5 minutes after start-up while no phone is paired (as the SF32).
+  // MeshCore's ESP32 interface sets its PIN once and accepts a pairing any time: outside the window
+  // the Bluetooth stack's PIN is a random one instead (loop()), so even the right PIN fails then.
+  // Phones already paired reconnect with their stored keys: never a PIN.
+  void setPin(uint32_t pin) { _pin = pin; }  // the real PIN (the UI: the_mesh.getBLEPin())
   void openPairing(unsigned long ms) { _pair_until = (millis() + ms) | 1; }
   bool pairingOpen() const { return _pair_until && (long)(_pair_until - millis()) > 0; }
   unsigned long pairingLeftMs() const { return pairingOpen() ? _pair_until - millis() : 0; }
@@ -23,6 +27,8 @@ private:
   bool _was_connected = true;      // (as if a phone just left: fast first)
   unsigned long _fast_until = 0;   // advertising fast until then
   uint16_t _adv_ms = 0;            // the interval set now (0: not set)
+  uint32_t _pin = 0;               // the real PIN (0: not known yet: nothing changed)
+  bool _pin_live = true;           // the stack holds the real PIN (MeshCore set it at start-up)
 };
 extern TDeckBLE tdeck_ble;
 bool bluetooth_connected();  // a phone is connected (MeshCore's interface)
