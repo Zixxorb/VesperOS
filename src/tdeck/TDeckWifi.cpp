@@ -2,6 +2,7 @@
 #include "TDeckWifi.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <SPIFFS.h>
 #include <esp_sntp.h>
 #include <HTTPClient.h>
@@ -108,7 +109,10 @@ static bool jsonInt(const String& j, const char* key, int* out) {
   *out = j.substring(i + k.length()).toInt();
   return true;
 }
-// the zone lookup (connected; at most ~3 s: once a day)
+// the zone lookup (connected; up to ~5 s, once a day): in a task of its own on core 0 (zoneTask:
+// 3.5 KB of stack, ~2.3 KB used, measured),
+// not the main loop, which runs the radio (measured 2026-12-01: 3.7 s stopped there)
+static volatile uint8_t s_zone_job = 0;  // 0 none, 1 asking, 2 answered, 3 no answer
 static void lookUpZone() {
   HTTPClient http;
   http.setConnectTimeout(2500);
@@ -119,12 +123,29 @@ static void lookUpZone() {
   http.end();
   char st[12] = "";
   if (!jsonText(body, "status", st, sizeof(st)) || strcmp(st, "success") != 0) {
-    board.logEvent("Wi-Fi zone: no answer");
+    s_zone_job = 3;  // (logged by the main loop: the log's file isn't this task's to write)
     return;
   }
   if (jsonText(body, "timezone", s_zone.name, sizeof(s_zone.name)) && jsonText(body, "countryCode", s_zone.cc, sizeof(s_zone.cc)) &&
       jsonInt(body, "offset", &s_zone.offset))
     s_zone.ready = true;
+  s_zone_job = 2;
+}
+static void zoneTask(void*) {
+  s_zone_job = 1;
+  lookUpZone();
+  if (s_zone_job == 1) s_zone_job = 3;  // (no request made)
+#ifdef TDECK_SHOT
+  Serial.printf("ZONETASK done (%d): stack left %u of 3584 bytes; internal free %u\n", s_zone_job,
+                (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+#endif
+  vTaskDelete(NULL);
+}
+static bool zoneStart() {  // false: couldn't (no RAM for the task, or one still asking)
+  if (s_zone_job == 1) return false;
+  s_zone_job = 1;
+  if (xTaskCreatePinnedToCore(zoneTask, "wifizone", 3584, NULL, 1, NULL, 0) != pdPASS) { s_zone_job = 0; return false; }
+  return true;
 }
 
 bool autoSync() { load(); return s_saved.auto_sync; }
@@ -132,7 +153,7 @@ void setAutoSync(bool on) { load(); s_saved.auto_sync = on; save(); }
 
 // ---- the radio, the scan, the sync ----
 
-enum State : uint8_t { IDLE, SCAN, SYNC_SCAN, CONNECT, NTP, HELD };
+enum State : uint8_t { IDLE, SCAN, SYNC_SCAN, CONNECT, NTP, ZONE, HELD };
 static State s_state = IDLE;
 static unsigned long s_at = 0;               // when this step began
 static bool s_list_wanted = false;           // "Add network" is showing the scan results
@@ -209,7 +230,7 @@ void hold(bool on) {
   s_hold_gap = 10000;
   if (!on && s_state == HELD) { radioOff(); s_state = IDLE; setStatus("Off"); }
 }
-bool connected() { return WiFi.status() == WL_CONNECTED && (s_state == HELD || s_state == NTP); }
+bool connected() { return WiFi.status() == WL_CONNECTED && (s_state == HELD || s_state == NTP || s_state == ZONE); }
 void ip(char* out, int n) { snprintf(out, n, "%s", WiFi.localIP().toString().c_str()); }
 
 void syncNow() {
@@ -250,7 +271,20 @@ static void fail(const char* why) {
   if (!s_fail_logged) { s_fail_logged = true; board.logEvent("Wi-Fi: failed", why); }  // (not every retry: the log keeps 20)
 }
 
+static bool loopStep();
 bool loop() {
+#ifdef TDECK_SHOT  // which step of the sync holds the main loop up (STALL wifi)
+  State before = s_state;
+  unsigned long t0 = millis();
+  bool r = loopStep();
+  unsigned long d = millis() - t0;
+  if (d > 50) Serial.printf("WIFISTEP state %d -> %d: %lu ms\n", (int)before, (int)s_state, d);
+  return r;
+#else
+  return loopStep();
+#endif
+}
+static bool loopStep() {
   unsigned long now = millis();
   switch (s_state) {
     case HELD:
@@ -325,15 +359,23 @@ bool loop() {
       s_last_ok = true;
       s_fail_logged = false;
       s_hold_gap = 10000;
-      if (!s_saved.no_zone) lookUpZone();
-      if (s_hold) s_state = HELD;  // remote access: stays connected
-      else { radioOff(); s_state = IDLE; }
       struct tm tmv;
       gmtime_r(&t, &tmv);
       char st[40];
       strftime(st, sizeof(st), "Clock set %H:%M UTC", &tmv);
       setStatus(st);
       board.logEvent("Clock set from Wi-Fi");
+      if (!s_saved.no_zone && zoneStart()) { s_state = ZONE; s_at = now; return true; }  // the zone, in the background
+      if (s_hold) s_state = HELD;  // remote access: stays connected
+      else { radioOff(); s_state = IDLE; }
+      return true;
+    }
+    case ZONE: {  // the zone lookup's task: answered, or given up on (its own timeouts: ~5 s)
+      if (s_zone_job == 1 && now - s_at < 12000) return false;
+      if (s_zone_job != 2) board.logEvent("Wi-Fi zone: no answer");
+      if (s_zone_job != 1) s_zone_job = 0;  // (still asking after 12 s: left to end by itself)
+      if (s_hold) s_state = HELD;
+      else { radioOff(); s_state = IDLE; }
       return true;
     }
   }

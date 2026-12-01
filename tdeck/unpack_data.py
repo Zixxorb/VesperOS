@@ -2,8 +2,9 @@
 """Unpack a saved copy of the T-Deck's data partition (board-logs/*/spiffs.bin, flash.sh) into a
 folder:   unpack_data.py spiffs.bin OUT_DIR
 
-LittleFS since 2026-11-29 (src/tdeck/TDeckStorage.cpp): read with littlefs-python
-(pip install littlefs-python; PlatformIO's mklittlefs is too old for the T-Deck's LittleFS).
+LittleFS since 2026-11-29 (src/tdeck/TDeckStorage.cpp): read with littlefs-python (in the
+tools' Python: tdeck/.tools-venv/bin/python unpack_data.py ..., made by flash.sh / tools_env.sh;
+PlatformIO's mklittlefs is too old for the T-Deck's LittleFS).
 Older copies are SPIFFS: PlatformIO's mkspiffs. The copies hold the node's private key
 (/identity): keep OUT_DIR out of anything shared."""
 import os

@@ -3,12 +3,13 @@
 #
 # First it saves the T-Deck's data partition (LittleFS: identity, contacts, channels, settings)
 # to ../board-logs/ (save_data.py: before every flash, reading only the 4 KB blocks changed since the
-# newest copy, seconds to a minute), like the SF32's savelogs: flashing doesn't erase it, but a bad build could. The copy holds the node's private key: board-logs/ is never committed.
+# newest copy: a few seconds with esptool 5.7, tools_env.sh), like the SF32's savelogs: flashing doesn't erase it, but a bad build could. The copy holds the node's private key: board-logs/ is never committed.
 # SKIP_SAVELOGS=1 skips it.
 # If the T-Deck doesn't show up (a crashing build): hold the trackball down, press reset.
 set -e
 cd "$(dirname "$0")"
 source ./port.sh
+source ./tools_env.sh
 pio=$(command -v pio || echo ~/.platformio/penv/bin/pio)
 port=$(tdeck_port "$1") || { echo "T-Deck not found (USB). Pass the port: ./flash.sh /dev/ttyACM1"; exit 1; }
 env=${ENV:-tdeck_companion}
@@ -31,7 +32,8 @@ if [ "$env" != tdeck_debug ] && grep -q tdeck_shot_poll <("$nm" .pio/build/$env/
 fi
 
 if [ -z "$SKIP_SAVELOGS" ]; then
-  python3 -I save_data.py "$port" "../board-logs/$(date +%Y-%m-%d_%H%M)_tdeck_preflash" || {
+  py=$(tools_python) || py=python3  # (esptool 5.7: fast reads; else PlatformIO's, slow)
+  "$py" -I save_data.py "$port" "../board-logs/$(date +%Y-%m-%d_%H%M)_tdeck_preflash" || {
     echo "Not flashing: the data partition wasn't saved. SKIP_SAVELOGS=1 ./flash.sh to flash anyway."
     exit 1
   }

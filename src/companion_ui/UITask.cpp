@@ -726,14 +726,14 @@ bool UITask::isButtonPressed() const {
 #ifdef TDECK_SHOT  // debug: what holds the main loop up (a step over 300 ms, the gap between passes)
 extern "C" volatile const char* g_where;
 extern "C" volatile uint32_t g_loops;
-  #define STALL_T(name, call) { g_where = name; unsigned long _t = millis(); call; unsigned long _d = millis() - _t; if (_d > 300) Serial.printf("STALL %s %lu ms\n", name, _d); g_where = "ui"; }
+  #define STALL_T(name, call) { g_where = name; unsigned long _t = millis(); call; unsigned long _d = millis() - _t; if (_d > 50) Serial.printf("STALL %s %lu ms\n", name, _d); g_where = "ui"; }
 #else
   #define STALL_T(name, call) call
 #endif
 void UITask::loop() {
   char c = 0;
 #ifdef TDECK_SHOT
-  { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 1000) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
+  { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 150) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
   g_loops++;
   g_where = "ui";
 #endif

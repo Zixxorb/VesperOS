@@ -358,15 +358,25 @@ extern "C" void tdeck_heap_log(const char* stage) {
 }
 #endif
 
-void TDeckBoard::logEvent(const char* text, const char* extra) {
-  // (in PSRAM: 3.2 KB of internal RAM each was part of what left Wi-Fi short, 2026-11-30)
-  static char* buf = (char*)ps_malloc(LOG_MAX * LOG_LINE);
-  if (!buf) return;
-  int n = 0;
+// Each event is appended (one small write: ~300 ms when the whole file was rewritten each time,
+// measured 2026-12-01, on the main loop); past LOG_TRIM_AT bytes the file is rewritten once with
+// the newest LOG_MAX - 1 lines. readLog reads the file's end.
+#define LOG_TRIM_AT (2 * LOG_MAX * LOG_LINE / 3 * 2)  // (~2x LOG_MAX lines of ~110 bytes)
+// Never rewritten from a read that failed: the old code wrote back only the new line whenever the
+// file couldn't be read, and the log lost everything before it (seen 2026-12-01, a debug boot at
+// 02:50; the history was in that morning's backups). Unreadable: the line is just appended.
+static bool logTrim(const char* line) {  // the newest LOG_MAX - 1 lines and `line`, rewritten
+  static char* buf = (char*)ps_malloc(LOG_MAX * LOG_LINE);  // (PSRAM: internal RAM is Wi-Fi's)
+  if (!buf) return false;
+  int n = -1;
+  size_t expect = 0;
   if (File f = SPIFFS.open(LOG_FILE, "r")) {
-    n = f.read((uint8_t*)buf, LOG_MAX * LOG_LINE - 1);
-    if (n < 0) n = 0;
+    size_t sz = f.size(), want = LOG_MAX * LOG_LINE - 1;
+    if (sz > want) f.seek(sz - want);
+    expect = sz > want ? want : sz;
+    n = f.read((uint8_t*)buf, want);
   }
+  if (n < 0 || (size_t)n != expect || n == 0) return false;  // (not read whole: leave the file be)
   buf[n] = 0;
   int lines = 0;
   for (int i = 0; i < n; i++) if (buf[i] == '\n') lines++;
@@ -377,6 +387,15 @@ void TDeckBoard::logEvent(const char* text, const char* extra) {
     start = nl + 1;
     lines--;
   }
+  if (File f = SPIFFS.open(LOG_FILE, "w")) {
+    f.write((const uint8_t*)start, strlen(start));
+    f.write((const uint8_t*)line, strlen(line));
+    return true;
+  }
+  return false;
+}
+
+void TDeckBoard::logEvent(const char* text, const char* extra) {
   uint32_t t = (_rtc && _rtc->timeKnown()) ? _rtc->getCurrentTime() : 0;
   char clean[48];
   snprintf(clean, sizeof(clean), "%s", text);
@@ -386,9 +405,16 @@ void TDeckBoard::logEvent(const char* text, const char* extra) {
            (unsigned long)(millis() / 1000), (unsigned)getBattMilliVolts(), chipTempC(),
            (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(), (unsigned long)cpuMHz(),
            extra ? "," : "", extra ? extra : "");
-  if (File f = SPIFFS.open(LOG_FILE, "w")) {
-    f.write((const uint8_t*)start, strlen(start));
-    f.write((const uint8_t*)line, strlen(line));
+  bool done = false;
+  for (int attempt = 0; attempt < 2 && !done; attempt++) {  // (an open that fails: once more, a moment later)
+    if (attempt) delay(20);
+    if (File f = SPIFFS.open(LOG_FILE, "a")) {
+      if (f.size() + strlen(line) > LOG_TRIM_AT) { f.close(); done = logTrim(line); }  // (grown: the newest kept)
+      if (!done) {
+        File g = f ? f : SPIFFS.open(LOG_FILE, "a");
+        if (g) { g.write((const uint8_t*)line, strlen(line)); done = true; }
+      }
+    }
   }
   sf32_sd_event(line);
 }
@@ -398,17 +424,22 @@ int TDeckBoard::readLog(uint32_t* times, char (*texts)[48], int max, char (*snap
   static char* buf = (char*)ps_malloc(LOG_MAX * LOG_LINE);
   if (!buf) return 0;
   int n = 0;
-  if (File f = SPIFFS.open(LOG_FILE, "r")) {
-    n = f.read((uint8_t*)buf, LOG_MAX * LOG_LINE - 1);
+  bool cut = false;
+  if (File f = SPIFFS.open(LOG_FILE, "r")) {  // (its end: the file holds up to ~2x LOG_MAX lines)
+    size_t sz = f.size(), want = LOG_MAX * LOG_LINE - 1;
+    if (sz > want) { f.seek(sz - want); cut = true; }
+    n = f.read((uint8_t*)buf, want);
     if (n < 0) n = 0;
   }
   buf[n] = 0;
+  char* first = buf;
+  if (cut) { char* nl = strchr(buf, '\n'); first = nl ? nl + 1 : buf + n; }  // (a part line at the cut: not shown)
   int count = 0;  // newest first: walk the lines backwards
   char* end = buf + n;
-  while (end > buf && count < max) {
+  while (end > first && count < max) {
     if (end[-1] == '\n') end--;
     char* line = end;
-    while (line > buf && line[-1] != '\n') line--;
+    while (line > first && line[-1] != '\n') line--;
     if (end > line) {
       char tmp[LOG_LINE];
       int len = end - line < LOG_LINE - 1 ? end - line : LOG_LINE - 1;

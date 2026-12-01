@@ -2,8 +2,9 @@
 """Save the T-Deck's data partition (LittleFS since 2026-11-29, SPIFFS before: identity, contacts,
 channels, settings) before a flash. unpack_data.py reads a copy.   save_data.py PORT OUT_DIR
 
-Before every flash (as the SF32's savelogs). Reading all 3.4 MB over the T-Deck's USB takes ~6
-minutes, so only what changed since the newest copy is read: the chip works out MD5s itself
+Before every flash (as the SF32's savelogs). Reading all 3.4 MB over the T-Deck's USB takes 12 s
+with esptool 5 (tools_env.sh), ~6 minutes with PlatformIO's 4.5.1; either way only what changed
+since the newest copy is read: the chip works out MD5s itself
 (fast), of each 64 KB piece, then of each 4 KB block in a piece that differs; those blocks are
 read, laid over the newest copy, and the result checked against the chip's MD5 of the whole
 partition. Unchanged since the newest copy: nothing new is written. No copy yet, or FORCE_SAVE=1:
@@ -15,8 +16,17 @@ import hashlib
 import os
 import sys
 
-sys.path.insert(0, os.path.expanduser("~/.platformio/packages/tool-esptoolpy"))
-import esptool  # noqa: E402
+try:  # esptool 5 (tools_env.sh's Python): ~300 KB/s reads over the T-Deck's USB
+    import esptool  # noqa: E402
+    if int(esptool.__version__.split(".")[0]) < 5:
+        raise ImportError
+except ImportError:  # PlatformIO's 4.5.1: ~10 KB/s (a full read ~6 minutes)
+    for m in [k for k in sys.modules if k == "esptool" or k.startswith("esptool.")]:
+        del sys.modules[m]
+    sys.path.insert(0, os.path.expanduser("~/.platformio/packages/tool-esptoolpy"))
+    import esptool  # noqa: E402
+FAST = int(esptool.__version__.split(".")[0]) >= 5
+RATE = 290000 if FAST else 9500  # bytes a second, read
 
 DATA_OFFSET = 0xC90000  # the "spiffs" partition in default_16MB.csv (it holds LittleFS now)
 DATA_SIZE = 0x360000
@@ -51,7 +61,7 @@ def main():
             print(f"Data partition unchanged since {os.path.relpath(last)}: not read again")
             return 0
         if old is None or os.environ.get("FORCE_SAVE"):
-            print(f"Saving the whole data partition to {out} (about 6 minutes)")
+            print(f"Saving the whole data partition to {out} (~{DATA_SIZE / RATE:.0f} s)")
             data = esp.read_flash(DATA_OFFSET, DATA_SIZE)
         else:
             data = bytearray(old)
@@ -63,7 +73,7 @@ def main():
                     if esp.flash_md5sum(DATA_OFFSET + b, BLOCK) != md5(old[b:b + BLOCK]):
                         blocks.append(b)
             print(f"Saving the data partition to {out}: {len(blocks)} changed 4 KB blocks since "
-                  f"{os.path.relpath(last)} (~{len(blocks) * BLOCK / 9500:.0f} s)")
+                  f"{os.path.relpath(last)} (~{len(blocks) * BLOCK / RATE:.0f} s)")
             for b in blocks:
                 data[b:b + BLOCK] = esp.read_flash(DATA_OFFSET + b, BLOCK)
             data = bytes(data)
@@ -77,7 +87,10 @@ def main():
             f.write(on_chip + "  spiffs.bin\n")
         return 0
     finally:
-        esp.hard_reset()
+        if hasattr(esptool.cmds, "reset_chip"):
+            esptool.cmds.reset_chip(esp, "hard-reset")
+        else:
+            esp.hard_reset()
         esp._port.close()
 
 
