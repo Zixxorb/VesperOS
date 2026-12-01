@@ -21,6 +21,7 @@
 //                        (SHA-256, not a debug build), then it restarts into it: "OK"/"ERR ..."
 //   reboot, bye
 #include "TDeckNetRemote.h"
+#include "MyMesh.h"  // (the_mesh: contact changes saved before a restart)
 #include <Arduino.h>
 #include <WiFi.h>
 #include <SPIFFS.h>
@@ -241,6 +242,7 @@ static void otaData(const uint8_t* d, size_t n) {
   sendText("OK restarting");
   s_client.flush();
   delay(300);
+  the_mesh.vesperFlushContacts();  // (contact refreshes not saved yet)
   ESP.restart();
 }
 
@@ -323,7 +325,8 @@ static void command(const char* in) {
     sendText("OK");
     s_client.flush();
     delay(200);
-    ESP.restart();
+    the_mesh.vesperFlushContacts();  // (contact refreshes not saved yet)
+  ESP.restart();
   } else if (strcmp(line, "bye") == 0) {
     sendText("OK");
     dropClient();

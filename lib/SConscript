@@ -64,6 +64,13 @@ if os.getenv('SF32_SELFTEST') == '1':
     pass
 elif firmware == 'companion':
     cr = 'MeshCore/examples/companion_radio/'
+    # MeshCore's companion files, copied with Vesper's changes (tools/gen_meshcore.py: the
+    # contact-save timing, vesperFlushContacts) into lib/.gen_companion, searched first.
+    import sys
+    sys.path.insert(0, os.path.join(cwd, '..', 'tools'))
+    import gen_meshcore
+    gen_meshcore.generate(os.path.join(mc, 'examples', 'companion_radio'), os.path.join(cwd, '.gen_companion'))
+    cr = '.gen_companion/'
     # The screen UI is our own copy of MeshCore's ui-new (src/companion_ui/: adds the
     # theme, clock, menus, editors); the rest of the companion is MeshCore's, unmodified.
     ui = os.path.join(cwd, '..', 'src', 'companion_ui')
@@ -72,7 +79,7 @@ elif firmware == 'companion':
                         [File('../src/companion_ui/UITask.cpp')] +  # relative: the linker breaks on spaces
                         [File('MeshCore/src/helpers/' + f) for f in ('BaseChatMesh.cpp', 'ArduinoSerialInterface.cpp')],
                         depend=[''],
-                        CPPPATH=[os.path.join(mc, 'examples', 'companion_radio'), ui],
+                        CPPPATH=[os.path.join(cwd, '.gen_companion'), os.path.join(mc, 'examples', 'companion_radio'), ui],
                         CPPDEFINES=['SF32_COMPANION'],
                         # scripted UI test builds (SF32_UI_DEMO, see src/platform/SConscript)
                         LOCAL_CPPDEFINES=['RP2040_PLATFORM'] + (['SF32_UI_TEST'] if os.getenv('SF32_UI_DEMO') else []) +

@@ -701,6 +701,7 @@ void UITask::shutdown(bool restart){
 
   #endif // PIN_BUZZER
 
+  the_mesh.vesperFlushContacts();  // Vesper: contact refreshes not saved yet (tools/gen_meshcore.py: up to 5 min)
   if (restart) {
     _board->reboot();
   } else {

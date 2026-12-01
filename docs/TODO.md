@@ -2,6 +2,20 @@
 
 Open work, roughly in order. (Done items go to the commit log, not here.)
 
+## Soon: both boards
+
+- **Regions (flood scopes): the user's priority (2026-12-01): "really important".** MeshCore
+  1.18 has them (RegionMap, TransportKey, CMD_SET_DEFAULT_FLOOD_SCOPE / CMD_SET_FLOOD_SCOPE_KEY:
+  the phone app sets a default scope; sendFloodScoped uses it). First check: what our own sends
+  use (the T-Deck's messages, SOS, adverts, the bot, the Signal page) when the app has set a
+  scope, and whether the boards keep it across restarts. Then on-device: show the region in use;
+  pick one (Settings > Mesh > Region); maybe per channel. Ideas from wadamesh (GPL: ideas only):
+  find nearby regions by asking repeaters (a zero-hop discovery, then each repeater's allowed
+  public region names; private "$" regions can't be learnt that way), a "known regions" list,
+  a per-channel scope override that only affects sends. Check what ChattaMesh uses.
+- **SF32: flash** with everything since 0e33e0b (menus after Back, mentions, the circle emoji,
+  the contact-save timing).
+
 ## SF32
 
 - **Re-check its settings** (flashed 2026-11-30 with everything to date, CR 8 set): the V28 to V29
@@ -89,11 +103,29 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Storage budget** (3.4 MB partition, 536 KB used after the cleanup, 2026-11-30): the message
   store can grow to ~800 KB (40 conversations x 100 messages x 200 bytes). Done: Settings >
   Storage, the earlier firmware's files removed, fewer writes (the message index, routine events).
-  Open: MeshCore rewrites the 49 KB contacts file after each advert from a known contact (its
-  own behaviour, unmodified).
-- **Internal RAM** (~30 KB free with Wi-Fi and the phone, 2026-11-30): MeshCore's `the_mesh` is
-  ~97 KB of it (contacts, the phone queue). Each new feature: PSRAM for its buffers, and the "Low
-  memory" event watched. The coverage log writes to the SD card, not the flash.
+  Done 2026-12-01 (both boards; tools/gen_meshcore.py): contact refreshes (adverts, paths, sync
+  times) saved within 5 min of the first, not 5 s after each; edits from the app keep 5 s;
+  pending changes saved before Vesper's reboot / power-off / OTA restart.
+- **Internal RAM:** each new feature: PSRAM for its buffers (malloc over 256 bytes goes there),
+  and the "Low memory" event watched. The coverage log writes to the SD card, not the flash.
+
+## Ideas (from wadamesh, the user's old firmware: GPL-3.0, ideas only, no code)
+
+- **Emoji:** Vesper has 127 built in (2-byte codes: 128 at most); the rest show as a block.
+  wadamesh: 280 built in; flags (two regional-indicator letters, common in node names) and
+  other sequences (families, keycaps) as one picture; an optional much bigger pack on the SD card,
+  checked before use and loaded in slices, the built-in set the fallback. For Vesper: flags
+  first; a bigger built-in set (needs a wider code than 2 bytes; flash has room, the T-Deck
+  especially); an SD pack only as an extra (no feature needs the card).
+- **Nearest city from GPS** (offline, a small table): the GPS page, the coverage log.
+- **Offline maps** (if maps happen): PNG tiles / PMTiles on the SD card.
+- Not wanted: emoji reactions (the user uses the official MeshCore app), repeater management
+  (these are companions), Lua apps, MQTT.
+
+## Ideas (the user's)
+
+- **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
+  that the app can't show (its message history, Storage, the coverage log, settings).
 
 ## Ideas (from SquachWatch-CYD, GPL-3.0: ideas only, no code: Vesper is MIT)
 
