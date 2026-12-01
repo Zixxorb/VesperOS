@@ -56,7 +56,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   restart). Done instead (2026-12-01): frames are sent by a task on core 0 while the UI draws the
   next one (the shared code's double buffering, as on the SF32): list drags 33.2 ms a frame (~30
   fps, was ~24); slides unchanged; the panel read back after drags, slides and a minute's soak
-  matches the frame (pcompare). Left: DMA (converting while sending: ~25 % more), which means
+  matches the frame (pcompare). Cost: 3.3 KB of internal RAM (the task; normal build, measured
+  from the event log: free at start 81360 -> 78092, lowest during the Wi-Fi clock sync 40888 ->
+  37628; the sync worked). Still to check (debug build, next time): one continuous drag of 10 s+
+  watching for "task_wdt", and the real screen watched for flicker while scrolling. Left: DMA (converting while sending: ~25 % more), which means
   driving the SPI peripheral below SPIClass on the bus the radio and microSD share: not worth it.
 
 ## Speed, memory and storage (the T-Deck first: its features are growing)
