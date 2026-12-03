@@ -323,6 +323,11 @@ void tdeck_shot_poll() {
       tdeck_panel_verify(hz, n);
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
+    else if (strncmp(line, "fullsync ", 9) == 0) {  // fullsync 1|0: the app's contacts downloads all full ones (timing)
+      extern volatile bool vesper_full_sync;
+      vesper_full_sync = line[9] == '1';
+      Serial.printf("FULLSYNC %d\n", (int)vesper_full_sync);
+    }
     else if (strncmp(line, "blegap ", 7) == 0) {  // blegap N: ms between notifications to the phone (MeshCore's 60)
       extern volatile uint16_t vesper_ble_gap_ms;
       int g = atoi(line + 7);

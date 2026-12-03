@@ -28,6 +28,9 @@ extern "C" bool tdeck_storage_kb(uint32_t* used_kb, uint32_t* total_kb);  // ui_
 extern TDeckBoard board;
 
 extern volatile uint16_t vesper_ble_gap_ms;  // (below: MeshCore's gap between notifications)
+#ifdef TDECK_SHOT
+extern volatile bool vesper_full_sync;
+#endif
 class WatchedLink : public BaseSerialInterface {  // MeshCore's Bluetooth interface, every call passed on
 public:
   BaseSerialInterface* in = NULL;
@@ -100,6 +103,7 @@ public:
       }
     }
 #ifdef TDECK_SHOT
+    if (n > 1 && dest[0] == 4 && vesper_full_sync) n = 1;  // (debug, `fullsync 1`: the app's "since" dropped: every contact sent, to time it)
     if (n) Serial.printf("BLECMD %u (%u bytes) at %lu\n", dest[0], (unsigned)n, millis());
     if (n) syncCmdIn(dest[0]);
 #endif
@@ -111,8 +115,13 @@ static WatchedLink s_watched;
 
 // MeshCore's gap between notifications to the phone (its BLE_WRITE_MIN_INTERVAL, made this variable
 // by tools/gen_meshcore.py): one frame per gap, one contact per frame, so it sets how long a phone
-// sync takes (~320 contacts x 60 ms = 19 s at least). The debug build's `blegap N` tries others.
-volatile uint16_t vesper_ble_gap_ms = 60;
+// sync takes. MeshCore's 60 ms; 30 here (measured 2026-12-03 with the user's phone, 323 contacts,
+// full downloads: 60 ms 34.3 s, 30 ms 20.8 / 19.0 s, 20 ms 19.8 s: below 30 the loop's own pace is the
+// limit; every contact arrived each time). The debug build's `blegap N` tries others.
+volatile uint16_t vesper_ble_gap_ms = 30;
+#ifdef TDECK_SHOT
+volatile bool vesper_full_sync = false;  // (debug `fullsync 1`: each contacts download a full one)
+#endif
 
 void tdeckWatchPhone(TDeckPhoneTap tap) {
   s_tap = tap;

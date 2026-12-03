@@ -6,7 +6,7 @@
 class TDeckBLE {
 public:
   bool forgetBonds();  // drop every paired phone; false: Bluetooth isn't on
-  // The pairing window (Settings > Mesh > Bluetooth > Pair phone): a new phone can pair only while
+  // The pairing window (Settings > Bluetooth > Pair phone): a new phone can pair only while
   // it's open, or in the first 5 minutes after start-up while no phone is paired (as the SF32).
   // MeshCore's ESP32 interface sets its PIN once and accepts a pairing any time: outside the window
   // the Bluetooth stack's PIN is a random one instead (loop()), so even the right PIN fails then.

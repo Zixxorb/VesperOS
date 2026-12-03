@@ -854,7 +854,7 @@ public:
         m.add("Battery menu", ACT_BATT_MENU);  // = Settings > Battery (short: longer rows scroll)
         break;
       case HomePage::BLUETOOTH:
-        _task->buildBtMenu(m);  // (= Settings > Mesh > Bluetooth)
+        _task->buildBtMenu(m);  // (= Settings > Bluetooth)
         break;
       case HomePage::ADVERT:
       case HomePage::RECENT:
@@ -960,7 +960,7 @@ public:
   HomeScreen(UITask* task, mesh::RTCClock* rtc, SensorManager* sensors, NodePrefs* node_prefs)
      : _task(task), _rtc(rtc), _sensors(sensors), _node_prefs(node_prefs), _page(0),
        _shutdown_init(false), sensors_lpp(200) {
-    // Bluetooth's page: its menu is Settings > Mesh > Bluetooth (2026-11-30, the user's call); the
+    // Bluetooth's page: its menu is Settings > Bluetooth (2026-11-30, the user's call; out of Mesh 2026-12-03); the
     // connection shows in the status bar and on the Status page, the pairing PIN there too
     page_order.retired = 1u << HomePage::BLUETOOTH;
 #ifdef VESPER_TDECK

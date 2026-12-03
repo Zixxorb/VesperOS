@@ -136,6 +136,9 @@ extern "C" bool tdeck_storage_kb(uint32_t* used_kb, uint32_t* total_kb) {
 
 // main loop: the page redrawn when the background numbers come in
 void UITask::storageLoop() {
+  // the first count soon after start-up (background, ~4 s): the phone app's storage question,
+  // usually its first on connecting, gets real numbers, not "0 KB used" (seen 2026-12-03)
+  if (s_used < 0 && !s_stats_busy && millis() > 12000) storageStatsStart();
   if (!s_stats_new) return;
   s_stats_new = false;
   if (curr == menu && _menu_kind == MENU_STORAGE) openMenu(MENU_STORAGE);

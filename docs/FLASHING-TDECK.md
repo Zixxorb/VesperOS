@@ -63,7 +63,7 @@ a backup of the data first and keeps the old firmware until the new one is compl
 
 ## Then
 
-Pair the MeshCore phone app over Bluetooth: Settings > Mesh > Bluetooth > Pair phone shows the
+Pair the MeshCore phone app over Bluetooth: Settings > Bluetooth > Pair phone shows the
 PIN (random at each restart, unless a fixed one is set in the app). On the T-Deck a phone can
 pair whenever it has the PIN (the SF32 only within the 2 minutes after Pair phone). The T-Deck
 works on its own too: Messages, channels and DMs from the keyboard, the GPS page on a T-Deck Plus.

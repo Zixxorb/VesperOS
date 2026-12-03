@@ -18,7 +18,7 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 
 - **Trackball**: roll to move (menus: up/down), press = button A. Powered off: hold it 1 s to
   start.
-- **Bluetooth**: Settings > Mesh > Bluetooth (on / off, Pair phone, Forget phones). A new phone
+- **Bluetooth**: Settings > Bluetooth (on / off, Pair phone, Forget phones). A new phone
   can pair only while Pair phone's 2-minute window is open (or in the first 5 minutes after
   start-up while no phone is paired, as on the SF32); outside it the Bluetooth stack holds a
   random PIN nobody is shown, so even the right PIN fails. Phones already paired reconnect as

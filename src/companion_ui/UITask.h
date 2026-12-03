@@ -371,7 +371,7 @@ private:
   void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
   void buildSdMenu(MenuScreen& m);
 public:
-  void buildBtMenu(MenuScreen& m);  // Settings > Mesh > Bluetooth, and the Bluetooth page's swipe-up
+  void buildBtMenu(MenuScreen& m);  // Settings > Bluetooth, and the Bluetooth page's swipe-up
 private:
   bool sdAction(uint8_t act);
 #ifdef VESPER_TDECK  // Wi-Fi and typing (ui_wifi.inc)

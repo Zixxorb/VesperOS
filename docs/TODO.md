@@ -85,21 +85,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   125 KB; largest free piece after Wi-Fi 18 -> 115 KB. Contacts, messages and the radio checked.
   Room now for Bluetooth scanning (tracker alerts) and more background tasks.
 
-- **Faster message and contact sync with the phone app, both boards.** How long the app takes to
-  pull contacts and queued messages over Bluetooth (MTU, connection interval, frames per
-  connection event); measure first, then tune. **The SF32 first:** the app polls battery and
-  storage every minute; on the T-Deck that cost a ~13 s stall each time (fixed 2026-11-30). The
-  SF32 answers with statfs() on LittleFS, also a walk over the whole file system: measure it.
-  **The likely limit, both boards (found 2026-12-01, not yet measured):** MeshCore's ESP32
-  Bluetooth interface sends at most one frame per 60 ms (BLE_WRITE_MIN_INTERVAL), and the SF32's
-  own interface copied it (SF32SerialBLEInterface.cpp); one frame per contact:
-  ~320 contacts = 19 s at the least, before the per-message round trips. Measure a full sync
-  with the phone (BLECMD timings, debug build), then try a shorter gap in TDeckBLE's
-  pass-through (which already answers CMD 20), watching for dropped frames.
-  **Ready (2026-12-01):** the gap is a variable on both boards (T-Deck: vesper_ble_gap_ms, MeshCore's
-  file copied by gen_meshcore.py, debug `blegap N`; SF32: sf32_ble_gap_ms, mem_write32); the
-  T-Deck's debug build prints BLESYNC lines (contacts / messages: how many, how long, the gap).
-  At home: a full sync at 60, then at e.g. 30 and 20, compare, check nothing's missing in the app.
+- **Phone sync: measured 2026-12-03 (T-Deck, the user's phone, 323 contacts, full downloads).**
+  60 ms between notifications (MeshCore's): 34.3 s; 30 ms: 20.8 s and 19.0 s; 20 ms: 19.8 s; every
+  contact arrived each time (the user checked the app). Below 30 ms the main loop's pace limits it
+  (MeshCore hands over one contact per loop pass). The T-Deck now uses 30 ms. Channels: 40 asked
+  one at a time, ~3 s. Further (later): send from a task of its own, not one per loop pass.
+  **The SF32:** still 60 ms (sf32_ble_gap_ms); its SiFli Bluetooth stack untested at 30; its
+  storage answer (statfs) not measured. Its USB socket is broken (2026-12-01): flashing waits.
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check
@@ -152,7 +144,7 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   (Built 2026-11-30, tested with a fake fix indoors: a real drive still to do.)
 - **Done 2026-12-01 (T-Deck safety):** update rollback (an update that restarts within its first
   minute goes back to the firmware before it; tested with a build that crashes at 10 s); "Storage
-  problem" and the other storage-check messages on the screen; the pairing window enforced.
+  problem" and the other storage-check messages on the screen; the pairing window enforced (tested by the user 2026-12-03: after forgetting the phone, 123456 refused; Pair phone then worked).
   SF32: no rollback yet (its updates are USB / UART only, so there's no second slot to go back to).
 - **Tracker alerts**: an AirTag / Samsung / Tile tracker that keeps turning up near you ("following
   you"). Bluetooth scanning beside the phone link: the T-Deck's internal RAM is tight with Wi-Fi

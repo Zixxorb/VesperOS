@@ -118,12 +118,16 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Screen", ACT_G_SCREEN);   // theme, display, clock, pages, night, motion
     m->add("Sound", ACT_SOUND_MENU);  // volume, alerts, taps, theme, chimes, events, channels
     m->add("Power", ACT_G_POWER);     // battery, low power, sleep, reboot / off
-    m->add("Mesh", ACT_G_MESH);       // Bluetooth, PC link, adverts, resend, bot, SOS
+    // Bluetooth on its own (the user's call, 2026-12-03: under Mesh it was clunky); Wi-Fi beside it
+    m->add("Bluetooth", ACT_BT_MENU, isBluetoothEnabled() ? "On" : "Off");  // on / off, pair a phone, forget phones
+#ifdef VESPER_TDECK
+    m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet (ui_wifi.inc)
+#endif
+    m->add("Mesh", ACT_G_MESH);       // region, PC link, adverts, resend, bot, SOS
     m->add("Starlit", ACT_GAMES_MENU);
     m->add("Logs", ACT_LOGS);
     m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
 #ifdef VESPER_TDECK
-    m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet (ui_wifi.inc)
     if (sensors.isGPSDetected()) m->add("GPS", ACT_GPS_MENU);  // the T-Deck Plus's (ui_gps.inc)
     m->add("Storage", ACT_STORAGE_MENU);  // what the flash holds, RAM, old files (ui_storage.inc)
 #endif
@@ -153,7 +157,6 @@ void UITask::openMenu(MenuKind kind) {
     return;
   } else if (kind == MENU_G_MESH) {
     m->begin("Mesh");
-    m->add("Bluetooth", ACT_BT_MENU, isBluetoothEnabled() ? "On" : "Off");  // on / off, pair a phone, forget phones
 #ifndef VESPER_TDECK  // (no USB app link on the T-Deck yet)
     m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable (PC tools, observer)
 #endif
@@ -388,7 +391,7 @@ void UITask::openMenu(MenuKind kind) {
   setCurrScreen(menu);
 }
 
-// Bluetooth: Settings > Mesh > Bluetooth and the Bluetooth page's swipe-up menu (the same rows)
+// Bluetooth: Settings > Bluetooth and the Bluetooth page's swipe-up menu (the same rows)
 void UITask::buildBtMenu(MenuScreen& m) {
   m.begin("Bluetooth");
   m.add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
