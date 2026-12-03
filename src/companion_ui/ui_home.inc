@@ -804,6 +804,7 @@ public:
     }
     if (_page == HomePage::GAMES) {  // the pet: pet it (it looks at where you touched)
       if (_pet_info >= 0) { _pet_info = -1; return true; }  // an info card open: any tap closes it
+      if (starlit_events.tap(x, y)) { _task->petSound(1); return true; }  // a shooting star caught, a bubble popped
       if (y >= 86 && y < 105) { int k = (x - 4) / (UI_THIRD_W + 3); _pet_info = k < 0 ? 0 : (k > 2 ? 2 : k); return true; }  // a need's bar: what it means
       if (y >= 105) { _pet_info = 3; return true; }  // the line under them: its mood
       if (x < UI_CX - 34 || x >= UI_CX + 34 || y < 24 || y >= 88) return false;
@@ -1257,6 +1258,7 @@ public:
       } else {
         pet.draw(display, UI_CX, 57, 1.08f, still, 0, -1, _node_prefs->path_hash_mode + 1);  // (its ring: your own hash size)
       }
+      int ev_ms = visit ? 0 : starlit_events.draw(display, still, _pet_info < 0);  // a roll, an event (ui_events.inc)
       // its needs: three small bars
       const PetSave& ps = pet.stats();
       static const char* const L[] = {"Fed", "Curious", "Rested"};
@@ -1274,7 +1276,9 @@ public:
       display.setColor(THEME_DIM);
       // its kind and mood; the controls for the first few seconds on the page
       char mtxt[64];
-      if (visit) {
+      if (const char* evl = visit ? NULL : starlit_events.line()) {
+        display.translateUTF8ToBlocks(mtxt, evl, sizeof(mtxt));
+      } else if (visit) {
         char vn[20];
         display.translateUTF8ToBlocks(vn, starlit_meet.visitName(), sizeof(vn));
         snprintf(mtxt, sizeof(mtxt), "%s's Starlit came to visit", vn);
@@ -1288,7 +1292,7 @@ public:
       else display.drawTextCentered(W / 2, 108, mtxt);
       // paced from this frame's start (not its end): ~18 fps idle, as fast as it draws (~28) in a reaction
       // (UITask counts a delay of 20 ms or less from the frame's start, more from its end)
-      next_render = still ? (visit ? 2000 : 60000) : petDelay(pet_t0, pet.reaction() ? 16 : 55);  // (a visit ends on time)
+      next_render = still ? (visit ? 2000 : 60000) : petDelay(pet_t0, pet.reaction() || ev_ms ? (ev_ms ? ev_ms : 16) : 55);  // (a visit ends on time)
     } else if (_page == HomePage::NODES) {
       themeHeader(display, "Nodes", mv);
       ContactInfo fav[NODES_MAX];

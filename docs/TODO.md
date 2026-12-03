@@ -117,18 +117,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Ideas (the user's)
 
-- **Random events for the Starlit pet, both boards** (the user's request, 2026-12-01; like
-  SquachWatch's "Random encounters": GPL, ideas only). Theirs: every 10 min of screen time a
-  d20 is rolled on screen (so a made-up visitor is never taken for a real Starlit nearby), 6+ is a
-  hit and rarer the higher, 20 (and 1 in 64) a "shiny"; about one an hour; things wander in (a
-  stranger, a creature, a UFO, a giant on the horizon, a lost Wi-Fi signal to tap home, an "evil
-  twin"), a 1 is a comic flop; a free roll every 12 h of running time (counted across restarts);
-  a mimic that's sometimes the die itself; a journal of what turned up and how often; a setting
-  OFF / RARE / NORMAL / OFTEN; seasonal looks (December snow). For the Starlit: events that fit
-  it (shooting stars, comets, a passing satellite, weather), its needs and mood touched by them,
-  tap to interact, the meet code's real visits kept clearly different; a journal page; the
-  setting. Low power mode: no animation. (No religious themes.)
-
+- **Starlit random events: built 2026-12-03 (both boards; checked on the T-Deck).** A visible
+  d20 every 10 min of screen time (Events: off / rare / normal / often), 10 events by rarity, a
+  shiny gold variant, taps (catch a star, pop bubbles), the Journal. Later, from SquachWatch's
+  list: a free roll every 12 h of running (counted across restarts), the mimic (the die itself),
+  seasonal looks (December snow). The SF32's look: when it's back.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 

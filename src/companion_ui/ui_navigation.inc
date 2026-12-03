@@ -72,8 +72,26 @@ void UITask::openMenu(MenuKind kind) {
     return;
   } else if (kind == MENU_GAMES) {
     m->begin("Starlit");
+    static const char* const EV_FREQ[4] = {"Off", "Rare", "Normal", "Often"};
+    m->add("Events", ACT_EV_FREQ, EV_FREQ[starlit_events.freq() % 4]);  // random events: a roll every 20 / 10 / 5 min of screen time
+    m->add("Journal", ACT_EV_JOURNAL);  // what has turned up (ui_events.inc)
     m->add("Sounds", ACT_PET_SOUND, _ui_prefs.pet_sound ? "On" : "Off");  // the pet's chirps
     m->add("Reset Starlit", ACT_PET_RESET);  // fresh needs, the same look (asks for a second tap)
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_JOURNAL) {  // Starlit > Journal: what its random events brought, and how often
+    const EventSave& es = starlit_events.stats();
+    m->begin("Journal");
+    for (int e = 0; e < EV_COUNT; e++) {
+      if (es.seen[e]) { sprintf(tmp, "%u", (unsigned)es.seen[e]); m->add(EV_NAME[e], ACT_EV_JOURNAL, tmp); }
+      else m->add("???", ACT_EV_JOURNAL, "not yet");  // (not seen yet: a surprise)
+    }
+    sprintf(tmp, "%u", (unsigned)es.shiny); m->add("Shiny", ACT_EV_JOURNAL, tmp);
+    sprintf(tmp, "%u", (unsigned)es.caught); m->add("Caught", ACT_EV_JOURNAL, tmp);
+    sprintf(tmp, "%u", (unsigned)es.rolls); m->add("Rolls", ACT_EV_JOURNAL, tmp);
+    sprintf(tmp, "%u", (unsigned)es.flops); m->add("Bonks", ACT_EV_JOURNAL, tmp);
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -507,6 +525,8 @@ void UITask::menuAction(uint8_t action) {
       openMenu(_menu_kind);
       break;
     case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
+    case ACT_EV_FREQ: starlit_events.setFreq((starlit_events.freq() + 1) % 4); openMenu(_menu_kind); break;
+    case ACT_EV_JOURNAL: openMenu(MENU_JOURNAL); break;
     case ACT_REGION_MENU: case ACT_REGION_NONE_INFO: case ACT_REGION_NONE: case ACT_REGION_FIND: case ACT_REGION_ADD: case ACT_REGION_FORGET:
       regionAction(action);
       break;

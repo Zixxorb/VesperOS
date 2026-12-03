@@ -227,6 +227,7 @@ public:
   // another Starlit came near (ui_meet.inc): happier and more curious (the caller limits how often)
   void meet() { bump(_s.happy, 10); bump(_s.curious, 10); }
   void greet() { react(1, 1600); }  // the visitor arrives: a happy wiggle
+  void treat(int happy, int curious) { bump(_s.happy, happy); bump(_s.curious, curious); }  // an event (ui_events.inc)
   // hearts floating up between two Starlits (t: ms into the visit)
   void drawHearts(DisplayDriver& d, float x, float y, unsigned long t) {
     SF32Display& sd = (SF32Display&)d;

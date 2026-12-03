@@ -153,6 +153,7 @@ public:
 #include "ui_nodes.inc"  // My Nodes (Nodes page): starred contacts, battery on request
 #include "ui_ping.inc"  // ping a repeater (node card): a trace out and back, SNR per link
 #include "ui_pet.inc"  // the pet (Games page): its look, needs, mesh feeding, drawing
+#include "ui_events.inc"  // the Starlit's random events: a roll you can see, the journal (both boards)
 #include "ui_meet.inc"  // Starlits meeting: a zero-hop hello between nearby Vesper boards
 
 #include "ui_home.inc"  // HomeScreen: the pages (clock, status, heard, radio, bluetooth, advert, discover, power)
@@ -743,6 +744,11 @@ void UITask::loop() {
   g_where = "ui";
 #endif
   regionLoop();        // Region > Find nearby's steps (ui_regions.inc)
+  starlit_events.tick(_display && _display->isOn() && !lowPower());  // screen time earns the Starlit a roll (ui_events.inc)
+#ifdef SF32_REMOTE_TOUCH
+  if (sf32_pet_roll >= 0) { starlit_events.forceRoll(sf32_pet_roll); sf32_pet_roll = -1; }  // (debug: petroll N)
+  if (sf32_pet_roll == -2) { starlit_events.resetJournal(); sf32_pet_roll = -1; }       // (debug: evreset)
+#endif
   STALL_T("touchmenus", handleTouchMenus());  // SF32
   STALL_T("powercare", powerCare());         // SF32
   botLoop();           // SF32

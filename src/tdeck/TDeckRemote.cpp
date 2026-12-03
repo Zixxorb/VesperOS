@@ -45,7 +45,8 @@ void tdeck_panel_retune(uint8_t groups);  // TDeckPanel.cpp
 #ifdef SF32_REMOTE_TOUCH
 extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (zeroed) by the UI
 extern volatile uint32_t sf32_fake_msg, sf32_fake_meet;  // ui_meet.inc
-extern char sf32_fake_text[];  // (fakemsg HEX's text: ui_meet.inc)
+extern char sf32_fake_text[];
+extern "C" volatile int sf32_pet_roll;  // ui_events.inc: petroll N  // (fakemsg HEX's text: ui_meet.inc)
 static uint32_t s_rt[32];
 static int s_rt_head = 0, s_rt_n = 0;
 #endif
@@ -434,6 +435,12 @@ void tdeck_shot_poll() {
       s_rt_n++;
       Serial.println("OK");
     } else if (strcmp(line, "fakemsg") == 0) { sf32_fake_msg = 1; Serial.println("OK"); }
+    else if (strcmp(line, "evreset") == 0) { sf32_pet_roll = -2; Serial.println("EVRESET"); }  // the Starlit's journal cleared
+    else if (strncmp(line, "petroll ", 8) == 0) {  // petroll N: the Starlit's next roll now, landing on N (0: random)
+      int n = atoi(line + 8);
+      sf32_pet_roll = n < 0 || n > 20 ? 0 : n;
+      Serial.printf("PETROLL %d\n", sf32_pet_roll);
+    }
     else if (strncmp(line, "fakemsg ", 8) == 0) {  // fakemsg HEX: a pretend message with this UTF-8 text (emoji tests)
       int n = 0;
       for (const char* h = line + 8; h[0] && h[1] && n < 159; h += 2) { char b[3] = {h[0], h[1], 0}; sf32_fake_text[n++] = (char)strtoul(b, NULL, 16); }
