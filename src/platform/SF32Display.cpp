@@ -1092,6 +1092,20 @@ void SF32Display::fillPanelRect(int px, int py, int w, int h) {
   fillPhys(px + s_shift_x, py + s_shift_y, px + s_shift_x + w, py + s_shift_y + h, 0);
 }
 
+void SF32Display::fillRounded(int x, int y, int w, int h, float r) {
+  if (w <= 0 || h <= 0) return;
+  int x0 = px_x(x), y0 = px_y(y), x1 = px_x(x + w), y1 = px_y(y + h);
+  int rad = (int)lroundf(r * SCALE), most = ((x1 - x0) < (y1 - y0) ? (x1 - x0) : (y1 - y0)) / 2;
+  if (rad > most) rad = most;
+  if (rad < 0) rad = 0;
+  if (glassActive() && _color == UIColor::title_bkg) {
+    glassFill(x0, y0, x1, y1, rad);
+    if (rad) glassRim(x0, y0, x1, y1, rad, false);
+    return;
+  }
+  fillPhys(x0, y0, x1, y1, rad);
+}
+
 void SF32Display::fillRect(int x, int y, int w, int h) {
   if (w <= 0 || h <= 0) return;
   int x0 = px_x(x), y0 = px_y(y), x1 = px_x(x + w), y1 = px_y(y + h);

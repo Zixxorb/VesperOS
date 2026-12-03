@@ -285,7 +285,7 @@ void UITask::setLowPower(uint8_t mode) {
 }
 
 void UITask::applyBrightness() {
-  int level = BRIGHTNESS_STEPS[_ui_prefs.brightness_idx];
+  int level = brightnessPct(_ui_prefs.brightness_idx);
   if (nightNow() && NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS] < level)
     level = NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS];
   if (_dimmed && DIM_BRIGHTNESS < level) level = DIM_BRIGHTNESS;

@@ -18,7 +18,8 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 
 - **Trackball**: roll to move (menus: up/down), press = button A. Powered off: hold it 1 s to
   start.
-- **Quick settings**: swipe down on a page (or roll the trackball down there): brightness, tiles
+- **Quick settings**: swipe down on a page (or roll the trackball down there): a brightness slider
+  (drag it; the trackball: left / right), tiles
   (tap: on / off, hold: their page) for the light, Bluetooth, sound, Quiet, low power, Wi-Fi clock
   and GPS; Screen off, Power (reboot / off), SOS (hold; from the keys, Enter twice). The trackball
   moves a ring over them. Swipe up or Backspace closes it.

@@ -1,37 +1,86 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
-// Quick settings: the swipe-down panel, like a phone's (both boards; the user's request,
-// 2026-12-01). It replaces the Power menu: everything that opened that (a swipe down on a page,
-// the T-Deck's trackball down, the Power page) opens this (openMenu(MENU_POWER) -> openQuick).
+// Quick settings: the swipe-down panel (both boards; the user's request, 2026-12-01; its look
+// 2026-12-03: Android's layout, iPhone-like glass). It replaces the Power menu: everything that
+// opened that (a swipe down on a page, the T-Deck's trackball down, the Power page) opens this
+// (openMenu(MENU_POWER) -> openQuick).
 //
-//   brightness: tap a step
-//   tiles: tap = on / off (lit = on); hold = that setting's own page
+//   brightness: a slider (drag along it, or tap a place; 10-100 %, saved when let go)
+//   tiles: rounded, lit in the theme's colour when on (frosted panes when off, in Glass); line
+//          icons; tap = on / off, hold = that setting's page
 //   bottom: Screen off | Power (reboot / off) | SOS (red: hold 1 s; the keys: Enter twice)
 //
-// Close: swipe up (the way it came), swipe right / Back, or Close... The keys (T-Deck trackball,
-// SF32 button A) move a focus ring: up / down / next / previous, left / right on the brightness.
+// Close: swipe up (the way it came), swipe right, Back. The keys (T-Deck trackball, SF32 button
+// A) move a focus ring: up / down / next / previous; left / right on the slider.
 
 enum QuickTile : uint8_t { QT_LIGHT, QT_BT, QT_SOUND, QT_QUIET, QT_LOWPOWER, QT_AOD, QT_WIFI, QT_GPS, QT_COUNT };
 #define QUICK_MAX_TILES 8
 #define QUICK_HOLD_MS   700   // a hold on a tile or SOS (touch)
 
+// A tile's icon: smooth strokes (as the Glass style's big icons), drawn in a 16 x 16 unit box
+// around cx, cy, k logical px a unit, in the colour already set.
+static void quickIcon(SF32Display& d, uint8_t t, float cx, float cy, float k, bool on) {
+  auto L = [&](float x0, float y0, float x1, float y1, float w = 1.9f) { d.drawLineAA(cx + x0 * k, cy + y0 * k, cx + x1 * k, cy + y1 * k, w * k); };
+  auto A = [&](float x, float y, float r, float a0, float a1, float w = 1.9f) { iconArc(d, cx + x * k, cy + y * k, r * k, a0, a1, w * k); };
+  auto dot = [&](float x, float y, float r) { d.drawLineAA(cx + x * k, cy + y * k, cx + x * k, cy + y * k, 2 * r * k); };
+  switch (t) {
+    case QT_LIGHT:  // a torch: its head, its body, the switch
+      L(-5, -7, 5, -7); L(-5, -7, -2.5f, -2); L(5, -7, 2.5f, -2);
+      L(-2.5f, -2, -2.5f, 7.5f); L(2.5f, -2, 2.5f, 7.5f); L(-2.5f, 7.5f, 2.5f, 7.5f);
+      L(0, 1, 0, 3.2f);
+      break;
+    case QT_BT:  // the Bluetooth rune
+      L(-4.5f, -4, 4.5f, 4); L(4.5f, 4, 0, 8); L(0, 8, 0, -8); L(0, -8, 4.5f, -4); L(4.5f, -4, -4.5f, 4);
+      break;
+    case QT_SOUND:  // a speaker; waves, or struck out
+      L(-7.5f, -2.5f, -7.5f, 2.5f); L(-7.5f, -2.5f, -4.5f, -2.5f); L(-7.5f, 2.5f, -4.5f, 2.5f);
+      L(-4.5f, -2.5f, 0.5f, -6.5f); L(-4.5f, 2.5f, 0.5f, 6.5f); L(0.5f, -6.5f, 0.5f, 6.5f);
+      if (on) { A(0.5f, 0, 4, 50, 130); A(0.5f, 0, 7.5f, 45, 135); }
+      else { L(3.5f, -3, 8, 3); L(3.5f, 3, 8, -3); }
+      break;
+    case QT_QUIET:  // do not disturb: a circle, a bar across it
+      A(0, 0, 7.5f, 0, 360); L(-4, 0, 4, 0, 2.3f);
+      break;
+    case QT_LOWPOWER:  // battery saver: a battery, a plus in it
+      L(-4.5f, -6, 4.5f, -6); L(4.5f, -6, 4.5f, 8); L(4.5f, 8, -4.5f, 8); L(-4.5f, 8, -4.5f, -6);
+      L(-1.8f, -8, 1.8f, -8, 2.2f);
+      L(-2.3f, 1, 2.3f, 1); L(0, -1.3f, 0, 3.3f);
+      break;
+    case QT_AOD:  // always-on: a clock
+      A(0, 0, 7.5f, 0, 360); L(0, 0, 0, -4.5f); L(0, 0, 3.2f, 2);
+      break;
+    case QT_WIFI:  // Wi-Fi: a fan of arcs over a dot
+      dot(0, 6, 1.4f); A(0, 6, 5.5f, -45, 45); A(0, 6, 10.5f, -45, 45);
+      break;
+    case QT_GPS:  // a location pin
+      A(0, -2.5f, 5.5f, -130, 130); L(-4.2f, 1.04f, 0, 8); L(4.2f, 1.04f, 0, 8); dot(0, -2.5f, 1.6f);
+      break;
+  }
+}
+static void quickSun(SF32Display& d, float cx, float cy, float k) {  // the brightness slider's
+  iconArc(d, cx, cy, 2.6f * k, 0, 360, 1.5f * k);
+  for (int i = 0; i < 8; i++) {
+    float a = i * 0.785398f, c = cosf(a), s = sinf(a);
+    d.drawLineAA(cx + c * 4.6f * k, cy + s * 4.6f * k, cx + c * 6.2f * k, cy + s * 6.2f * k, 1.4f * k);
+  }
+}
+
 class QuickScreen : public UIScreen {
   UITask* _task;
   uint8_t _tiles[QUICK_MAX_TILES];
   int _n = 0;
-  int _focus = -1;  // -1: none (touch); 0 brightness, 1.._n the tiles, _n+1.._n+3 the buttons
+  int _focus = -1;  // -1: none (touch); 0 the slider, 1.._n the tiles, _n+1.._n+3 the buttons
   unsigned long _sos_confirm = 0;
 
   // the layout (logical px): the SF32's 128 x 128, the T-Deck's 170 x 128
-  static const int TOP = 25, BR_Y = 26, BR_H = 13, TILE_Y = 43, TILE_H = 31, GAP = 4, BTN_Y = 113, BTN_H = 14;
+  static const int SL_Y = 26, SL_H = 14, TILE_Y = 44, TILE_H = 31, GAP = 4, BTN_Y = 112, BTN_H = 14;
   static int cols() { return UI_W >= 160 ? 4 : 3; }
   static int tileW() { return (UI_W - 8 - (cols() - 1) * GAP) / cols(); }
   static int tileX(int i) { return 4 + (i % cols()) * (tileW() + GAP); }
   static int tileY(int i) { return TILE_Y + (i / cols()) * (TILE_H + GAP); }
   static int btnW() { return (UI_W - 8 - 2 * GAP) / 3; }
   static int btnX(int b) { return 4 + b * (btnW() + GAP); }
-  static int steps() { return (int)sizeof(BRIGHTNESS_STEPS); }
-  static int segW() { return (UI_W - 26 - (steps() - 1) * 2) / steps(); }
-  static int segX(int k) { return 22 + k * (segW() + 2); }
+  static const int SL_X = 4;
+  static int slW() { return UI_W - 8; }
 
   int tileAt(int x, int y) const {
     for (int i = 0; i < _n; i++)
@@ -43,26 +92,6 @@ class QuickScreen : public UIScreen {
     for (int b = 0; b < 3; b++) if (x >= btnX(b) - 1 && x < btnX(b) + btnW() + 1) return b;
     return -1;
   }
-  int stepAt(int x, int y) const {
-    if (y < BR_Y - 3 || y > BR_Y + BR_H + 3) return -1;
-    for (int k = 0; k < steps(); k++) if (x >= segX(k) - 1 && x < segX(k) + segW() + 1) return k;
-    return x >= segX(steps() - 1) ? steps() - 1 : (x >= 14 ? 0 : -1);
-  }
-
-  void drawIcon(DisplayDriver& d, uint8_t t, int cx, int y, bool on) {
-    const char* e = NULL;
-    switch (t) {
-      case QT_BT: themeBluetooth(d, cx - 4, y); return;
-      case QT_QUIET: themeMoon(d, cx - 4, y); return;
-      case QT_LOWPOWER: themeLeaf(d, cx - 4, y); return;
-      case QT_LIGHT: e = "\xF0\x9F\x94\xA6"; break;                                         // 🔦
-      case QT_SOUND: e = on ? "\xF0\x9F\x94\x8A" : "\xF0\x9F\x94\x87"; break;               // 🔊 / 🔇
-      case QT_AOD: e = "\xF0\x9F\x94\x86"; break;                                           // 🔆
-      case QT_WIFI: e = "\xF0\x9F\x93\xB6"; break;                                          // 📶
-      case QT_GPS: e = "\xF0\x9F\x9B\xB0"; break;                                           // 🛰
-    }
-    if (e) { d.setTextSize(1); d.drawTextCentered(cx, y - 1, e); }
-  }
   static const char* label(uint8_t t, bool shortened) {
     static const char* const LONG[QT_COUNT] = {"Light", "Bluetooth", "Sound", "Quiet", "Low power", "Always-on", "Wi-Fi clock", "GPS"};
     static const char* const SHORT[QT_COUNT] = {"Light", "BT", "Sound", "Quiet", "Saver", "AOD", "Wi-Fi", "GPS"};
@@ -72,50 +101,60 @@ class QuickScreen : public UIScreen {
 public:
   QuickScreen(UITask* task) : _task(task) {}
   void reset() { _n = _task->quickTiles(_tiles, QUICK_MAX_TILES); _focus = -1; _sos_confirm = 0; }
+  // the slider: where it is, and the brightness at a logical x (UITask's drag, a tap)
+  static bool onSlider(int x, int y) { return y >= SL_Y - 4 && y < SL_Y + SL_H + 4 && x >= SL_X - 2 && x < SL_X + slW() + 2; }
+  static int sliderPct(int x) {
+    int p = BRIGHTNESS_MIN_PCT + (x - SL_X - SL_H / 2) * (100 - BRIGHTNESS_MIN_PCT) / (slW() - SL_H);
+    return p < BRIGHTNESS_MIN_PCT ? BRIGHTNESS_MIN_PCT : (p > 100 ? 100 : p);
+  }
 
-  int render(DisplayDriver& d) override {
+  int render(DisplayDriver& display) override {
+    SF32Display& d = (SF32Display&)display;
     themeHeader(d, "Quick", _task->getBattMilliVolts());
     d.setTextSize(1);
-    // brightness
-    int idx = _task->quickBrightness(), n = steps();
-    d.setColor(UIColor::secondary_txt);
-    d.drawTextCentered(11, BR_Y + 2, "\xF0\x9F\x94\x85");  // 🔅
-    for (int k = 0; k < n; k++) {
-      d.setColor(k <= idx ? THEME_ACCENT : THEME_CARD);
-      d.fillRect(segX(k), BR_Y + 3, segW(), BR_H - 6);
-    }
-    if (_focus == 0) { d.setColor(UIColor::primary_txt); d.drawRect(19, BR_Y, UI_W - 21, BR_H); }
-    // tiles
+    // the brightness slider: a pill, filled to the level, a sun at its start
+    int pct = _task->quickBrightness();
+    float r = SL_H / 2.0f;
+    d.setColor(THEME_CARD);
+    d.fillRounded(SL_X, SL_Y, slW(), SL_H, r);
+    int fw = SL_H + (slW() - SL_H) * (pct - BRIGHTNESS_MIN_PCT) / (100 - BRIGHTNESS_MIN_PCT);
+    d.setColor(THEME_ACCENT);
+    d.fillRounded(SL_X, SL_Y, fw, SL_H, r);
+    d.setColor(UIColor::window_bkg);
+    quickSun(d, SL_X + r, SL_Y + r, 0.62f);
+    if (_focus == 0) { d.setColor(UIColor::primary_txt); d.drawRect(SL_X - 2, SL_Y - 2, slW() + 4, SL_H + 4); }
+    // the tiles
     for (int i = 0; i < _n; i++) {
       uint8_t t = _tiles[i];
       bool on = _task->quickOn(t);
       int x = tileX(i), y = tileY(i), w = tileW();
-      if (on) { d.setColor(THEME_ACCENT); d.fillRect(x, y, w, TILE_H); } else themeCard(d, x, y, w, TILE_H);
+      d.setColor(on ? THEME_ACCENT : THEME_CARD);
+      d.fillRounded(x, y, w, TILE_H, 7);
       d.setColor(on ? UIColor::window_bkg : UIColor::primary_txt);
-      drawIcon(d, t, x + w / 2, y + 5, on);
+      quickIcon(d, t, x + w / 2.0f, y + 11.0f, 0.62f, on);
       const char* l = label(t, false);
       if (d.getTextWidth(l) > w - 4) l = label(t, true);
       d.setColor(on ? UIColor::window_bkg : UIColor::secondary_txt);
-      d.drawTextCentered(x + w / 2, y + 18, l);
-      if (_focus == i + 1) { d.setColor(UIColor::primary_txt); d.drawRect(x - 1, y - 1, w + 2, TILE_H + 2); }
+      d.drawTextCentered(x + w / 2, y + 21, l);
+      if (_focus == i + 1) { d.setColor(UIColor::primary_txt); d.drawRect(x - 2, y - 2, w + 4, TILE_H + 4); }
     }
-    // Screen off | Power | SOS
-    static const char* const BTN[3] = {"Off", "Power", "SOS"};
+    // Screen off | Power | SOS: pills
     bool sos_on = _task->sosState() == SOS_ACTIVE;
     for (int b = 0; b < 3; b++) {
       int x = btnX(b), w = btnW();
-      if (b == 2) { d.setColor(THEME_RED); d.fillRect(x, BTN_Y, w, BTN_H); d.setColor(UIColor::primary_txt); }
-      else { themeCard(d, x, BTN_Y, w, BTN_H); d.setColor(UIColor::primary_txt); }
-      d.drawTextCentered(x + w / 2, BTN_Y + 3, b == 0 && d.getTextWidth("Screen off") <= w - 4 ? "Screen off" : b == 2 && sos_on ? "SOS on" : BTN[b]);
-      if (_focus == _n + 1 + b) { d.setColor(UIColor::primary_txt); d.drawRect(x - 1, BTN_Y - 1, w + 2, BTN_H + 2); }
+      d.setColor(b == 2 ? THEME_RED : THEME_CARD);
+      d.fillRounded(x, BTN_Y, w, BTN_H, BTN_H / 2.0f);
+      d.setColor(UIColor::primary_txt);
+      const char* t = b == 0 ? (d.getTextWidth("Screen off") <= w - 6 ? "Screen off" : "Off") : b == 1 ? "Power" : (sos_on ? "SOS on" : "SOS");
+      d.drawTextCentered(x + w / 2, BTN_Y + 3, t);
+      if (_focus == _n + 1 + b) { d.setColor(UIColor::primary_txt); d.drawRect(x - 2, BTN_Y - 2, w + 4, BTN_H + 4); }
     }
     return 500;  // (states another page may change: Bluetooth, low power)
   }
 
   void handleTap(int x, int y) {
     _focus = -1;
-    int k = stepAt(x, y);
-    if (k >= 0) { _task->quickSetBrightness(k); return; }
+    if (onSlider(x, y)) { _task->quickSetBrightness(sliderPct(x), true); return; }
     int i = tileAt(x, y);
     if (i >= 0) { _task->quickTap(_tiles[i]); return; }
     int b = buttonAt(x, y);
@@ -134,14 +173,13 @@ public:
     if (c == KEY_NEXT || c == KEY_DOWN) { _focus = _focus < 0 ? 0 : (_focus + 1) % (last + 1); return true; }
     if (c == KEY_PREV || c == KEY_UP) { _focus = _focus <= 0 ? last : _focus - 1; return true; }
     if ((c == KEY_LEFT || c == KEY_RIGHT) && _focus == 0) {
-      int k = _task->quickBrightness() + (c == KEY_RIGHT ? 1 : -1);
-      if (k >= 0 && k < steps()) _task->quickSetBrightness(k);
+      _task->quickSetBrightness(_task->quickBrightness() + (c == KEY_RIGHT ? 10 : -10), true);
       return true;
     }
     if (c == KEY_LEFT || c == KEY_RIGHT) { _focus = _focus < 0 ? 0 : (c == KEY_RIGHT ? (_focus + 1) % (last + 1) : (_focus <= 0 ? last : _focus - 1)); return true; }
     if (c == KEY_ENTER || c == KEY_SELECT) {
       if (_focus < 0) { _focus = 0; return true; }
-      if (_focus == 0) { _task->quickSetBrightness((_task->quickBrightness() + 1) % steps()); return true; }
+      if (_focus == 0) { int p = _task->quickBrightness() + 30; _task->quickSetBrightness(p > 100 ? BRIGHTNESS_MIN_PCT : p, true); return true; }
       if (_focus <= _n) { _task->quickTap(_tiles[_focus - 1]); return true; }
       int b = _focus - _n - 1;
       if (b == 2) {  // SOS from the keys: a second press within 3 s
@@ -240,13 +278,16 @@ void UITask::quickHold(uint8_t t) {  // that setting's own page (Back: here agai
   }
 }
 
-int UITask::quickBrightness() { return _ui_prefs.brightness_idx; }
-void UITask::quickSetBrightness(int k) {
-  if (k < 0 || k >= (int)sizeof(BRIGHTNESS_STEPS) || k == _ui_prefs.brightness_idx) return;
-  _ui_prefs.brightness_idx = (uint8_t)k;
-  applyBrightness();
-  saveUIPrefs();
-  _next_refresh = 0;
+int UITask::quickBrightness() { return brightnessPct(_ui_prefs.brightness_idx); }
+void UITask::quickSetBrightness(int pct, bool save) {  // (the slider: live while dragged, saved when let go)
+  if (pct < BRIGHTNESS_MIN_PCT) pct = BRIGHTNESS_MIN_PCT;
+  if (pct > 100) pct = 100;
+  if (pct != quickBrightness()) {
+    _ui_prefs.brightness_idx = (uint8_t)pct;
+    applyBrightness();
+    _next_refresh = 0;
+  }
+  if (save) saveUIPrefs();
 }
 
 void UITask::quickButton(int b) {

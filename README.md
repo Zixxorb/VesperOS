@@ -202,7 +202,7 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 | **Tap** | What's under your finger (buttons, rows, your Starlit, the Unread card, a new-message banner); taps never change the page |
 | Button **A** (or **B**, or **C**: all three do the same) | Next page (double press: previous; long press: the page's action). On a dark screen any press only wakes it |
 | **Hold** an icon | The page's action (Advert, Bot, Signal, Discover, Power); a short tap on it shows a reminder |
-| **Swipe down** | Quick settings: brightness; tiles you tap on / off (lit = on) and hold for their page: Light, Bluetooth, Sound, Quiet (no message alerts), Low power, Always-on (SF32), Wi-Fi clock and GPS (T-Deck); Screen off, Power (reboot / off), and SOS (hold it). Swipe up, swipe right or Back closes it |
+| **Swipe down** | Quick settings: a brightness slider (drag or tap); tiles you tap on / off (lit = on) and hold for their page: Light, Bluetooth, Sound, Quiet (no message alerts), Low power, Always-on (SF32), Wi-Fi clock and GPS (T-Deck); Screen off, Power (reboot / off), and SOS (hold it). Swipe up, swipe right or Back closes it |
 | **Swipe up** | The current page's menu, plus **Settings** |
 | **Swipe right** in Settings and other screens | Back one level |
 | **Page swipes** | From anywhere on the page; on the Starlit page start them near an edge (its middle is for stroking it) |

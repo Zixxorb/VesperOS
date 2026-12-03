@@ -337,7 +337,8 @@ public:
   void quickTap(uint8_t tile);
   void quickHold(uint8_t tile);
   int quickBrightness();
-  void quickSetBrightness(int k);
+  void quickSetBrightness(int pct, bool save);
+  bool _quick_slide = false;  // the slider being dragged (saved when let go)
   void quickButton(int b);
   void applyRotation();  // ui_power.inc: Display > Rotation (auto: from the accelerometer)
   bool sendAdvert(bool mesh_wide);  // ui_adverts.inc: nearby (zero hop) or the whole mesh

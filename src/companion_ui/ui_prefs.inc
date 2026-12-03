@@ -63,6 +63,10 @@ void UITask::resumeOrReset() {
 #define SF32_UI_PREFS_MAGIC     0x5346554E  // "SFUN": that byte now: triple press = SOS (on; the keyboard light's value dropped)
 
 static const uint8_t  BRIGHTNESS_STEPS[] = {25, 50, 80, 100};
+// brightness_idx: 0-3 one of the steps (Settings > Display > Brightness); 10-100 a percentage (the
+// quick settings slider, since 2026-12-03: the same byte, so no new prefs format). Its percent:
+#define BRIGHTNESS_MIN_PCT 10
+static int brightnessPct(uint8_t v) { return v < sizeof(BRIGHTNESS_STEPS) ? BRIGHTNESS_STEPS[v] : v; }
 static const uint16_t TIMEOUT_SECS[] = {15, 30, 60, 300, 0};  // 0 = on while on USB power (else 60 s)
 
 void UITask::loadUIPrefs() {
@@ -257,7 +261,8 @@ void UITask::loadUIPrefs() {
 #ifdef SF32_RAINBOW_TEST
   for (int t = 0; t < NUM_THEMES; t++) if (THEMES[t].rainbow) applyTheme(t);  // test builds: show Rainbow without saving it
 #endif
-  if (_ui_prefs.brightness_idx >= sizeof(BRIGHTNESS_STEPS)) _ui_prefs.brightness_idx = 2;
+  if (_ui_prefs.brightness_idx >= sizeof(BRIGHTNESS_STEPS) &&
+      (_ui_prefs.brightness_idx < BRIGHTNESS_MIN_PCT || _ui_prefs.brightness_idx > 100)) _ui_prefs.brightness_idx = 2;
   if (_ui_prefs.timeout_idx >= sizeof(TIMEOUT_SECS) / sizeof(TIMEOUT_SECS[0])) _ui_prefs.timeout_idx = 0;
   if (_ui_prefs.bot_chan > 2) _ui_prefs.bot_chan = 1;
   if (_ui_prefs.touch_snd > 8) _ui_prefs.touch_snd = 1;  // (0 off, 1..7 a style, 8 the theme's)

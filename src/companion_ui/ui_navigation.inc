@@ -203,7 +203,7 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_DISPLAY) {
     m->begin("Display");
     // how it looks, then how the screen behaves
-    sprintf(tmp, "%d%%", BRIGHTNESS_STEPS[_ui_prefs.brightness_idx]);
+    sprintf(tmp, "%d%%", brightnessPct(_ui_prefs.brightness_idx));
     m->add("Brightness", ACT_SET_BRIGHTNESS, tmp);
     timeoutLabel(tmp, _ui_prefs.timeout_idx);
     m->add("Timeout", ACT_SET_TIMEOUT, tmp);
@@ -580,11 +580,15 @@ void UITask::menuAction(uint8_t action) {
       gotoHomeScreen();
       break;
     case ACT_SET_BRIGHTNESS:
-      _ui_prefs.brightness_idx = (_ui_prefs.brightness_idx + 1) % sizeof(BRIGHTNESS_STEPS);
+      {  // the next step up from where it is (a slider's percentage too), then round to the lowest
+        int pct = brightnessPct(_ui_prefs.brightness_idx), k = 0;
+        while (k < (int)sizeof(BRIGHTNESS_STEPS) && BRIGHTNESS_STEPS[k] <= pct) k++;
+        _ui_prefs.brightness_idx = (uint8_t)(k % sizeof(BRIGHTNESS_STEPS));
+      }
       applyBrightness();
       saveUIPrefs();
       openMenu(_menu_kind);
-      if (nightNow() && NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS] < BRIGHTNESS_STEPS[_ui_prefs.brightness_idx]) {
+      if (nightNow() && NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS] < brightnessPct(_ui_prefs.brightness_idx)) {
         // the setting changed, but Night mode > Dim holds the screen lower until morning: say so
         char t[8], msg[40];
         fmtHour(t, _ui_prefs.night_until, _ui_prefs.clock24);
@@ -1164,6 +1168,19 @@ void UITask::handleTouchMenus() {
   }
 
   // the SOS screen while sending: hold Stop for 1 s to end it (a tap can't: pockets, stray presses)
+  if (quick_screen && curr == quick_screen && touch_input.fingerDown()) {  // quick settings: the slider, dragged
+    int sx, sy;
+    SF32Display::panelToLogical(touch_input.fingerX0(), touch_input.fingerY0(), sx, sy);
+    if (QuickScreen::onSlider(sx, sy)) {
+      touch_input.consumeTouch();  // (a drag here sets the brightness: never a swipe back, or a tap)
+      int cx, cy;
+      SF32Display::panelToLogical(touch_input.fingerX(), touch_input.fingerY(), cx, cy);
+      quickSetBrightness(QuickScreen::sliderPct(cx), false);
+      _quick_slide = true;
+      return;
+    }
+  }
+  if (_quick_slide && !touch_input.fingerDown()) { _quick_slide = false; saveUIPrefs(); }  // let go: saved once
   if (quick_screen && curr == quick_screen && touch_input.fingerDown() && !touch_input.touchConsumed() &&
       touch_input.stillHeldMs() >= QUICK_HOLD_MS) {  // quick settings: a hold on a tile (its page) or SOS
     touch_input.consumeTouch();

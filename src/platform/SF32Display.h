@@ -122,6 +122,9 @@ public:
   void setGlassLight(bool on, int x, int y);
   void setPopupFade(float fade);     // 0..1: how far a Glass popup has faded in
   void glassBadge(int x, int y, int d);  // a round pane behind a big icon
+  // a rectangle with round corners (logical px; r: the corner radius, up to a pill). In the card
+  // colour (UIColor::title_bkg) with Glass on: a frosted pane with its rim, as cards are.
+  void fillRounded(int x, int y, int w, int h, float r);
   bool transitionPending() const { return _transition != TRANSITION_NONE; }
 
   bool isOn() override { return _on; }
