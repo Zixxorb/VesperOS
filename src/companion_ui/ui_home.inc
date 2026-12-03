@@ -1258,7 +1258,9 @@ public:
       } else {
         pet.draw(display, UI_CX, 57, 1.08f, still, 0, -1, _node_prefs->path_hash_mode + 1);  // (its ring: your own hash size)
       }
-      int ev_ms = visit ? 0 : starlit_events.draw(display, still, _pet_info < 0);  // a roll, an event (ui_events.inc)
+      int month = 0;  // (the seasons: the local month, once the clock is known)
+      { uint32_t nowt = _rtc->getCurrentTime(); if (timeIsSet(nowt)) { struct tm tmv; localTm(_task, nowt, tmv); month = tmv.tm_mon + 1; } }
+      int ev_ms = visit ? 0 : starlit_events.draw(display, still, _pet_info < 0, month);  // a roll, an event, the season (ui_events.inc)
       // its needs: three small bars
       const PetSave& ps = pet.stats();
       static const char* const L[] = {"Fed", "Curious", "Rested"};

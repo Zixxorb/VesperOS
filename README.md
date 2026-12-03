@@ -272,7 +272,7 @@ Settings has seven sections: **Screen**, **Sound**, **Power**, **Mesh**, **Starl
 |  | **Resend** | Off / 1x / 2x / 3x (Off by default): a channel message that no repeater was heard passing on is sent again, the same packet, so repeaters that already passed it on drop it |
 |  | **Bot** | Auto-reply, to DMs, channels, daily max (5/10/20/50), repeat per sender (12 h / 24 h / 7 d), gap between replies (1/5/15 min) |
 |  | **SOS to** | The channel Mesh SOS goes to (#emergency by default) |
-| **Starlit** | **Starlit** | Random events (off / rare / normal / often), the Journal, its sounds, reset (fresh needs, the same look) |
+| **Starlit** | **Starlit** | Random events (off / rare / normal / often), the free roll (when), seasons, the Journal, its sounds, reset (fresh needs, the same look) |
 | **Logs** | **Logs** | The last 20 events; tap one for a board snapshot |
 | **SD card** | **SD card** | The card's size and free space (or Retry), Logs on / off, Daily backup on / off, Back up now: see [microSD card](#everything-else) |
 
@@ -401,8 +401,11 @@ and its build: about 345,000 different Starlits.
   (tap it to catch it), a space pebble, a rain cloud, glow bubbles (tap to pop), a comet, a
   satellite, a tiny UFO, an aurora, a meteor shower, or (a 19) a wandering Starlit with a "?" over
   it. A 20 (and 1 in 64 of the rest) is a gold **shiny** one. They cheer it up and make it curious;
-  **Journal** (Starlit menu) keeps count of what's turned up. Nothing in low power mode; nothing is
-  ever sent. (The idea of a visible roll is from SquachWatch.)
+  **Journal** (Starlit menu) keeps count of what's turned up. The die is a 3D d20, tumbling as it
+  falls. A **free roll** waits by its feet every 12 hours: tap the die (and now and then it was never
+  a die: the **mimic** opens its eyes and goes for your Starlit). **Seasons** (on in its menu):
+  snow in winter, petals in spring, warm motes in summer, leaves in autumn. Nothing in low power
+  mode; nothing is ever sent. (Ideas from SquachWatch.)
 - **Starlits meet**: open the Starlit page near another Vesper board (about the same room) and
   its Starlit comes to visit yours: side by side, with hearts. Both get happier and more curious
   (once an hour per friend), and it shows in today's finds and Logs. Opening the page sends one

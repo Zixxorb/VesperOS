@@ -436,6 +436,7 @@ void tdeck_shot_poll() {
       Serial.println("OK");
     } else if (strcmp(line, "fakemsg") == 0) { sf32_fake_msg = 1; Serial.println("OK"); }
     else if (strcmp(line, "evreset") == 0) { sf32_pet_roll = -2; Serial.println("EVRESET"); }  // the Starlit's journal cleared
+    else if (strcmp(line, "evmimic") == 0) { sf32_pet_roll = -3; Serial.println("EVMIMIC"); }  // the next free roll: the mimic
     else if (strncmp(line, "petroll ", 8) == 0) {  // petroll N: the Starlit's next roll now, landing on N (0: random)
       int n = atoi(line + 8);
       sf32_pet_roll = n < 0 || n > 20 ? 0 : n;

@@ -125,6 +125,9 @@ public:
   // a rectangle with round corners (logical px; r: the corner radius, up to a pill). In the card
   // colour (UIColor::title_bkg) with Glass on: a frosted pane with its rim, as cards are.
   void fillRounded(int x, int y, int w, int h, float r);
+  // a filled triangle, logical coordinates (fractions allowed), in the colour set: hard edges
+  // (draw drawLineAA along them for smooth ones), e.g. the Starlit's 3D die
+  void fillTriangle(float x0, float y0, float x1, float y1, float x2, float y2);
   bool transitionPending() const { return _transition != TRANSITION_NONE; }
 
   bool isOn() override { return _on; }

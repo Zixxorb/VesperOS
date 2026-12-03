@@ -1092,6 +1092,23 @@ void SF32Display::fillPanelRect(int px, int py, int w, int h) {
   fillPhys(px + s_shift_x, py + s_shift_y, px + s_shift_x + w, py + s_shift_y + h, 0);
 }
 
+void SF32Display::fillTriangle(float x0, float y0, float x1, float y1, float x2, float y2) {
+  // to panel px; then row by row between the edges (sorted by y)
+  float X[3] = {OFFSET_X + x0 * SCALE, OFFSET_X + x1 * SCALE, OFFSET_X + x2 * SCALE};
+  float Y[3] = {OFFSET_Y + y0 * SCALE, OFFSET_Y + y1 * SCALE, OFFSET_Y + y2 * SCALE};
+  for (int i = 0; i < 2; i++) for (int j = 0; j < 2 - i; j++)
+    if (Y[j] > Y[j + 1]) { float t = Y[j]; Y[j] = Y[j + 1]; Y[j + 1] = t; t = X[j]; X[j] = X[j + 1]; X[j + 1] = t; }
+  int py0 = (int)ceilf(Y[0] - 0.5f), py1 = (int)floorf(Y[2] - 0.5f);
+  for (int py = py0; py <= py1; py++) {
+    float y = py + 0.5f;
+    float xa = Y[2] != Y[0] ? X[0] + (X[2] - X[0]) * (y - Y[0]) / (Y[2] - Y[0]) : X[0];
+    float xb = y < Y[1] ? (Y[1] != Y[0] ? X[0] + (X[1] - X[0]) * (y - Y[0]) / (Y[1] - Y[0]) : X[1])
+                        : (Y[2] != Y[1] ? X[1] + (X[2] - X[1]) * (y - Y[1]) / (Y[2] - Y[1]) : X[1]);
+    if (xa > xb) { float t = xa; xa = xb; xb = t; }
+    fillSpan((int)lroundf(xa), (int)lroundf(xb), py);
+  }
+}
+
 void SF32Display::fillRounded(int x, int y, int w, int h, float r) {
   if (w <= 0 || h <= 0) return;
   int x0 = px_x(x), y0 = px_y(y), x1 = px_x(x + w), y1 = px_y(y + h);

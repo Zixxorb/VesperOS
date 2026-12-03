@@ -119,9 +119,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 - **Starlit random events: built 2026-12-03 (both boards; checked on the T-Deck).** A visible
   d20 every 10 min of screen time (Events: off / rare / normal / often), 10 events by rarity, a
-  shiny gold variant, taps (catch a star, pop bubbles), the Journal. Later, from SquachWatch's
-  list: a free roll every 12 h of running (counted across restarts), the mimic (the die itself),
-  seasonal looks (December snow). The SF32's look: when it's back.
+  shiny gold variant, taps (catch a star, pop bubbles), the Journal. Also done the same day: a
+  3D d20, the free roll (every 12 h by the clock), the mimic, seasons (snow / petals / motes /
+  leaves). The SF32's look: when the new one comes.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 

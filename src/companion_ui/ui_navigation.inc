@@ -74,6 +74,12 @@ void UITask::openMenu(MenuKind kind) {
     m->begin("Starlit");
     static const char* const EV_FREQ[4] = {"Off", "Rare", "Normal", "Often"};
     m->add("Events", ACT_EV_FREQ, EV_FREQ[starlit_events.freq() % 4]);  // random events: a roll every 20 / 10 / 5 min of screen time
+    {
+      char fr[16];
+      starlit_events.freeText(fr, sizeof(fr));
+      m->add("Free roll", ACT_EV_FREE, fr);  // every 12 h: a die by its feet on its page (tap it)
+    }
+    m->add("Seasons", ACT_EV_SEASONS, starlit_events.seasons() ? "On" : "Off");  // snow, petals, motes, leaves
     m->add("Journal", ACT_EV_JOURNAL);  // what has turned up (ui_events.inc)
     m->add("Sounds", ACT_PET_SOUND, _ui_prefs.pet_sound ? "On" : "Off");  // the pet's chirps
     m->add("Reset Starlit", ACT_PET_RESET);  // fresh needs, the same look (asks for a second tap)
@@ -91,6 +97,7 @@ void UITask::openMenu(MenuKind kind) {
     sprintf(tmp, "%u", (unsigned)es.shiny); m->add("Shiny", ACT_EV_JOURNAL, tmp);
     sprintf(tmp, "%u", (unsigned)es.caught); m->add("Caught", ACT_EV_JOURNAL, tmp);
     sprintf(tmp, "%u", (unsigned)es.rolls); m->add("Rolls", ACT_EV_JOURNAL, tmp);
+    sprintf(tmp, "%u", (unsigned)es.free_rolls); m->add("Free rolls", ACT_EV_JOURNAL, tmp);
     sprintf(tmp, "%u", (unsigned)es.flops); m->add("Bonks", ACT_EV_JOURNAL, tmp);
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -527,6 +534,8 @@ void UITask::menuAction(uint8_t action) {
     case ACT_SD_MENU: openMenu(MENU_SDCARD); break;
     case ACT_EV_FREQ: starlit_events.setFreq((starlit_events.freq() + 1) % 4); openMenu(_menu_kind); break;
     case ACT_EV_JOURNAL: openMenu(MENU_JOURNAL); break;
+    case ACT_EV_SEASONS: starlit_events.setSeasons(!starlit_events.seasons()); openMenu(_menu_kind); break;
+    case ACT_EV_FREE: showAlert(starlit_events.freeReady() ? "Tap the die on its page" : "Not yet: every 12 hours", 1500); break;
     case ACT_REGION_MENU: case ACT_REGION_NONE_INFO: case ACT_REGION_NONE: case ACT_REGION_FIND: case ACT_REGION_ADD: case ACT_REGION_FORGET:
       regionAction(action);
       break;

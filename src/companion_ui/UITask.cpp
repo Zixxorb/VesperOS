@@ -748,6 +748,7 @@ void UITask::loop() {
 #ifdef SF32_REMOTE_TOUCH
   if (sf32_pet_roll >= 0) { starlit_events.forceRoll(sf32_pet_roll); sf32_pet_roll = -1; }  // (debug: petroll N)
   if (sf32_pet_roll == -2) { starlit_events.resetJournal(); sf32_pet_roll = -1; }       // (debug: evreset)
+  if (sf32_pet_roll == -3) { starlit_events.forceMimic(); sf32_pet_roll = -1; }         // (debug: evmimic)
 #endif
   STALL_T("touchmenus", handleTouchMenus());  // SF32
   STALL_T("powercare", powerCare());         // SF32
