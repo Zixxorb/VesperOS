@@ -327,6 +327,18 @@ public:
   void openQr();   // share this node's contact as a QR code (ui_qr.inc)
   void closeQr();
   void openFlashlight();
+  // quick settings, the swipe-down panel (ui_quick.inc): openMenu(MENU_POWER) opens it
+  UIScreen* quick_screen = NULL;
+  UIScreen* _quick_return = NULL;  // where closing it goes
+  void openQuick();
+  void closeQuick();
+  uint8_t quickTiles(uint8_t* out, uint8_t max);
+  bool quickOn(uint8_t tile);
+  void quickTap(uint8_t tile);
+  void quickHold(uint8_t tile);
+  int quickBrightness();
+  void quickSetBrightness(int k);
+  void quickButton(int b);
   void applyRotation();  // ui_power.inc: Display > Rotation (auto: from the accelerometer)
   bool sendAdvert(bool mesh_wide);  // ui_adverts.inc: nearby (zero hop) or the whole mesh
   void advertLoop();                // scheduled adverts (Settings > Auto advert)

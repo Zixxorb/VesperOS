@@ -395,6 +395,7 @@ static uint32_t findsToday() {
 #include "ui_sos.inc"  // Mesh SOS: countdown, send to a channel, repeat
 
 #include "ui_prefs.inc"  // time zone offset, screen resume, the UI settings file (/sf32_ui)
+#include "ui_quick.inc"  // quick settings: the swipe-down panel (both boards)
 
 #include "ui_sounds.inc"  // sound theme, message chime choices, event sounds (Settings > Sound)
 #include "ui_usage.inc"  // battery use since unplugged (Settings > Battery > Usage): an estimate per part
@@ -1088,7 +1089,7 @@ void UITask::loop() {
   }
   bool sub_screen = curr == menu || curr == theme_screen || curr == about_screen || curr == logs_screen ||
                     curr == tz_screen || curr == hour_screen || curr == sos_screen || curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen ||
-                    curr == msg_preview || isRadioScreen();
+                    curr == msg_preview || isRadioScreen() || (quick_screen && curr == quick_screen);
 #ifdef VESPER_TDECK
   sub_screen = sub_screen || curr == text_screen || curr == conv_screen;  // (swipe right: cancel typing / back)
 #endif

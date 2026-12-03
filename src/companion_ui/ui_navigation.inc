@@ -22,6 +22,7 @@ void UITask::addBatteryRows(MenuScreen& m) {
 }
 
 void UITask::openMenu(MenuKind kind) {
+  if (kind == MENU_POWER) { openQuick(); return; }  // the swipe-down panel is quick settings now (ui_quick.inc)
   MenuScreen* m = (MenuScreen*)menu;
   ((SF32Display*)_display)->cancelListFrame();  // the next frame is a whole new one
   bool same = curr == menu && kind == _menu_kind;
@@ -1021,7 +1022,8 @@ void UITask::handleTouchMenus() {
   bool page_taps = curr == home;  // every home page: taps never change the page (only swipes do)
   bool editor = isRadioScreen() || curr == theme_screen || curr == about_screen || curr == logs_screen ||
                 curr == tz_screen || curr == hour_screen || curr == sos_screen ||
-                curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen || curr == msg_preview;
+                curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen || curr == msg_preview ||
+                (quick_screen && curr == quick_screen);
 #ifdef VESPER_TDECK
   editor = editor || (conv_screen && curr == conv_screen);  // (a conversation: a tap is a tap (a sender's card), never a click)
 #endif
@@ -1149,6 +1151,7 @@ void UITask::handleTouchMenus() {
       if (g == (from_top ? SF32TouchInput::Gesture::SwipeUp : SF32TouchInput::Gesture::SwipeDown)) closeMenu();
     }
     else if (curr == theme_screen) closeTheme();
+    else if (quick_screen && curr == quick_screen) { if (g == SF32TouchInput::Gesture::SwipeUp) closeQuick(); }  // (back the way it came)
     else if (curr == about_screen) closeAbout();
     else if (curr == tz_screen) ((TimezoneScreen*)tz_screen)->done();
   else if (curr == hour_screen) closeHour();
@@ -1161,6 +1164,15 @@ void UITask::handleTouchMenus() {
   }
 
   // the SOS screen while sending: hold Stop for 1 s to end it (a tap can't: pockets, stray presses)
+  if (quick_screen && curr == quick_screen && touch_input.fingerDown() && !touch_input.touchConsumed() &&
+      touch_input.stillHeldMs() >= QUICK_HOLD_MS) {  // quick settings: a hold on a tile (its page) or SOS
+    touch_input.consumeTouch();
+    int hx, hy;
+    SF32Display::panelToLogical(touch_input.fingerX0(), touch_input.fingerY0(), hx, hy);
+    ((QuickScreen*)quick_screen)->handleHold(hx, hy);
+    _next_refresh = 0;
+    return;
+  }
   if (curr == sos_screen && _sos_state == SOS_ACTIVE && !touch_input.touchConsumed() && touch_input.stillHeldMs() >= 1000) {
     int sx, sy;
     SF32Display::panelToLogical(touch_input.fingerX0(), touch_input.fingerY0(), sx, sy);
@@ -1208,6 +1220,9 @@ void UITask::handleTouchMenus() {
     ((RadioFieldScreen*)radio_field)->handleTap(x, y);
   } else if (curr == radio_review) {
     ((RadioReviewScreen*)radio_review)->handleTap(x, y);
+  } else if (quick_screen && curr == quick_screen) {
+    ((QuickScreen*)quick_screen)->handleTap(x, y);
+    _next_refresh = 0;
   } else if (curr == theme_screen) {
     ((ThemeScreen*)theme_screen)->handleTap(x, y);
   } else if (curr == about_screen) {

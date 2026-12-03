@@ -380,6 +380,7 @@ void UITask::goBack() {
   else if (curr == about_screen) closeAbout();
   else if (curr == logs_screen) { if (((LogScreen*)logs_screen)->inDetail()) ((LogScreen*)logs_screen)->closeDetail(); else closeLogs(); }  // an entry: back to the list
   else if (curr == theme_screen) closeTheme();
+  else if (quick_screen && curr == quick_screen) closeQuick();
   else if (curr == tz_screen) ((TimezoneScreen*)tz_screen)->done();
   else if (curr == hour_screen) closeHour();
   else if (curr == radio_field) closeRadioField();

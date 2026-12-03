@@ -18,6 +18,10 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 
 - **Trackball**: roll to move (menus: up/down), press = button A. Powered off: hold it 1 s to
   start.
+- **Quick settings**: swipe down on a page (or roll the trackball down there): brightness, tiles
+  (tap: on / off, hold: their page) for the light, Bluetooth, sound, Quiet, low power, Wi-Fi clock
+  and GPS; Screen off, Power (reboot / off), SOS (hold; from the keys, Enter twice). The trackball
+  moves a ring over them. Swipe up or Backspace closes it.
 - **Bluetooth**: Settings > Bluetooth (on / off, Pair phone, Forget phones). A new phone
   can pair only while Pair phone's 2-minute window is open (or in the first 5 minutes after
   start-up while no phone is paired, as on the SF32); outside it the Bluetooth stack holds a

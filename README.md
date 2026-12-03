@@ -86,7 +86,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 <td align="center"><img src="docs/images/face-info.png" width="180"><br><sub>Info face</sub></td>
 <td align="center"><img src="docs/images/settings.png" width="180"><br><sub>Settings</sub></td>
 <td align="center"><img src="docs/images/display.png" width="180"><br><sub>Display settings</sub></td>
-<td align="center"><img src="docs/images/powermenu.png" width="180"><br><sub>Power menu (swipe down)</sub></td>
+<td align="center"><img src="docs/images/powermenu.png" width="180"><br><sub>Power menu (v1.5; swipe down is quick settings now)</sub></td>
 </tr>
 <tr>
 <td align="center"><img src="docs/images/starlit.png" width="180"><br><sub>Your Starlit</sub></td>
@@ -202,7 +202,7 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 | **Tap** | What's under your finger (buttons, rows, your Starlit, the Unread card, a new-message banner); taps never change the page |
 | Button **A** (or **B**, or **C**: all three do the same) | Next page (double press: previous; long press: the page's action). On a dark screen any press only wakes it |
 | **Hold** an icon | The page's action (Advert, Bot, Signal, Discover, Power); a short tap on it shows a reminder |
-| **Swipe down** | Power menu: Flashlight, Screen off, Low power, Send SOS, Reboot / off, Close (swipe up closes it) |
+| **Swipe down** | Quick settings: brightness; tiles you tap on / off (lit = on) and hold for their page: Light, Bluetooth, Sound, Quiet (no message alerts), Low power, Always-on (SF32), Wi-Fi clock and GPS (T-Deck); Screen off, Power (reboot / off), and SOS (hold it). Swipe up, swipe right or Back closes it |
 | **Swipe up** | The current page's menu, plus **Settings** |
 | **Swipe right** in Settings and other screens | Back one level |
 | **Page swipes** | From anywhere on the page; on the Starlit page start them near an edge (its middle is for stroking it) |
@@ -235,7 +235,7 @@ your finger and glide after a flick.
 | **Activity** | Packets per hour over 24 h and how busy the channel is |
 | **Nodes** | Your favourite contacts: last heard, hops; tap one for its card (battery on request, Ping for a repeater) |
 | **Starlit** | Your Starlit, its needs and its line (mood, device state, today's finds). Stroke it, tap it, hold it to play; its menu has **Friends**. See [Starlits](#starlits) |
-| **Power** | Hold the icon for the power menu |
+| **Power** | Hold the icon for quick settings (Power: reboot / off) |
 
 Pages can be hidden in **Settings > Screen > Pages** (the clock always shows).
 
@@ -355,14 +355,14 @@ mute a channel in both places. The list shows up to 19 channels.
 <details>
 <summary><b>Mesh SOS</b></summary>
 
-Triple-press button A, or swipe down > Send SOS. After a 5 s countdown with beeps (Cancel,
+Triple-press button A, or swipe down and hold **SOS**. After a 5 s countdown with beeps (Cancel,
 or press A), it sends "SOS! I need help. Location: lat,lon. Battery N%." to the channel in
 Settings > Mesh > SOS to (default: **#emergency**, the shared hashtag channel, added to the channel
 list when an SOS needs it; a chosen channel that has gone falls back to it), and repeats
 every 5 min, 6 times in all, until you **hold Stop** (a tap only reminds you, and button A
 doesn't stop it, so a stray press can't). It runs in the background: swipe away to read
 replies or use the device, and a red **SOS** chip in the header (tap it) or swipe down >
-**SOS active** brings its screen back. The location is the node's as set in the app.
+**SOS on** brings its screen back. The location is the node's as set in the app.
 
 The first send also turns on **low power mode** (if it isn't on already), so the battery lasts
 as long as it can, but the radio keeps its full receive sensitivity, to hear any reply.
@@ -539,7 +539,7 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
 
 - **Share QR** (Clock or Status page menu): this node as a QR code for the MeshCore app to
   scan (`meshcore://contact/add?...`).
-- **Flashlight** (power menu): the whole panel at full brightness, white or red (tap
+- **Flashlight** (quick settings: Light): the whole panel at full brightness, white or red (tap
   switches; red keeps night vision), 5 min unless touched.
 - **Rotation** (Settings > Screen > Display): Normal, Right, Flipped, Left, or **Auto** (the way
   it's held, from the accelerometer; lying flat keeps the last). Touches turn with it.
@@ -617,7 +617,7 @@ Starlit > Friends).
   audio chip powers down and the main loop waits for something to happen (a packet, a touch,
   a button, Bluetooth) instead of checking 40 times a second; the LoRa radio keeps listening
   all the time (about 5 mA of that).
-- **Low power mode** (Power menu, or Settings > Power > Low power): for when only the mesh matters,
+- **Low power mode** (quick settings, or Settings > Power > Low power): for when only the mesh matters,
   say someone lost. The clock page becomes a minimal one (dimmer time on black, "Low power"
   under the date) and a small green leaf shows in the status icons. It turns off tap and
   swipe sounds (message chimes stay), the auto-reply bot, the motion sensor (button A wakes

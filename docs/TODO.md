@@ -51,15 +51,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   position). Still to check: the clock taken from GPS (Wi-Fi set it first here) and the fix while
   moving (a drive, with the coverage log).
 - **Maps.** Undecided; the GPS is the groundwork.
-- **Swipe-down menu as quick settings, like a phone's** (user's request, 2026-12-01). Today it's a
-  list (Flashlight, Screen off, Low power, Reboot / off, Send SOS). Instead: a brightness slider
-  across the top, then tiles that toggle with one tap and show their state in colour: Flashlight,
-  Bluetooth, Wi-Fi, Low power, Do not disturb, Sound, GPS (T-Deck Plus), keyboard light; Screen off
-  and Reboot / off as a row at the bottom. Send SOS kept apart and deliberate (its own red row,
-  hold to start, never a tile among the toggles). **SF32 first** (the user's choice,
-  2026-12-01): its small square screen sets the layout (2-3 tiles a row, big enough for a finger,
-  more than one screen of tiles if needed); then the T-Deck (320x240: 3-4 a row, plus GPS and the
-  keyboard light).
+- **Quick settings: built 2026-12-03 (both boards; checked on the T-Deck).** The swipe-down panel:
+  brightness steps, tiles (tap on / off, hold their page), Screen off / Power / SOS (hold). Left:
+  the SF32's look (3 tiles a row, its square screen: when its USB socket is fixed); the README's
+  power-menu picture (an SF32 screenshot) to retake then.
 - **T-Deck screen speed** (measured 2026-12-01, debug build: panellog, pverify). The shared screen
   code's thin layer costs nothing measurable. A page swipe uses the panel's hardware scroll: 2
   frames' worth of pixels over 264 ms, 86 ms of it sending (fine). A list drag sends the list area
