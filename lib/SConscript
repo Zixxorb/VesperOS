@@ -1,6 +1,7 @@
 # Third-party libraries and MeshCore itself.
 #
-# MeshCore/ is fetched by setup.sh (or a symlink to a copy), so MeshCore is used unmodified
+# MeshCore/ is fetched by setup.sh (or a symlink to a copy): its files are used as they are (the
+# companion's from copies with a few build-time changes: tools/gen_meshcore.py)
 # and can be updated in place. Source paths stay relative so objects land in the
 # build directory (the SDK requires this).
 import os

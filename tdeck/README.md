@@ -172,9 +172,9 @@ minutes. The start-up tidy of old contact files lists its folder in the backgrou
 Writes are kept down: the message list's index is saved 30 s after a change (or when the screen
 goes dark), not after every message; routine events (the phone connecting, USB, a remote
 session) go to the SD card's log only, so the flash's 20-line log keeps the rare ones. MeshCore
-itself rewrites the contacts file (~49 KB) a few seconds after hearing an advert from a known
-contact: that's MeshCore's own behaviour (unmodified); LittleFS spreads its writes across the
-partition, so the flash's wear stays far off.
+rewrites the whole contacts file (~49 KB) when contacts change: Vesper's build makes that at most
+once in 5 minutes for refreshes from adverts (changes from the app: within seconds, as MeshCore
+does), and saves anything pending before a reboot, power-off or update (tools/gen_meshcore.py).
 
 The data (identity, contacts, channels, settings) is on LittleFS, like the SF32's. It was SPIFFS
 until 2026-11-29: SPIFFS scanned its whole 3.4 MB partition to find a file (0.1-0.4 s each

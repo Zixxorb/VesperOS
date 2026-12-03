@@ -34,7 +34,7 @@ src/companion_ui/ the companion's screen UI: UITask.cpp is MeshCore's ui-new (ch
                   ui_*.inc, #included by it (see its header)
 src/selftest/     bring-up self-tests
 lib/              vendored Crypto, CayenneLPP, base64, and MeshCore (lib/MeshCore,
-                  fetched by setup.sh, unmodified). See lib/README.md.
+                  fetched by setup.sh; its files used as they are, a few build-time changes: tools/gen_meshcore.py). See lib/README.md.
 flasher/          sf32-flash.py: the stand-alone flasher for users (no SDK; downloads sftool)
 tools/            sf32_debug_uart.py (flashing helper, crash debugging), shot.sh
                   (screenshots), touch.sh (remote touch, debug builds), pmstats.sh (sleep
@@ -358,7 +358,8 @@ TCXO 3.0 V, DC-DC regulator, DIO2 RF switch, PA26 enable (as LilyGo's examples).
 ## T-Deck port (in progress)
 
 The LilyGo T-Deck (ESP32-S3) build is a PlatformIO project in `tdeck/`. Like the SF32 build it
-compiles MeshCore (`lib/MeshCore`) unmodified: `tdeck/platformio.ini`'s `build_src_filter` picks
+compiles MeshCore (`lib/MeshCore`), its files used as they are (the companion files and the BLE
+interface from copies with a few build-time changes: `tools/gen_meshcore.py`): `tdeck/platformio.ini`'s `build_src_filter` picks
 MeshCore's core, the ESP32 helpers, its ed25519 and the companion_radio example. Our code is
 `src/tdeck/`: TDeckBoard (based on MeshCore's `variants/lilygo_tdeck`), target.h/.cpp, and
 TDeckContacts. Pins and radio settings follow MeshCore's T-Deck variant.

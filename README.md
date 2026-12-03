@@ -22,8 +22,11 @@ Companion (phone app over Bluetooth, with its own touch UI) · Repeater · Room 
 
 </div>
 
-**Vesper** (VesperOS) is a custom firmware for the board with MeshCore running underneath,
-unmodified, so it works with the official MeshCore apps and the rest of the mesh. It's built
+**Vesper** (VesperOS) is a custom firmware for the board with MeshCore running underneath, so it
+works with the official MeshCore apps and the rest of the mesh. MeshCore's own files are used as
+they are; a few small local changes are applied when building (when contacts are saved; on the
+T-Deck, where MeshCore's data sits in memory and how fast it talks to the phone: see
+`tools/gen_meshcore.py`), none to what goes over the air. It's built
 on LilyGo's SiFli SDK and C radio library. Vesper has its own version number (shown on the
 start screen and in About), separate from the MeshCore version it runs.
 
@@ -708,7 +711,7 @@ src/main.cpp      runs MeshCore's setup()/loop() as the RT-Thread main thread
 src/platform/     board support: battery, radio, display, touch, BLE, USB, RTC, motion, sound
 src/arduino/      a minimal Arduino layer for MeshCore
 src/companion_ui/ the companion's screen UI (MeshCore's ui-new plus ui_*.inc)
-lib/              vendored libraries; MeshCore is fetched by setup.sh, unmodified
+lib/              vendored libraries; MeshCore is fetched by setup.sh (its files used as they are: tools/gen_meshcore.py)
 tools/            flashing helper, screenshots, remote touch, battery counters, font/emoji/logo generators
 flasher/          stand-alone flasher for users (no SDK needed)
 ci/               build-all.sh: the clean build GitHub Actions runs on code pushes
