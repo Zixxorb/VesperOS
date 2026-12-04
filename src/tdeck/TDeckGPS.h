@@ -76,4 +76,6 @@ private:
   char _line[100];
   int _n = 0;
   uint32_t _bytes = 0, _good = 0, _bad = 0;
+public:
+  void ubxSend(uint8_t cls, uint8_t id, const uint8_t* payload, uint16_t n);  // (debug: gpsubx)
 };

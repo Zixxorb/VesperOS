@@ -69,6 +69,22 @@ bool TDeckGPS::begin() {
   return true;
 }
 
+// a UBX message (u-blox's binary protocol: sync B5 62, class, id, length, payload, Fletcher checksum)
+void TDeckGPS::ubxSend(uint8_t cls, uint8_t id, const uint8_t* payload, uint16_t n) {
+  uint8_t h[6] = {0xB5, 0x62, cls, id, (uint8_t)n, (uint8_t)(n >> 8)};
+  uint8_t a = 0, b = 0;
+  for (int i = 2; i < 6; i++) { a += h[i]; b += a; }
+  for (int i = 0; i < n; i++) { a += payload[i]; b += a; }
+  uint8_t ck[2] = {a, b};
+  Serial1.write(h, 6);
+  if (n) Serial1.write(payload, n);
+  Serial1.write(ck, 2);
+}
+
+// (Tried 2026-12-04: the M10's power save mode, 1 Hz cyclic tracking (CFG-PM-OPERATEMODE 2),
+// ~4-5 mA less by u-blox's figures. Indoors it lost its fix after ~40 s and didn't get it back in 5
+// minutes (no satellites heard at all); back to full power it searched again. Not used.)
+
 // any byte on its UART wakes it from the backup sleep (the wake source sleepNow asks for)
 void TDeckGPS::wake() {
   static const uint8_t ff[16] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -223,6 +239,25 @@ void TDeckGPS::loop() {
   while (Serial1.available()) {
     int c = Serial1.read();
     _bytes++;
+#ifdef TDECK_SHOT
+    {  // (debug) UBX answers printed: GPSUBX class id length payload
+      static uint8_t u[64]; static int un = 0, ulen = 0;
+      if (un == 0 && c != 0xB5) {}
+      else if (un == 1 && c != 0x62) un = 0;
+      else {
+        if (un < (int)sizeof(u)) u[un] = (uint8_t)c;
+        un++;
+        if (un == 6) ulen = u[4] | (u[5] << 8);
+        if (un >= 6 && un == 8 + ulen) {
+          Serial.printf("GPSUBX %02x %02x len %d:", u[2], u[3], ulen);
+          for (int i = 0; i < ulen && 6 + i < (int)sizeof(u) - 2; i++) Serial.printf(" %02x", u[6 + i]);
+          Serial.println();
+          un = 0;
+        }
+        if (un > 8 + 512) un = 0;
+      }
+    }
+#endif
     if (c == '$') _n = 0;
     if (c == '\r' || c == '\n') {
       if (_n > 0) { _line[_n] = 0; handle(_line); }

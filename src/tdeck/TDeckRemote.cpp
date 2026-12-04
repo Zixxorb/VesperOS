@@ -22,6 +22,7 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include <mbedtls/sha256.h>
 #include <Curve25519.h>
 #include "TDeckKeys.h"
+#include "TDeckGPS.h"
 #include "TDeckNetRemote.h"
 #include "DataStore.h"            // (factoryreset: MeshCore's companion data store)
 #include <helpers/MultiSerialInterface.h>
@@ -378,6 +379,11 @@ void tdeck_shot_poll() {
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
     else if (strncmp(line, "framelog ", 9) == 0) { sf32_frame_log = atoi(line + 9) != 0; Serial.printf("FRAMELOG %d\n", (int)sf32_frame_log); }  // frame times every 2 s
+    else if (strncmp(line, "gpsubx ", 7) == 0) {  // gpsubx CLS ID [payload bytes], hex: a UBX message to the GPS (answers: GPSUBX lines)
+      uint8_t b[64]; int n = 0;
+      for (char* q = (char*)line + 7; *q && n < 64; ) { char* e; long v = strtol(q, &e, 16); if (e == q) break; b[n++] = (uint8_t)v; q = e; }
+      if (n >= 2) { extern TDeckGPS sensors; sensors.ubxSend(b[0], b[1], b + 2, n - 2); Serial.println("OK"); }
+    }
     else if (strncmp(line, "sdread ", 7) == 0) { s_sdr_done = s_sdr_bad = s_sdr_fail = 0; s_sdr_t0 = millis(); s_sdr_left = atoi(line + 7); }
     else if (strncmp(line, "radiospi ", 9) == 0) { s_rspi_done = s_rspi_bad = s_rspi_err = 0; s_rspi_t0 = millis(); s_rspi_left = atoi(line + 9); }
     else if (strcmp(line, "mem") == 0) tdeck_mem_report("now", false);  // the memory report (TDeckBoard.cpp)

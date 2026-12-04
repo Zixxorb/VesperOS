@@ -47,6 +47,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   by rsync.
 - **Battery A/B run** (optional). The `tdeck_power_ab` firmware while unplugged, to measure what
   the power savings give.
+- **GPS power save: tried 2026-12-04, not used.** The M10's 1 Hz cyclic tracking (CFG-PM-OPERATEMODE
+  2; ~4-5 mA less by u-blox's figures, not the 10-20 first guessed) lost the indoor fix after ~40 s
+  and heard no satellites at all for 5 minutes; back to full power it searched again. Could be
+  retried outdoors only (e.g. while the coverage log runs on the move). Debug: gpsubx CLS ID bytes.
 - **GPS:** a fix indoors at last (2026-12-01: 4 satellites used of 8 heard, the page showing a
   position). Still to check: the clock taken from GPS (Wi-Fi set it first here) and the fix while
   moving (a drive, with the coverage log).
