@@ -501,6 +501,11 @@ static void tx_task(void*) {
     if (s_job_on) { frame_job(); s_job_on = false; }
     else draw_rect(s_tx_px, 0, 0, 0, 0);  // (the window: s_x0.. from set_window)
     s_tx_busy = false;
+    // a moment off after each frame: animating flat out (the compare, the clear and the send
+    // nearly back to back, and the bus's clock recalculated each time it changes hands with the
+    // microSD) this task could keep core 0 for seconds, and its idle task with it: the watchdog
+    // restarted the T-Deck (2026-12-04, the ESP-IDF build, core dump: tx_task -> draw_rect)
+    vTaskDelay(1);
   }
 }
 extern "C" TaskHandle_t tdeck_panel_task() { return s_tx; }  // (the memory report: its stack)

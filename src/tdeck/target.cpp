@@ -1,5 +1,13 @@
 // Based on MeshCore's variants/lilygo_tdeck/target.cpp (MIT, see TDeckBoard.h).
 #include <Arduino.h>
+// The data partition is LittleFS: MeshCore's own start-up calls SPIFFS.begin(true), which formats
+// a partition it can't mount. VESPER_FS_REDIRECT (tdeck/vesper_post.py) makes that name mean LittleFS
+// for our sources; a build without it would reformat the partition holding the identity. That
+// happened once, 2026-12-04, with an ESP-IDF build (tdeck-pm, restored from the pre-flash backup):
+// never again.
+#ifndef VESPER_FS_REDIRECT
+#error "VESPER_FS_REDIRECT is missing: MeshCore's SPIFFS.begin(true) would reformat the LittleFS data partition"
+#endif
 #include "target.h"
 
 TDeckBoard board;
