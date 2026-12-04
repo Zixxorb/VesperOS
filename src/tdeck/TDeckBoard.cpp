@@ -149,6 +149,7 @@ void TDeckBoard::begin() {
 
 #ifdef TDECK_SHOT
 void tdeck_shot_poll();  // TDeckShot.cpp (debug builds)
+extern "C" void tdeck_mem_report(const char* when, bool startup);  // (below: the memory report)
 #endif
 
 #ifdef TDECK_POWER_AB
@@ -242,6 +243,7 @@ void TDeckBoard::loop() {
 #ifdef TDECK_SHOT
   unsigned long pr3 = micros();
   tdeck_shot_poll();
+  { static bool reported = false; if (!reported && millis() > 30000) { reported = true; tdeck_mem_report("30 s after start-up", true); } }
   unsigned long pr4 = micros();
   tdeck_prof[0] += pr2 - pr1; tdeck_prof[1] += pr3 - pr2; tdeck_prof[2] += pr4 - pr3;
 #endif
@@ -365,6 +367,29 @@ static void watch_task(void*) {
 }
 extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch", 2048, NULL, 1, NULL, 0); }
 // debug: free internal RAM at a moment (Wi-Fi needs ~40 KB of it; seen 2026-11-30: 6 KB left)
+// debug: the memory report (remote.py mem; once by itself 30 s after start-up, the figure the
+// release notes quote): internal RAM (what Wi-Fi and Bluetooth need), the DMA-capable part of it,
+// PSRAM, and the stacks' closest calls so far (bytes never used: near 0 = about to overflow)
+extern "C" TaskHandle_t tdeck_panel_task();  // TDeckPanel.cpp
+static unsigned s_mem_boot[3] = {0, 0, 0};    // internal free, largest, PSRAM free: 30 s after start-up
+extern "C" void tdeck_mem_report(const char* when, bool startup) {
+  const unsigned in_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), in_big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  const unsigned ps_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  Serial.printf("MEM %s (%lu s up)\n", when, millis() / 1000);
+  Serial.printf("MEM internal: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", in_free / 1024, in_big / 1024,
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024, (unsigned)heap_caps_get_total_size(MALLOC_CAP_INTERNAL) / 1024);
+  Serial.printf("MEM DMA-capable: free %u KB, largest block %u KB\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA) / 1024,
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA) / 1024);
+  Serial.printf("MEM PSRAM: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", ps_free / 1024,
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024, (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024,
+                (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024);
+  TaskHandle_t panel = tdeck_panel_task();
+  Serial.printf("MEM stacks never used: main loop %u B, panel sender %u B\n", (unsigned)uxTaskGetStackHighWaterMark(NULL),
+                panel ? (unsigned)uxTaskGetStackHighWaterMark(panel) : 0);
+  if (startup) { s_mem_boot[0] = in_free; s_mem_boot[1] = in_big; s_mem_boot[2] = ps_free; }
+  else if (s_mem_boot[0]) Serial.printf("MEM at start-up (30 s): internal free %u KB, largest %u KB, PSRAM free %u KB\n", s_mem_boot[0] / 1024, s_mem_boot[1] / 1024, s_mem_boot[2] / 1024);
+  Serial.println("END");
+}
 extern "C" void tdeck_heap_log(const char* stage) {
   Serial.printf("HEAPLOG %-14s internal free %6u largest %6u lowest %6u\n", stage,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),

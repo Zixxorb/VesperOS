@@ -488,6 +488,7 @@ static void tx_task(void*) {
     s_tx_busy = false;
   }
 }
+extern "C" TaskHandle_t tdeck_panel_task() { return s_tx; }  // (the memory report: its stack)
 // SF32Display::endFrame (after waitFlush: nothing being sent) hands over a whole frame
 extern "C" void tdeck_panel_frame(const uint16_t* now, const uint16_t* was, uint16_t* clr, const uint16_t* wall, uint16_t color) {
   s_job = FrameJob{now, was, clr, wall, color};

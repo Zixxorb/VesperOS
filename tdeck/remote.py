@@ -15,6 +15,7 @@ ENV=tdeck_debug ./flash.sh). Steps run in order:
   tune N                 the panel's tuning groups N (TDeckPanel.cpp), to compare colours
   type TEXT, key NAME    typing into an open text field; enter, back, up, down, left, right
   anim                   the last slide: its time and frames
+  mem                    free memory: internal RAM, DMA-capable, PSRAM, the stacks (and at start-up)
   sdbackup               the daily SD backup now (the log says how long it took)
   plogon, plog FILE      log what's sent to the panel (writes, fills, scrolls), then save it
   hwslide 0|1            sideways slides the old way (0) or by the panel's scrolling (1)
@@ -167,6 +168,13 @@ while i < len(args):
         s.write(b"type %s\n" % args[i + 1].encode()); answer("OK"); i += 2
     elif a == "key":
         s.write(b"key %x\n" % {"enter": 13, "back": 27, "up": 0xB5, "down": 0xB6, "left": 0xB4, "right": 0xB7}[args[i + 1]]); answer("OK"); i += 2
+    elif a == "mem":
+        s.reset_input_buffer(); s.write(b"mem\n"); print(answer("MEM ")[4:])
+        while True:
+            l = s.readline().decode("ascii", "replace").strip()
+            if not l or l == "END": break
+            if l.startswith("MEM "): print(l[4:])
+        i += 1
     elif a == "anim":
         s.reset_input_buffer(); s.write(b"anim\n"); print(answer("ANIM ")); i += 1
     elif a == "fakemsg":

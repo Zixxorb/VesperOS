@@ -49,6 +49,7 @@ extern char sf32_fake_text[];
 extern "C" volatile bool tdeck_bus_share;  // TDeckPanel.cpp (busshare 0/1)
 extern "C" volatile bool sf32_frame_log;   // UITask.cpp (framelog 0/1)
 extern "C" { volatile int sf32_glass_force = -1; }  // (UITask.cpp: glasstest)
+extern "C" void tdeck_mem_report(const char* when, bool startup);  // TDeckBoard.cpp (mem)
 extern "C" volatile int sf32_pet_roll;  // ui_events.inc: petroll N  // (fakemsg HEX's text: ui_meet.inc)
 static uint32_t s_rt[32];
 static int s_rt_head = 0, s_rt_n = 0;
@@ -328,6 +329,7 @@ void tdeck_shot_poll() {
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
     else if (strncmp(line, "framelog ", 9) == 0) { sf32_frame_log = atoi(line + 9) != 0; Serial.printf("FRAMELOG %d\n", (int)sf32_frame_log); }  // frame times every 2 s
+    else if (strcmp(line, "mem") == 0) tdeck_mem_report("now", false);  // the memory report (TDeckBoard.cpp)
     else if (strncmp(line, "glasstest ", 10) == 0) { sf32_glass_force = atoi(line + 10); Serial.printf("GLASSTEST %d\n", (int)sf32_glass_force); }  // Glass on/off without saving (-1: as set)
     else if (strncmp(line, "busshare ", 9) == 0) {  // busshare 0/1: the bus given up during a frame's send (TDeckPanel.cpp)
       tdeck_bus_share = atoi(line + 9) != 0;
