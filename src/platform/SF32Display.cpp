@@ -127,6 +127,33 @@ L2_NON_RET_BSS_SECT_END
 #endif
 static uint16_t* s_fb = s_fb_a;     // frame being drawn
 static uint16_t* s_shown = s_fb_b;  // frame on the panel
+#ifdef VESPER_TDECK
+// Only the rows that changed (endFrame): the T-Deck's panel shares its bus with the radio and the
+// microSD, so a frame sends just the rows between the first and the last that differ from the
+// frame on the panel (the Starlit page: its sky; the clock page: the seconds), and nothing when
+// none do. s_synced: the panel holds s_shown exactly (a whole frame sent by endFrame, colours
+// included); anything else that sends (a slide, a drag, a band) clears it until the next whole one.
+#include "TDeckColor.h"
+static bool s_synced = false;
+static int s_synced_color = -1;
+extern "C" { volatile unsigned long sf32_diff_us = 0, sf32_diff_rows = 0, sf32_diff_frames = 0; }  // (debug: FRAMET)
+extern "C" { volatile bool tdeck_panel_touched = false; }  // the panel written outside frames (debug tests): the whole frame next
+static bool rows_same(const uint16_t* a, const uint16_t* b) {  // one panel row
+  const uint32_t* x = (const uint32_t*)a;
+  const uint32_t* y = (const uint32_t*)b;
+  for (int i = 0; i < PANEL_W / 2; i++) if (x[i] != y[i]) return false;
+  return true;
+}
+// the first and last rows of `now` that differ from `was`; false when none do
+static bool changed_rows(const uint16_t* now, const uint16_t* was, int* y0, int* y1) {
+  int a = 0, b = PANEL_H - 1;
+  while (a < PANEL_H && rows_same(now + a * PANEL_W, was + a * PANEL_W)) a++;
+  if (a == PANEL_H) return false;
+  while (b > a && rows_same(now + b * PANEL_W, was + b * PANEL_W)) b--;
+  *y0 = a; *y1 = b;
+  return true;
+}
+#endif
 // For tools/sf32_debug_uart.py shot (@address of this pointer): the frame on the panel.
 extern "C" { uint16_t* volatile sf32_shown_fb = s_fb_b; }
 
@@ -1082,6 +1109,9 @@ void SF32Display::setRotation(int rot) {
   waitFlush();
   panel_rotate(rot);
   _rot = rot;
+#ifdef VESPER_TDECK
+  s_synced = false;  // (the panel's memory read out another way: the whole frame again)
+#endif
 }
 
 void SF32Display::fillWholePanel(uint16_t color) {  // edge to edge, margins too (flashlight)
@@ -1845,12 +1875,34 @@ void SF32Display::endFrame() {
 #endif
   }
   bool band = _band_y0 >= 0 && _transition == TRANSITION_NONE && !_wake_pending;
+#ifdef VESPER_TDECK
+  const bool whole = _transition == TRANSITION_NONE && !_wake_pending && !_list_frame && !band;
+  bool same = false;
+  if (tdeck_panel_touched) { tdeck_panel_touched = false; s_synced = false; }
+  if (whole && s_synced && s_synced_color == tdeckColorPreset()) {
+    unsigned long d0 = micros();
+    int y0, y1;
+    if (!changed_rows(s_fb, s_shown, &y0, &y1)) same = true;
+    else if (y0 > 0 || y1 < PANEL_H - 1) { _band_y0 = y0 & ~1; _band_y1 = y1 | 1; band = true; }
+    sf32_diff_us += micros() - d0;
+    sf32_diff_rows += same ? 0 : (band ? _band_y1 - _band_y0 + 1 : PANEL_H);
+    sf32_diff_frames++;
+  }
+#endif
   _transition = TRANSITION_NONE;
   // a scrolling list: straight away. Its frames take about a refresh to draw, so waiting for the
   // panel's sync makes some of them wait a whole extra refresh, and that shows as judder.
   if (band && _list_frame) { waitFlush(); HAL_LCDC_Next_Frame_TE(get_drv_lcd_handler(), 0); }
+#ifdef VESPER_TDECK
+  if (same) waitFlush();  // (nothing changed: nothing to send; the last send done before its buffer is drawn in)
+  else
+#endif
   if (band) flush(s_fb, _band_y0, _band_y1);
   else flush(s_fb);
+#ifdef VESPER_TDECK
+  s_synced = whole;  // (flush() cleared it; a band the UI asked for leaves the rest unsent)
+  s_synced_color = tdeckColorPreset();
+#endif
   _band_y0 = _band_y1 = -1;
   if (_wake_pending) {
     _wake_pending = false;
@@ -1885,6 +1937,9 @@ static bool s_flushing = false;  // a send to the panel is under way (waitFlush)
 void SF32Display::sendPart(const uint16_t* buf, int sx, int sy, int dx, int dy, int w, int h, bool sync) {
   if (w <= 0 || h <= 0) return;
   waitFlush();
+#ifdef VESPER_TDECK
+  s_synced = false;
+#endif
   rt_graphix_ops(_lcd)->set_window(dx, dy, dx + w - 1, dy + h - 1);
   rt_device_set_tx_complete(_lcd, on_flush_done);
   LCDC_HandleTypeDef* lcdc = get_drv_lcd_handler();
@@ -2072,6 +2127,9 @@ void SF32Display::waitFlush() {
 
 void SF32Display::flush(const uint16_t* buf, int py0, int py1) {
   if (py1 < 0) py1 = PANEL_H - 1;
+#ifdef VESPER_TDECK
+  s_synced = false;  // (endFrame sets it again after a frame of its own)
+#endif
 #ifdef VESPER_TDECK
   if (py0 == 0 && py1 == PANEL_H - 1) { s_rev = 0; s_rev_dir = TRANSITION_NONE; }  // (the whole frame: as sent)
 #endif

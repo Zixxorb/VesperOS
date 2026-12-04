@@ -24,7 +24,8 @@ static int s_x0, s_y0, s_x1, s_y1;  // the window (set_window)
 static uint8_t s_level = 0;         // backlight level now, 0 = off
 
 static uint32_t s_spi_hz = SPI_HZ;  // (debug builds: pverify tries others)
-extern "C" { volatile bool tdeck_bus_share = true; }  // the bus given up during a frame's send (draw_rect; debug: busshare 0/1)
+extern "C" { volatile bool tdeck_bus_share = true; }
+extern "C" volatile bool tdeck_panel_touched;  // (SF32Display.cpp: set after writing outside frames, so the next frame goes whole)  // the bus given up during a frame's send (draw_rect; debug: busshare 0/1)
 // The panel, one user at a time: frames are sent by a task on core 0 (tx_task below) while the UI
 // draws the next one, so anything else that talks to the panel (a scroll, the scan line, a
 // register) waits until a frame's window, pixels and all have gone out. Recursive: a frame's
@@ -237,6 +238,7 @@ extern "C" void tdeck_panel_verify(uint32_t hz, int rounds) {
       Serial.printf("PVERIFY calibrated: offset %d, %d of %d differ\n", s_pv_off, best, N);
     }
     bad_total += pv_bad(bits, s_pv_off, pat, N);
+    tdeck_panel_touched = true;
     px += N;
   }
   Serial.printf("PVERIFY %lu Hz: %d of %d pixels differ\n", (unsigned long)hz, bad_total, px);
@@ -331,6 +333,7 @@ static void fill_cols(int x, int w, uint16_t color) {
   digitalWrite(TFT_DC, HIGH);
   for (int left = w * TFT_H; left > 0; left -= TFT_W) tdeck_spi.writeBytes((const uint8_t*)chunk, (left < TFT_W ? left : TFT_W) * 2);
   end_tx();
+  tdeck_panel_touched = true;
 }
 void tdeck_panel_scroll_test(int n) {
   static const uint16_t cols[] = {0xFFFF, 0xF800, 0xFC00, 0xFFE0, 0x07E0, 0x07FF, 0x001F, 0xF81F};
@@ -340,7 +343,7 @@ void tdeck_panel_scroll_test(int n) {
   delay(20000);
   scroll_to(0);
 }
-void tdeck_panel_madctl(uint8_t m) { s_madctl = m; command(0x36, &s_madctl, 1); }  // remote.py madctl 0x60/0x70
+void tdeck_panel_madctl(uint8_t m) { s_madctl = m; command(0x36, &s_madctl, 1); tdeck_panel_touched = true; }  // remote.py madctl 0x60/0x70
 void tdeck_panel_scan_test() {
   Serial.printf("SCAN id04 %06lx st09 %06lx madctl0b %06lx\n", (unsigned long)read_reg_raw(0x04), (unsigned long)read_reg_raw(0x09), (unsigned long)read_reg_raw(0x0B));  // remote.py scantest: 60 readings with their times
   uint32_t t[60], v[60];
@@ -383,14 +386,25 @@ static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
       n = 0;
       // the bus given up every 16 rows (~2 ms) for a moment: the radio (MeshCore's loop, core 1)
       // waited for the whole frame (~31 ms) otherwise, every pass, which held the main loop and so
-      // the UI to ~13 fps on full-screen animations (the Starlit page, 2026-12-03). The frame
-      // carries on with Memory Write Continue (0x3C), where it left off.
+      // the UI to ~13 fps on full-screen animations (the Starlit page, 2026-12-03). The rest of
+      // the frame then goes to a window of its own (columns, its first row on), not "carry on"
+      // (0x3C): each part says where it goes, so nothing that happens between parts can shift it.
       if (r != h - 1 && (r & 15) >= 8 && tdeck_bus_share) {
         end_tx();
         delayMicroseconds(20);  // (long enough for a waiting core to take the bus)
+        const int ny = s_y0 + r + 1;
+        const uint8_t ra2[] = {(uint8_t)(ny >> 8), (uint8_t)ny, (uint8_t)(s_y1 >> 8), (uint8_t)s_y1};
         begin_tx();
         digitalWrite(TFT_DC, LOW);
-        tdeck_spi.write(0x3C);
+        tdeck_spi.write(0x2A);
+        digitalWrite(TFT_DC, HIGH);
+        tdeck_spi.writeBytes(ca, 4);
+        digitalWrite(TFT_DC, LOW);
+        tdeck_spi.write(0x2B);
+        digitalWrite(TFT_DC, HIGH);
+        tdeck_spi.writeBytes(ra2, 4);
+        digitalWrite(TFT_DC, LOW);
+        tdeck_spi.write(0x2C);
         digitalWrite(TFT_DC, HIGH);
       }
     }

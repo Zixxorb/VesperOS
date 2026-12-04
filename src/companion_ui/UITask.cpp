@@ -731,6 +731,7 @@ bool UITask::isButtonPressed() const {
 
 #ifdef TDECK_SHOT
 #ifdef VESPER_TDECK
+extern "C" volatile unsigned long sf32_diff_us, sf32_diff_rows, sf32_diff_frames;  // (SF32Display.cpp: rows sent, debug FRAMED)
 extern "C" unsigned long tdeck_prof[5];
 #endif
 static unsigned long s_ui_in = 0, s_ui_out = 0, s_ui_exit = 0, s_ui_entry = 0, s_ui_passes = 0, s_render_us = 0;  // (debug: FRAMET)
@@ -1362,6 +1363,8 @@ void UITask::loop() {
 #ifdef VESPER_TDECK
           if (sf32_frame_log) Serial.printf("FRAMEB board %lu: touch %lu keys %lu serial %lu wait %lu us\n", tdeck_prof[4] / n, tdeck_prof[0] / n, tdeck_prof[1] / n, tdeck_prof[2] / n, tdeck_prof[3] / n);
           for (int q = 0; q < 5; q++) tdeck_prof[q] = 0;
+          if (sf32_frame_log && sf32_diff_frames) Serial.printf("FRAMED %lu frames compared: %lu us, %lu of 240 rows sent\n", sf32_diff_frames, sf32_diff_us / sf32_diff_frames, sf32_diff_rows / sf32_diff_frames);
+          sf32_diff_us = sf32_diff_rows = sf32_diff_frames = 0;
 #endif
           n = 0; since = millis(); acc[0] = acc[1] = acc[2] = 0;
         }

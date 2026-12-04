@@ -125,8 +125,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   aurora curtains, satellite, the rain cloud), glowing and bigger; snow in two depths; a patch of
   ground under what lands; shiny: a gold glow and a burst; a bigger die. And the T-Deck's full-
   screen animations ~20 fps (were ~13): the panel's send gives the shared bus to the radio every
-  16 rows, so MeshCore's loop no longer waits ~31 ms a pass for it. The SF32's look: when the new
-  one comes.
+  16 rows, so MeshCore's loop no longer waits ~31 ms a pass for it. 2026-12-04: each of those
+  parts sent to a window of its own (not "carry on"), and a frame sends only the rows that changed
+  (nothing when none did): the Starlit page ~130 of 240 rows, ~45 % less time on the shared bus
+  (the comparison ~2.8 ms a frame; panel read back: matches). The SF32's look: when the new one
+  comes.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 
