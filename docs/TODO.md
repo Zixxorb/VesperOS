@@ -91,6 +91,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   one at a time, ~3 s. Further (later): send from a task of its own, not one per loop pass.
   **The SF32:** still 60 ms (sf32_ble_gap_ms); its SiFli Bluetooth stack untested at 30; its
   storage answer (statfs) not measured. Its USB socket is broken (2026-12-01): flashing waits.
+- **CPU speed and file opens (done 2026-12-04, T-Deck):** a still page (no frame for 0.5 s) runs
+  at 80 MHz like the screen-off state (each frame puts 240 back first; a change takes <0.2 ms).
+  LittleFS is CPU-bound (~3x slower at 80 MHz: 130-150 ms an open), so every file operation of the
+  main loop puts 240 back first (TDeckStorage.cpp: FastVFS in LittleFS's place). Measured (debug
+  fsstats): quiet, ~1 open in 3 min; opens 22-37 ms from a still page; start-up ~1.5 s of opens,
+  mostly the sf32_* settings files at ~50 ms each (merging them: ~0.5 s off start-up, later).
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check

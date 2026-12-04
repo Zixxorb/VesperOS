@@ -947,6 +947,14 @@ void UITask::loop() {
       board.setCpuLow(((millis() - 20000) / 15000) % 2 == 0);
     }
     (void)idle;
+#elif defined(VESPER_TDECK)
+    // T-Deck: also with the screen on while nothing's been drawn for 0.5 s (a still page): 80 MHz.
+    // The next frame puts 240 back before it's drawn (SF32Display::startFrame); the panel's SPI
+    // runs from the 80 MHz APB clock either way. (2026-12-04)
+    extern volatile unsigned long sf32_last_frame_ms;  // SF32Display.cpp
+    bool still = screen_on && !sound.running() && millis() - sf32_last_frame_ms > 500;
+    if ((idle && millis() - _cpu_idle_since > 5000) || still) board.setCpuLow(true);
+    else if (!idle) board.setCpuLow(false);
 #else
     if (idle && millis() - _cpu_idle_since > 5000) board.setCpuLow(true);
     else if (!idle) board.setCpuLow(false);

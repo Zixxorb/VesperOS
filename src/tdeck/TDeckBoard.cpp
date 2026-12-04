@@ -143,12 +143,14 @@ void TDeckBoard::begin() {
   // the data partition: LittleFS, moved over from SPIFFS once (TDeckStorage.cpp); never returns
   // if it can't be made safe, so MeshCore never starts on an empty partition
   _storage = tdeckStorageBegin(storageOnUsb, storageNote);
+  { extern void tdeckFsFastInstall(); tdeckFsFastInstall(); }  // (file operations at full CPU speed: TDeckStorage.cpp)
   tdeckTrimContacts();  // before MeshCore loads them (see TDeckContacts.h)
   tdeckKeysBegin();
 }
 
 #ifdef TDECK_SHOT
 void tdeck_shot_poll();  // TDeckShot.cpp (debug builds)
+extern unsigned long tdeck_cpu_switches, tdeck_cpu_switch_max_us;  // (below: the memory report)
 void tdeck_radiospi_poll();  // TDeckRemote.cpp (debug radiospi)
 void tdeck_sdread_poll();  // TDeckRemote.cpp (debug sdread)
 extern "C" void tdeck_mem_report(const char* when, bool startup);  // (below: the memory report)
@@ -328,7 +330,15 @@ void TDeckBoard::setCpuLow(bool low) {
   if (savingOff()) low = false;
   if (low == _cpu_low) return;
   _cpu_low = low;
-  setCpuFrequencyMhz(low ? 80 : 240);  // (80: the lowest that keeps Bluetooth and the APB clock)
+#ifdef TDECK_SHOT
+  unsigned long c0 = micros();
+#endif
+  setCpuFrequencyMhz(low ? 80 : 240);
+#ifdef TDECK_SHOT
+  tdeck_cpu_switches++;
+  unsigned long us = micros() - c0;
+  if (us > tdeck_cpu_switch_max_us) tdeck_cpu_switch_max_us = us;
+#endif  // (80: the lowest that keeps Bluetooth and the APB clock)
 }
 
 // SF32Display calls this before using the panel: back to full speed to draw
@@ -375,6 +385,7 @@ extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch
 // release notes quote): internal RAM (what Wi-Fi and Bluetooth need), the DMA-capable part of it,
 // PSRAM, and the stacks' closest calls so far (bytes never used: near 0 = about to overflow)
 extern "C" TaskHandle_t tdeck_panel_task();  // TDeckPanel.cpp
+unsigned long tdeck_cpu_switches = 0, tdeck_cpu_switch_max_us = 0;  // (the memory report: CPU speed changes)
 static unsigned s_mem_boot[3] = {0, 0, 0};    // internal free, largest, PSRAM free: 30 s after start-up
 extern "C" void tdeck_mem_report(const char* when, bool startup) {
   const unsigned in_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), in_big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
@@ -390,6 +401,7 @@ extern "C" void tdeck_mem_report(const char* when, bool startup) {
   TaskHandle_t panel = tdeck_panel_task();
   Serial.printf("MEM stacks never used: main loop %u B, panel sender %u B\n", (unsigned)uxTaskGetStackHighWaterMark(NULL),
                 panel ? (unsigned)uxTaskGetStackHighWaterMark(panel) : 0);
+  Serial.printf("MEM CPU now %lu MHz; %lu speed changes so far, the longest %lu us\n", (unsigned long)getCpuFrequencyMhz(), tdeck_cpu_switches, tdeck_cpu_switch_max_us);
   if (startup) { s_mem_boot[0] = in_free; s_mem_boot[1] = in_big; s_mem_boot[2] = ps_free; }
   else if (s_mem_boot[0]) Serial.printf("MEM at start-up (30 s): internal free %u KB, largest %u KB, PSRAM free %u KB\n", s_mem_boot[0] / 1024, s_mem_boot[1] / 1024, s_mem_boot[2] / 1024);
   Serial.println("END");

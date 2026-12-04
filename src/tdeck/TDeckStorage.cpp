@@ -248,3 +248,80 @@ void tdeckStorageDryRun() {
   freeAll();
 }
 #endif
+
+// ---- file operations at full CPU speed ----
+// LittleFS is CPU-bound (checksums over its metadata as it walks a directory): an open took
+// 15-45 ms at 240 MHz and ~3x that at 80 MHz (the screen off, or a still page: measured
+// 2026-12-04, 130-150 ms), the main loop (the radio's handling too) waiting all the while. The
+// file system object hands every open to its implementation: one put in its place (same mount
+// point) puts the CPU at 240 first (~0.2 ms; the UI lowers it again once things are still).
+// MeshCore's own files included. Debug builds also time each open (fsstats).
+#include <vfs_api.h>
+extern "C" void sf32_cpu_full_speed();  // TDeckBoard.cpp
+static TaskHandle_t s_main_task = nullptr;  // (only the main loop changes the CPU's speed: the UI lowers it from there)
+static inline void fullSpeed() { if (xTaskGetCurrentTaskHandle() == s_main_task) sf32_cpu_full_speed(); }
+#ifdef TDECK_SHOT
+struct FsStat { char path[40]; uint32_t n, us, max; };
+static FsStat s_fs[48];
+static int s_fsn = 0;
+static unsigned long s_fs_since = 0;
+static void fsNote(const char* path, uint32_t us) {
+  int i = 0;
+  for (; i < s_fsn; i++) if (strncmp(s_fs[i].path, path, sizeof(s_fs[i].path) - 1) == 0) break;
+  if (i == s_fsn) {
+    if (s_fsn == (int)(sizeof(s_fs) / sizeof(s_fs[0]))) i = s_fsn - 1;  // (full: the last slot takes the rest)
+    else { s_fsn++; strncpy(s_fs[i].path, path, sizeof(s_fs[i].path) - 1); s_fs[i].path[sizeof(s_fs[i].path) - 1] = 0; s_fs[i].n = s_fs[i].us = s_fs[i].max = 0; }
+  }
+  s_fs[i].n++; s_fs[i].us += us; if (us > s_fs[i].max) s_fs[i].max = us;
+}
+void tdeckFsStats() {
+  for (int a = 0; a < s_fsn; a++) for (int b = a + 1; b < s_fsn; b++) if (s_fs[b].us > s_fs[a].us) { FsStat x = s_fs[a]; s_fs[a] = s_fs[b]; s_fs[b] = x; }
+  Serial.printf("FSSTATS %lu s\n", (millis() - s_fs_since) / 1000);
+  for (int i = 0; i < s_fsn; i++)
+    Serial.printf("FSSTATS %-38s %4lu opens, %6lu ms, longest %4lu ms\n", s_fs[i].path, (unsigned long)s_fs[i].n, (unsigned long)(s_fs[i].us / 1000), (unsigned long)(s_fs[i].max / 1000));
+  Serial.println("END");
+  s_fsn = 0; s_fs_since = millis();
+}
+#define FS_TIME_START uint32_t fs_t0 = micros()
+#define FS_TIME_END(p) fsNote(p, micros() - fs_t0)
+#else
+#define FS_TIME_START
+#define FS_TIME_END(p)
+#endif
+class FastVFS : public VFSImpl {
+ public:
+  FileImplPtr open(const char* path, const char* mode, const bool create) override {
+    fullSpeed();
+    FS_TIME_START;
+    FileImplPtr r = VFSImpl::open(path, mode, create);
+    FS_TIME_END(path);
+    return r;
+  }
+  bool exists(const char* path) override {
+    fullSpeed();
+    FS_TIME_START;
+    bool r = VFSImpl::exists(path);
+    FS_TIME_END(path);
+    return r;
+  }
+  bool rename(const char* from, const char* to) override { fullSpeed(); return VFSImpl::rename(from, to); }
+  bool remove(const char* path) override { fullSpeed(); return VFSImpl::remove(path); }
+  bool mkdir(const char* path) override { fullSpeed(); return VFSImpl::mkdir(path); }
+  bool rmdir(const char* path) override { fullSpeed(); return VFSImpl::rmdir(path); }
+};
+struct FsImplSwap : fs::FS {  // (fs::FS keeps its implementation protected)
+  static FSImplPtr get(fs::FS& f) { return static_cast<FsImplSwap&>(f)._impl; }
+  static void put(fs::FS& f, FSImplPtr p) { static_cast<FsImplSwap&>(f)._impl = p; }
+};
+// after LittleFS is mounted (TDeckBoard, right after tdeckStorageBegin)
+void tdeckFsFastInstall() {
+  FSImplPtr old = FsImplSwap::get(LittleFS);
+  if (!old || !old->mountpoint()) return;
+  s_main_task = xTaskGetCurrentTaskHandle();  // (called from setup: the main loop's task)
+  auto f = std::make_shared<FastVFS>();
+  f->mountpoint(old->mountpoint());
+  FsImplSwap::put(LittleFS, f);
+#ifdef TDECK_SHOT
+  s_fs_since = millis();
+#endif
+}

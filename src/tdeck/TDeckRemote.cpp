@@ -379,6 +379,7 @@ void tdeck_shot_poll() {
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
     else if (strncmp(line, "framelog ", 9) == 0) { sf32_frame_log = atoi(line + 9) != 0; Serial.printf("FRAMELOG %d\n", (int)sf32_frame_log); }  // frame times every 2 s
+    else if (strcmp(line, "fsstats") == 0) { extern void tdeckFsStats(); tdeckFsStats(); }  // file opens since the last fsstats: count, time
     else if (strncmp(line, "gpsubx ", 7) == 0) {  // gpsubx CLS ID [payload bytes], hex: a UBX message to the GPS (answers: GPSUBX lines)
       uint8_t b[64]; int n = 0;
       for (char* q = (char*)line + 7; *q && n < 64; ) { char* e; long v = strtol(q, &e, 16); if (e == q) break; b[n++] = (uint8_t)v; q = e; }

@@ -890,8 +890,14 @@ struct PrimTimer { int i; unsigned long t0; PrimTimer(int k) : i(k), t0(micros()
 #else
 #define PRIM_TIME(k)
 #endif
+#ifdef VESPER_TDECK
+volatile unsigned long sf32_last_frame_ms = 0;  // (UITask: no frame for 0.5 s, the CPU to 80 MHz)
+#endif
 void SF32Display::startFrame(ColorVal bkg) {
   PRIM_TIME(4);
+#ifdef VESPER_TDECK
+  sf32_cpu_full_speed();  // (a still page may have it at 80 MHz: drawn at 240)
+#endif
 #ifdef SF32_REMOTE_TOUCH
   s_frame_t0 = rt_tick_get();
 #endif
@@ -2077,6 +2083,9 @@ void SF32Display::endFrame() {
       if (i < FADE_STEPS) rt_thread_mdelay(FADE_STEP_MS);
     }
   }
+#ifdef VESPER_TDECK
+  sf32_last_frame_ms = millis();
+#endif
   uint16_t* t = s_shown;  // the new frame is now the shown one
   s_shown = s_fb;
   s_fb = t;
