@@ -2,6 +2,25 @@
 
 #include <math.h>
 #include <string.h>
+#ifdef VESPER_TDECK
+// A square root from multiplies (the ESP32-S3's compiler calls a software sqrtf, ~10x slower, and
+// the shapes take one or two a pixel): the usual first guess for 1/sqrt, two Newton steps
+// (relative error < 1e-6), times x. 0 for x <= 0.
+static inline float psqrt(float x) {
+  if (!(x > 0)) return 0;
+  uint32_t i;
+  memcpy(&i, &x, 4);
+  i = 0x5f375a86u - (i >> 1);
+  float y;
+  memcpy(&y, &i, 4);
+  const float hx = 0.5f * x;
+  y = y * (1.5f - hx * y * y);
+  y = y * (1.5f - hx * y * y);
+  return x * y;
+}
+#else
+#define psqrt sqrtf
+#endif
 #include "mem_section.h"
 #include "bf0_hal.h"  // system_bf0_ap.h: mpu_dcache_clean
 #ifdef VESPER_TDECK  // the T-Deck (src/tdeck/): the same pictures at its scale
@@ -934,9 +953,18 @@ void SF32Display::fillSpan(int x0, int x1, int py) {
   if (n & 1) d[n - 1] = c;
 }
 
+#if defined(TDECK_SHOT) && defined(VESPER_TDECK)
+// debug (PETFPS): time in the shaded shapes, the soft spots, the lines, the rounded rectangles
+extern "C" { volatile unsigned long sf32_prim_us[4] = {0, 0, 0, 0}; }
+struct PrimTimer { int i; unsigned long t0; PrimTimer(int k) : i(k), t0(micros()) {} ~PrimTimer() { sf32_prim_us[i] += micros() - t0; } };
+#define PRIM_TIME(k) PrimTimer prim_timer_(k)
+#else
+#define PRIM_TIME(k)
+#endif
 // Filled physical rectangle [x0,x1) x [y0,y1), optionally with anti-aliased round corners.
 // Only the corner pixels are blended; everything else is filled as spans.
 void SF32Display::fillPhys(int x0, int y0, int x1, int y1, int radius) {
+  PRIM_TIME(3);
   int w = x1 - x0, h = y1 - y0;
   if (w <= 0 || h <= 0) return;
   if (radius * 2 > w) radius = w / 2;
@@ -957,7 +985,7 @@ void SF32Display::fillPhys(int x0, int y0, int x1, int y1, int radius) {
         float cx = x < x0 + radius ? x0 + radius - 0.5f : (x >= x1 - radius ? x1 - radius - 0.5f : x);
         float cy = y < y0 + radius ? y0 + radius - 0.5f : (y >= y1 - radius ? y1 - radius - 0.5f : y);
         if (cx != x && cy != y) {
-          float d = sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy));
+          float d = psqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
           float cov = radius - d + 0.5f;
           a = cov >= 1 ? 15 : (cov <= 0 ? 0 : (int)(cov * 15 + 0.5f));
         }
@@ -968,6 +996,7 @@ void SF32Display::fillPhys(int x0, int y0, int x1, int y1, int radius) {
 }
 
 void SF32Display::drawLineAA(float x0, float y0, float x1, float y1, float width) {
+  PRIM_TIME(2);
   // to panel pixels
   float ax = OFFSET_X + x0 * SCALE, ay = OFFSET_Y + y0 * SCALE;
   float bx = OFFSET_X + x1 * SCALE, by = OFFSET_Y + y1 * SCALE;
@@ -975,23 +1004,62 @@ void SF32Display::drawLineAA(float x0, float y0, float x1, float y1, float width
   int minx = (int)floorf(fminf(ax, bx) - r - 1), maxx = (int)ceilf(fmaxf(ax, bx) + r + 1);
   int miny = (int)floorf(fminf(ay, by) - r - 1), maxy = (int)ceilf(fmaxf(ay, by) + r + 1);
   float dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+  const float il2 = len2 > 0 ? 1 / len2 : 0;
+  // a pixel is drawn where its distance d from the segment is < r + 0.5 (coverage r - d + 0.5),
+  // fully where d <= r - 0.5: squared distances first, a root only on the edge
+  const float R = r + 0.5f, R2 = R * R, in = r - 0.5f, in2 = in > 0 ? in * in : -1;
+  // each row visits only where the line's band (distance < R from the whole line) crosses it,
+  // not the whole box (a long diagonal's box is mostly empty)
+  const bool slanted = fabsf(dy) > 0.25f;
+  const float sx = slanted ? dx / dy : 0, hw = slanted ? R * psqrt(len2) / fabsf(dy) : 0;
   for (int py = miny; py <= maxy; py++) {
-    for (int px = minx; px <= maxx; px++) {
-      float qx = px + 0.5f - ax, qy = py + 0.5f - ay;
-      float t = len2 > 0 ? (qx * dx + qy * dy) / len2 : 0;  // closest point on the segment
+    float qy = py + 0.5f - ay;
+    int xa = minx, xb = maxx;
+    if (slanted) {
+      float c = ax - 0.5f + qy * sx;
+      int lo = (int)floorf(c - hw), hi = (int)ceilf(c + hw);
+      if (lo > xa) xa = lo;
+      if (hi < xb) xb = hi;
+    }
+    for (int px = xa; px <= xb; px++) {
+      float qx = px + 0.5f - ax;
+      float t = (qx * dx + qy * dy) * il2;  // closest point on the segment
       t = t < 0 ? 0 : (t > 1 ? 1 : t);
-      float ex = qx - t * dx, ey = qy - t * dy;
-      float cov = r - sqrtf(ex * ex + ey * ey) + 0.5f;     // distance -> coverage, ~1 px edge
+      float ex = qx - t * dx, ey = qy - t * dy, e2 = ex * ex + ey * ey;
+      if (e2 >= R2) continue;
+      if (e2 <= in2) { blendPixel(px, py, 15); continue; }
+      float cov = r - psqrt(e2) + 0.5f;     // distance -> coverage, ~1 px edge
       if (cov <= 0) continue;
       blendPixel(px, py, cov >= 1 ? 15 : (int)(cov * 15 + 0.5f));
     }
   }
 }
 
+#ifdef VESPER_TDECK
+// The T-Deck's shapes in whole numbers: its float unit takes ~25 cycles for each step that waits
+// on the one before (measured 2026-12-04), so the per-pixel work of the shaded shapes and the soft
+// spots is fixed point here (Q14/Q16), with two tables (in PSRAM, made once): sqrt(1 - i/1024) and
+// (i/1024)^32, both Q14. nullptr (no memory): the float code.
+static const uint16_t* shade_tables() {
+  static uint16_t* t = nullptr;
+  static bool tried = false;
+  if (!tried) {
+    tried = true;
+    t = (uint16_t*)heap_caps_malloc(2 * 1025 * 2, MALLOC_CAP_SPIRAM);
+    if (t) for (int i = 0; i <= 1024; i++) {
+      t[i] = (uint16_t)lroundf(sqrtf(1 - i / 1024.0f) * 16384);
+      t[1025 + i] = (uint16_t)lroundf(powf(i / 1024.0f, 32) * 16384);
+    }
+  }
+  return t;
+}
+#endif
+
 // A shaded ellipse (logical units, rotated by rot radians): lit as a rounded 3D surface, from the
 // upper left and towards the viewer, with a glossy highlight (gloss 0..1) and an anti-aliased
 // edge. Used for soft figures (the pet).
 void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t base, float gloss, float rot) {
+  PRIM_TIME(0);
   float acx = OFFSET_X + cx * SCALE, acy = OFFSET_Y + cy * SCALE, arx = rx * SCALE, ary = ry * SCALE;
   if (arx < 0.5f || ary < 0.5f) return;
   const float cr = cosf(rot), sr = sinf(rot), mr = fminf(arx, ary), iax = 1 / arx, iay = 1 / ary;
@@ -1001,7 +1069,7 @@ void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t ba
   const float A = cr * cr * iax * iax + sr * sr * iay * iay;
   const float Bk = 2 * cr * sr * (iax * iax - iay * iay);
   const float Ck = sr * sr * iax * iax + cr * cr * iay * iay;
-  const float hh = sqrtf(LIM * (arx * arx * sr * sr + ary * ary * cr * cr));
+  const float hh = psqrt(LIM * (arx * arx * sr * sr + ary * ary * cr * cr));
   int y0 = (int)floorf(acy - hh), y1 = (int)ceilf(acy + hh), cx0 = 0, cx1 = PANEL_W - 1;
   if (!clipBounds(cx0, y0, cx1, y1)) return;
   const float inv = 1 / (2 * A);
@@ -1010,37 +1078,81 @@ void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t ba
   const float hx = -0.2f, hy = -0.276f, hz = 0.94f;            // half-way to the viewer (normalised)
   const float solid = mr > 1 ? (1 - 0.5f / mr) * (1 - 0.5f / mr) : 0;  // d2 below this: fully covered
   const float dux = cr * iax, duy = -sr * iay;                  // one pixel right, in the ellipse's units
+  // The surface normal is (nx, ny, nz) with nx = ux cr - uy sr, ny = ux sr + uy cr: the light's
+  // and the highlight's dot products and ny are linear in (ux, uy), so along a row each is the
+  // last pixel's plus a step; only nz (a root) is worked out per pixel.
+  const float Lu = cr * lx + sr * ly, Lv = -sr * lx + cr * ly;  // light . (nx, ny) = Lu ux + Lv uy
+  const float Hu = cr * hx + sr * hy, Hv = -sr * hx + cr * hy;  // half . (nx, ny)
+  const float dlam = Lu * dux + Lv * duy, dsp = Hu * dux + Hv * duy, dny = sr * dux + cr * duy;
+  const float g230 = gloss * 230;
+#ifdef VESPER_TDECK
+  const uint16_t* T = arx >= 3 && ary >= 3 ? shade_tables() : nullptr;  // (the tiniest: floats, their steps are large)
+  const int qdux = (int)lroundf(dux * 65536), qduy = (int)lroundf(duy * 65536), qdlam = (int)lroundf(dlam * 65536);
+  const int qdsp = (int)lroundf(dsp * 65536), qdny = (int)lroundf(dny * 65536);
+  const int QLIM = (int)(LIM * 65536), qsolid = (int)(solid * 65536), g230i = (int)(g230 + 0.5f);
+#endif
   for (int py = y0; py <= y1; py++) {
     float qy = py + 0.5f - acy;
     float b = Bk * qy, c = Ck * qy * qy - LIM, disc = b * b - 4 * A * c;
     if (disc <= 0) continue;
-    float sq = sqrtf(disc);
+    float sq = psqrt(disc);
     int x0 = (int)floorf(acx + (-b - sq) * inv), x1 = (int)ceilf(acx + (-b + sq) * inv);
     if (x0 < cx0) x0 = cx0;
     if (x1 > cx1) x1 = cx1;
     uint16_t* row = s_fb + py * PANEL_W;
     float qx = x0 + 0.5f - acx;
     float ux = (qx * cr + qy * sr) * iax, uy = (-qx * sr + qy * cr) * iay;
-    for (int px = x0; px <= x1; px++, ux += dux, uy += duy) {
+    float lamL = Lu * ux + Lv * uy, spL = Hu * ux + Hv * uy, ny = sr * ux + cr * uy;
+#ifdef VESPER_TDECK
+    if (T) {  // the same in fixed point: the steps Q16, the rest Q14 (see shade_tables)
+      int iux = (int)(ux * 65536), iuy = (int)(uy * 65536), ilam = (int)(lamL * 65536), isp = (int)(spL * 65536), iny = (int)(ny * 65536);
+      for (int px = x0; px <= x1; px++, iux += qdux, iuy += qduy, ilam += qdlam, isp += qdsp, iny += qdny) {
+        int sx = iux >> 2, sy = iuy >> 2;  // Q14
+        if (sx > 20000 || sx < -20000 || sy > 20000 || sy < -20000) continue;  // (|u| > 1.22: outside, and no overflow)
+        int d2 = (sx * sx + sy * sy) >> 12;  // Q16
+        if (d2 >= QLIM) continue;
+        int a = 15;
+        if (d2 > qsolid) {  // the rim: coverage from the distance
+          float cov = (1 - psqrt(d2 * (1.0f / 65536))) * mr + 0.5f;
+          if (cov <= 0) continue;
+          if (cov < 1) a = (int)(cov * 15 + 0.5f);
+          if (a <= 0) continue;
+        }
+        int nz = d2 < 65536 ? T[d2 >> 6] : 0;
+        int lam = (ilam >> 2) + ((10486 * nz) >> 14);  // lz 0.64
+        if (lam < 0) lam = 0;
+        int shade = 6226 + ((11796 * lam) >> 14);  // 0.38 + 0.72 lam
+        if (iny > 0) shade += ((((iny >> 2) * (16384 - nz)) >> 14) * 1638) >> 14;  // 0.10 ny (1 - nz)
+        int sp = (isp >> 2) + ((15401 * nz) >> 14);  // hz 0.94
+        sp = sp < 0 ? 0 : (sp > 16384 ? 16384 : sp);
+        int add = (T[1025 + (sp >> 4)] * g230i) >> 14;
+        int r = ((br * shade) >> 14) + add, g = ((bgc * shade) >> 14) + add, bl = ((bb * shade) >> 14) + add;
+        r = r > 255 ? 255 : r; g = g > 255 ? 255 : g; bl = bl > 255 ? 255 : bl;
+        uint16_t col = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (bl >> 3));
+        row[px] = a >= 15 ? col : blend565(col, row[px], a);
+      }
+      continue;
+    }
+#endif
+    for (int px = x0; px <= x1; px++, ux += dux, uy += duy, lamL += dlam, spL += dsp, ny += dny) {
       float d2 = ux * ux + uy * uy;
       if (d2 >= LIM) continue;
       int a = 15;
       if (d2 > solid) {  // the rim: coverage from the distance
-        float cov = (1 - sqrtf(d2)) * mr + 0.5f;
+        float cov = (1 - psqrt(d2)) * mr + 0.5f;
         if (cov <= 0) continue;
         if (cov < 1) a = (int)(cov * 15 + 0.5f);
         if (a <= 0) continue;
       }
-      float nz = d2 < 1 ? sqrtf(1 - d2) : 0;
-      float nx = ux * cr - uy * sr, ny = ux * sr + uy * cr;
-      float lam = nx * lx + ny * ly + nz * lz;
+      float nz = d2 < 1 ? psqrt(1 - d2) : 0;
+      float lam = lamL + lz * nz;
       if (lam < 0) lam = 0;
-      float shade = 0.38f + 0.72f * lam + 0.10f * (ny > 0 ? ny * (1 - nz) : 0);  // ambient, light, a little bounce below
-      float sp = nx * hx + ny * hy + nz * hz;
+      float shade = 0.38f + 0.72f * lam + (ny > 0 ? 0.10f * ny * (1 - nz) : 0);  // ambient, light, a little bounce below
+      float sp = spL + hz * nz;
       sp = sp > 0 ? sp : 0;
       sp *= sp; sp *= sp; sp *= sp; sp *= sp; sp *= sp;  // ^32: a tight highlight
-      int add = (int)(sp * gloss * 230);
-      int r = (int)(br * shade) + add, g = (int)(bgc * shade) + add, bl = (int)(bb * shade) + add;
+      int add = (int)(sp * g230), s8 = (int)(shade * 256);
+      int r = ((br * s8) >> 8) + add, g = ((bgc * s8) >> 8) + add, bl = ((bb * s8) >> 8) + add;
       r = r > 255 ? 255 : r; g = g > 255 ? 255 : g; bl = bl > 255 ? 255 : bl;
       uint16_t col = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (bl >> 3));
       row[px] = a >= 15 ? col : blend565(col, row[px], a);
@@ -1050,23 +1162,28 @@ void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t ba
 
 // A soft spot: colour c fading out from the centre (alpha 0..15 at the middle): shadows, blush, glow.
 void SF32Display::fillSoft(float cx, float cy, float rx, float ry, uint16_t c, int alpha) {
+  PRIM_TIME(1);
   float acx = OFFSET_X + cx * SCALE, acy = OFFSET_Y + cy * SCALE, arx = rx * SCALE, ary = ry * SCALE;
   if (arx < 0.5f || ary < 0.5f || alpha <= 0) return;
   // smooth: 256 levels (alpha is on the 0..15 scale) and an ordered dither into RGB565, so a big
   // faint glow has no rings. A pixel shows where k * (1 - d2)^2 >= 1: d2 < lim (the rest is skipped).
   const float k = alpha * 256.0f / 15;
-  const float lim = 1 - sqrtf(1 / k);
+  const float lim = 1 - psqrt(1 / k);
   if (lim <= 0) return;
-  const float sl = sqrtf(lim);
+  const float sl = psqrt(lim);
   int y0 = (int)floorf(acy - ary * sl), y1 = (int)ceilf(acy + ary * sl), cx0 = 0, cx1 = PANEL_W - 1;
   if (!clipBounds(cx0, y0, cx1, y1)) return;
   static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
   const float iarx = 1 / arx, iary = 1 / ary;
+#ifdef VESPER_TDECK
+  const int qstep = (int)lroundf(iarx * 65536), ki = (int)(k * 16);
+  const uint32_t fg32 = ((uint32_t)c | ((uint32_t)c << 16)) & 0x07E0F81Fu;
+#endif
   const int fr = ((c >> 11) & 0x1F) << 3, fg = ((c >> 5) & 0x3F) << 2, fb = (c & 0x1F) << 3;
   for (int py = y0; py <= y1; py++) {
     float uy = (py + 0.5f - acy) * iary, rest = lim - uy * uy;
     if (rest <= 0) continue;
-    float half = sqrtf(rest) * arx;  // this row's stretch, worked out once
+    float half = psqrt(rest) * arx;  // this row's stretch, worked out once
     int x0 = (int)floorf(acx - half), x1 = (int)ceilf(acx + half);
     if (x0 < cx0) x0 = cx0;
     if (x1 > cx1) x1 = cx1;
@@ -1074,6 +1191,29 @@ void SF32Display::fillSoft(float cx, float cy, float rx, float ry, uint16_t c, i
     const uint8_t* bay = BAYER[py & 3];
     const float uy2 = uy * uy;
     float ux = (x0 + 0.5f - acx) * iarx;
+#ifdef VESPER_TDECK
+    if (arx >= 3) {  // fixed point (see shade_tables): f Q16, f^2 Q16, k Q4
+      const int uy2q = (int)(uy2 * 65536);
+      int iux = (int)(ux * 65536);
+      for (int px = x0; px <= x1; px++, iux += qstep) {
+        int sx = iux >> 2;  // Q14
+        if (sx > 20000 || sx < -20000) continue;
+        int f = 65536 - (((sx * sx) >> 12) + uy2q);
+        if (f <= 0) continue;
+        int ff = (f >> 8) * (f >> 8);
+        // alpha 0..256 to 0..32 with the ordered dither (so a faint glow still has no rings), then
+        // all three channels blended in one go: green moved up 16 bits, the gaps hold the carries
+        int a5 = (((ki * ff) >> 19) + bay[px & 3]) >> 4;
+        if (a5 <= 0) continue;
+        if (a5 >= 32) { row[px] = c; continue; }
+        uint32_t bg = row[px];
+        bg = (bg | (bg << 16)) & 0x07E0F81Fu;
+        uint32_t o = ((fg32 * a5 + bg * (32 - a5)) >> 5) & 0x07E0F81Fu;
+        row[px] = (uint16_t)(o | (o >> 16));
+      }
+      continue;
+    }
+#endif
     for (int px = x0; px <= x1; px++, ux += iarx) {
       float f = 1 - (ux * ux + uy2);
       if (f <= 0) continue;
@@ -1210,7 +1350,7 @@ void SF32Display::glassFill(int x0, int y0, int x1, int y1, int radius) {
         for (int i = 0; i < radius; i++) {
           int px = side ? x1 - 1 - i : x0 + i;
           float dx = radius - i - 0.5f, dy = cy_d - 0.5f;
-          float cov = radius - sqrtf(dx * dx + dy * dy) + 0.5f;
+          float cov = radius - psqrt(dx * dx + dy * dy) + 0.5f;
           if (cov <= 0 || px < 0 || px >= PANEL_W) continue;
           if (layer) {
             if (cov >= 0.5f && (!_clip_on || (px >= _clip_x0 && px < _clip_x1))) {
@@ -1309,7 +1449,7 @@ void SF32Display::glassPopup(int x0, int y0, int x1, int y1, int radius) {
     for (int px = x0 - S; px < x1 + S; px++) {
       if (py >= y0 && py < y1 && px >= x0 && px < x1) { px = x1 - 1; continue; }  // under the pane
       int dx = px < x0 + radius ? x0 + radius - px : (px >= x1 - radius ? px - (x1 - radius) + 1 : 0);
-      float d = ((dx && dy) ? sqrtf((float)(dx * dx + dy * dy)) : (float)(dx + dy)) - radius;
+      float d = ((dx && dy) ? psqrt((float)(dx * dx + dy * dy)) : (float)(dx + dy)) - radius;
       if (d >= S) continue;
       float t = d <= 0 ? 1 : 1 - d / S;
       blendPixel(px, py, (int)(t * t * 8 * s_popup_fade + 0.5f));
@@ -1340,7 +1480,7 @@ void SF32Display::glassPopup(int x0, int y0, int x1, int y1, int radius) {
       if (cy_d) {
         int dx = px < x0 + radius ? x0 + radius - px : (px >= x1 - radius ? px - (x1 - radius) + 1 : 0);
         if (dx) {
-          float ddx = dx - 0.5f, ddy = cy_d - 0.5f, e = radius - sqrtf(ddx * ddx + ddy * ddy) + 0.5f;
+          float ddx = dx - 0.5f, ddy = cy_d - 0.5f, e = radius - psqrt(ddx * ddx + ddy * ddy) + 0.5f;
           if (e <= 0) continue;
           if (e < 1) cov = (int)(e * fade + 0.5f);
         }
@@ -1411,7 +1551,7 @@ void SF32Display::glassRim(int x0, int y0, int x1, int y1, int radius, bool popu
     if (cy_d) {
       for (int side = 0; side < 2; side++) {
         for (int i = 0; i < radius; i++) {
-          float dx = radius - i - 0.5f, dy = cy_d - 0.5f, d = sqrtf(dx * dx + dy * dy);
+          float dx = radius - i - 0.5f, dy = cy_d - 0.5f, d = psqrt(dx * dx + dy * dy);
           float out = radius - d + 0.5f, in = d - (radius - RIM) + 0.5f;
           float cov = (out > 1 ? 1 : out) * (in > 1 ? 1 : in);
           if (out <= 0 || in <= 0) continue;

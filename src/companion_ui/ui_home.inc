@@ -1287,6 +1287,10 @@ public:
         if (++n >= 1 && millis() - start >= 2000) {
           if (sf32_frame_log) Serial.printf("PETFPS %d frames %.1f fps back %lu pet %lu front %lu us (avg)\n", n, n * 1000.0f / (millis() - start),
                         sf32_pf[0] / n, sf32_pf[1] / n, sf32_pf[2] / n);
+#ifdef VESPER_TDECK
+          if (sf32_frame_log) Serial.printf("PETPRIM shaded %lu soft %lu lines %lu rects %lu us a frame\n", sf32_prim_us[0] / n, sf32_prim_us[1] / n, sf32_prim_us[2] / n, sf32_prim_us[3] / n);
+          for (int q = 0; q < 4; q++) sf32_prim_us[q] = 0;
+#endif
           n = 0; start = millis(); sf32_pf[0] = sf32_pf[1] = sf32_pf[2] = 0;
         }
         (void)last;

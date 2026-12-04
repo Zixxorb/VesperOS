@@ -128,8 +128,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   16 rows, so MeshCore's loop no longer waits ~31 ms a pass for it. 2026-12-04: each of those
   parts sent to a window of its own (not "carry on"), and a frame sends only the rows that changed
   (nothing when none did): the Starlit page ~130 of 240 rows, ~45 % less time on the shared bus
-  (the comparison ~2.8 ms a frame; panel read back: matches). The SF32's look: when the new one
-  comes.
+  (the comparison ~2.8 ms a frame; panel read back: matches). Then the T-Deck's drawing made
+  cheaper (its compiler calls a software sqrtf and division, and its float unit is slow on
+  dependent steps): lines visit only the pixels near them, the shaded shapes and soft glows in
+  fixed point (two small tables), the glows blended in one multiply: the Starlit's drawing ~23.5
+  -> ~13.5 ms a frame, events ~20 -> ~24-28 fps. (Drawing into internal RAM instead of PSRAM was
+  tried: no faster.) The SF32's look: when the new one comes.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 
