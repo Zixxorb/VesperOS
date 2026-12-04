@@ -3,6 +3,11 @@
 #include <math.h>
 #include <string.h>
 #ifdef VESPER_TDECK
+#define HOT_CODE IRAM_ATTR  // (the T-Deck: the busiest drawing in internal RAM, not run from flash through its cache)
+#else
+#define HOT_CODE
+#endif
+#ifdef VESPER_TDECK
 // A square root from multiplies (the ESP32-S3's compiler calls a software sqrtf, ~10x slower, and
 // the shapes take one or two a pixel): the usual first guess for 1/sqrt, two Newton steps
 // (relative error < 1e-6), times x. 0 for x <= 0.
@@ -880,7 +885,16 @@ extern "C" { volatile uint32_t sf32_gaps[32] = {0}, sf32_draws[32] = {0}, sf32_f
 static rt_tick_t s_last_end = 0, s_frame_t0 = 0;
 #endif
 
+#if defined(TDECK_SHOT) && defined(VESPER_TDECK)
+// debug (PETFPS): time in the shaded shapes, the soft spots, the lines, the rounded rectangles
+extern "C" { volatile unsigned long sf32_prim_us[8] = {0, 0, 0, 0, 0, 0, 0, 0}; }  // 4..7 (FRAMEP): clearing, text, endFrame, rectangles
+struct PrimTimer { int i; unsigned long t0; PrimTimer(int k) : i(k), t0(micros()) {} ~PrimTimer() { sf32_prim_us[i] += micros() - t0; } };
+#define PRIM_TIME(k) PrimTimer prim_timer_(k)
+#else
+#define PRIM_TIME(k)
+#endif
 void SF32Display::startFrame(ColorVal bkg) {
+  PRIM_TIME(4);
 #ifdef SF32_REMOTE_TOUCH
   s_frame_t0 = rt_tick_get();
 #endif
@@ -921,7 +935,7 @@ bool SF32Display::clipBounds(int& x0, int& y0, int& x1, int& y1) const {
   return x0 <= x1 && y0 <= y1;
 }
 
-void SF32Display::blendPixel(int px, int py, int a) {
+HOT_CODE void SF32Display::blendPixel(int px, int py, int a) {
   if (a <= 0 || px < CLIP_X0 || px >= CLIP_X1 || py < OFFSET_Y || py >= OFFSET_Y + AREA_H) return;
   if (_clip_on && (px < _clip_x0 || px >= _clip_x1 || py < _clip_y0 || py >= _clip_y1)) return;
   uint16_t* d = &s_fb[py * PANEL_W + px];
@@ -953,14 +967,6 @@ void SF32Display::fillSpan(int x0, int x1, int py) {
   if (n & 1) d[n - 1] = c;
 }
 
-#if defined(TDECK_SHOT) && defined(VESPER_TDECK)
-// debug (PETFPS): time in the shaded shapes, the soft spots, the lines, the rounded rectangles
-extern "C" { volatile unsigned long sf32_prim_us[4] = {0, 0, 0, 0}; }
-struct PrimTimer { int i; unsigned long t0; PrimTimer(int k) : i(k), t0(micros()) {} ~PrimTimer() { sf32_prim_us[i] += micros() - t0; } };
-#define PRIM_TIME(k) PrimTimer prim_timer_(k)
-#else
-#define PRIM_TIME(k)
-#endif
 // Filled physical rectangle [x0,x1) x [y0,y1), optionally with anti-aliased round corners.
 // Only the corner pixels are blended; everything else is filled as spans.
 void SF32Display::fillPhys(int x0, int y0, int x1, int y1, int radius) {
@@ -995,7 +1001,7 @@ void SF32Display::fillPhys(int x0, int y0, int x1, int y1, int radius) {
   }
 }
 
-void SF32Display::drawLineAA(float x0, float y0, float x1, float y1, float width) {
+HOT_CODE void SF32Display::drawLineAA(float x0, float y0, float x1, float y1, float width) {
   PRIM_TIME(2);
   // to panel pixels
   float ax = OFFSET_X + x0 * SCALE, ay = OFFSET_Y + y0 * SCALE;
@@ -1058,7 +1064,7 @@ static const uint16_t* shade_tables() {
 // A shaded ellipse (logical units, rotated by rot radians): lit as a rounded 3D surface, from the
 // upper left and towards the viewer, with a glossy highlight (gloss 0..1) and an anti-aliased
 // edge. Used for soft figures (the pet).
-void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t base, float gloss, float rot) {
+HOT_CODE void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t base, float gloss, float rot) {
   PRIM_TIME(0);
   float acx = OFFSET_X + cx * SCALE, acy = OFFSET_Y + cy * SCALE, arx = rx * SCALE, ary = ry * SCALE;
   if (arx < 0.5f || ary < 0.5f) return;
@@ -1161,7 +1167,7 @@ void SF32Display::fillShaded(float cx, float cy, float rx, float ry, uint16_t ba
 }
 
 // A soft spot: colour c fading out from the centre (alpha 0..15 at the middle): shadows, blush, glow.
-void SF32Display::fillSoft(float cx, float cy, float rx, float ry, uint16_t c, int alpha) {
+HOT_CODE void SF32Display::fillSoft(float cx, float cy, float rx, float ry, uint16_t c, int alpha) {
   PRIM_TIME(1);
   float acx = OFFSET_X + cx * SCALE, acy = OFFSET_Y + cy * SCALE, arx = rx * SCALE, ary = ry * SCALE;
   if (arx < 0.5f || ary < 0.5f || alpha <= 0) return;
@@ -1294,6 +1300,7 @@ void SF32Display::fillRounded(int x, int y, int w, int h, float r) {
 }
 
 void SF32Display::fillRect(int x, int y, int w, int h) {
+  PRIM_TIME(7);
   if (w <= 0 || h <= 0) return;
   int x0 = px_x(x), y0 = px_y(y), x1 = px_x(x + w), y1 = px_y(y + h);
   if (x <= 0 && x + w >= W) {  // full-width bar: leave the text inside a margin
@@ -1333,6 +1340,7 @@ static inline uint16_t glass_sheen(int dy, int x, int y) {
 // A pane: the frosted picture through a rounded rectangle (in a layer: marked, frosted when
 // composed, so it stays true to what's behind it while the list scrolls).
 void SF32Display::glassFill(int x0, int y0, int x1, int y1, int radius) {
+  PRIM_TIME(7);
   int w = x1 - x0, h = y1 - y0;
   if (w <= 0 || h <= 0) return;
   if (radius * 2 > w) radius = w / 2;
@@ -1393,6 +1401,7 @@ static float s_popup_fade = 1;
 void SF32Display::setPopupFade(float fade) { s_popup_fade = fade < 0 ? 0 : (fade > 1 ? 1 : fade); }
 
 void SF32Display::glassPopup(int x0, int y0, int x1, int y1, int radius) {
+  PRIM_TIME(7);
   int w = x1 - x0, h = y1 - y0;
   if (w <= 0 || h <= 0 || s_popup_fade <= 0) return;
   if (radius * 2 > w) radius = w / 2;
@@ -1774,6 +1783,7 @@ int SF32Display::drawChar(int pen16, int y, unsigned char c, unsigned char next)
 }
 
 void SF32Display::print(const char* str) {
+  PRIM_TIME(5);
   char buf[160];
   translateUTF8ToBlocks(buf, str, sizeof(buf));
   int pen = _pen_valid ? _pen16 : px_x(_cx) * 16;
@@ -1794,6 +1804,7 @@ void SF32Display::print(const char* str) {
 // Breaks lines at spaces (or mid-word for words longer than a line); new lines start
 // at the original cursor x, like OLEDDisplay::drawStringMaxWidth.
 void SF32Display::printWordWrap(const char* str, int max_width) {
+  PRIM_TIME(5);
   char buf[256];
   translateUTF8ToBlocks(buf, str, sizeof(buf));
   int left = _pen_valid ? _pen16 : px_x(_cx) * 16;
@@ -1996,6 +2007,7 @@ uint16_t SF32Display::getTextWidth(const char* str) {
 // ---- output ----
 
 void SF32Display::endFrame() {
+  PRIM_TIME(6);
   if (!_lcd || !_on) return;
 #ifdef SF32_REMOTE_TOUCH
   { uint32_t k = sf32_frame_n++ & 31; rt_tick_t now = rt_tick_get();

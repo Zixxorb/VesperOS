@@ -719,6 +719,6 @@ extern "C" { volatile int sf32_pet_roll = -1; }  // (-2: evreset, the journal cl
 #ifdef TDECK_SHOT
 extern "C" { volatile bool sf32_frame_log = false; }  // (debug: framelog 1: FRAMET, FRAMEB, PETFPS every 2 s: UITask.cpp, ui_home.inc)
 #ifdef VESPER_TDECK
-extern "C" volatile unsigned long sf32_prim_us[4];  // (SF32Display.cpp: time in its shapes, debug PETPRIM)
+extern "C" volatile unsigned long sf32_prim_us[8];  // (SF32Display.cpp: time in its shapes, debug PETPRIM)
 #endif
 #endif

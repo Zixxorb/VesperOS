@@ -29,3 +29,15 @@ gen_meshcore.generate(os.path.join(root, "lib", "MeshCore", "examples", "compani
                       os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"), psram_mesh=True)  # type: ignore
 gen_meshcore.generate_ble(os.path.join(root, "lib", "MeshCore", "src", "helpers", "esp32", "SerialBLEInterface.cpp"),
                           os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"))  # type: ignore
+
+# The drawing code compiled for speed (-O2; the framework builds everything -Os, for size): the
+# Starlit's shapes, the UI that calls them and the panel's send. (Measured 2026-12-04: debug PETPRIM.)
+SPEED_FILES = ("*/platform/SF32Display.cpp", "*/companion_ui/UITask.cpp", "*/tdeck/TDeckPanel.cpp")
+
+
+def _for_speed(benv, node):  # (the environment the file is built with: library paths included)
+    return benv.Object(node, CCFLAGS=benv["CCFLAGS"] + ["-O2", "-fno-gcse"])  # (later than -Os: it wins. -fno-gcse: without it GCC 8.4 crashes on some float code here, "insn does not satisfy its constraints")
+
+
+for _pat in SPEED_FILES:
+    env.AddBuildMiddleware(_for_speed, _pat)  # type: ignore
