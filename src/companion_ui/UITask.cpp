@@ -729,6 +729,12 @@ bool UITask::isButtonPressed() const {
 #endif
 }
 
+#ifdef TDECK_SHOT
+#ifdef VESPER_TDECK
+extern "C" unsigned long tdeck_prof[5];
+#endif
+static unsigned long s_ui_in = 0, s_ui_out = 0, s_ui_exit = 0, s_ui_entry = 0, s_ui_passes = 0, s_render_us = 0;  // (debug: FRAMET)
+#endif
 #ifdef TDECK_SHOT  // debug: what holds the main loop up (a step over 300 ms, the gap between passes)
 extern "C" volatile const char* g_where;
 extern "C" volatile uint32_t g_loops;
@@ -742,11 +748,15 @@ void UITask::loop() {
   { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 150) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
   g_loops++;
   g_where = "ui";
+  s_ui_entry = micros();
+  if (s_ui_exit) s_ui_out += s_ui_entry - s_ui_exit;
+  s_ui_passes++;
 #endif
   regionLoop();        // Region > Find nearby's steps (ui_regions.inc)
   starlit_events.tick(_display && _display->isOn() && !lowPower());  // screen time earns the Starlit a roll (ui_events.inc)
 #ifdef SF32_REMOTE_TOUCH
-  if (sf32_pet_roll >= 0) { starlit_events.forceRoll(sf32_pet_roll); sf32_pet_roll = -1; }  // (debug: petroll N)
+  if (sf32_pet_roll >= 1000) { starlit_events.forceEvent((sf32_pet_roll - 1000) / 2, sf32_pet_roll & 1); sf32_pet_roll = -1; }  // (debug: petev K [1])
+  else if (sf32_pet_roll >= 0) { starlit_events.forceRoll(sf32_pet_roll); sf32_pet_roll = -1; }  // (debug: petroll N)
   if (sf32_pet_roll == -2) { starlit_events.resetJournal(); sf32_pet_roll = -1; }       // (debug: evreset)
   if (sf32_pet_roll == -3) { starlit_events.forceMimic(); sf32_pet_roll = -1; }         // (debug: evmimic)
 #endif
@@ -1204,6 +1214,9 @@ void UITask::loop() {
 #ifdef SF32_FRAME_LOG
       rt_tick_t f0 = rt_tick_get();
 #endif
+#ifdef TDECK_SHOT
+      unsigned long ft0 = micros();  // (debug: FRAMET)
+#endif
       ((SF32Display *) _display)->setGlassPaused(_aod);  // the always-on clock stays on black
       // left the list meanwhile, or a popup is up: a list frame sends only the list, and the
       // popup's band would replace it (stale header area, the list not sent)
@@ -1221,6 +1234,9 @@ void UITask::loop() {
       if (lowPower() && delay_millis < 33) delay_millis = 33;  // SF32: low power mode: at most 30 fps
 #ifdef SF32_FRAME_LOG
       rt_tick_t f1 = rt_tick_get();
+#endif
+#ifdef TDECK_SHOT
+      unsigned long ft1 = micros();
 #endif
       if (_hold_frac > 0 && curr == home) {  // SF32: the hold-to-change-face ring
         SF32Display* sd = (SF32Display*)_display;
@@ -1331,6 +1347,26 @@ void UITask::loop() {
       }
 #endif
       _display->endFrame();
+#ifdef TDECK_SHOT
+      {  // debug: every frame's render, the rest (popups, the send), and the time from one to the next: averages every 2 s
+        static unsigned long acc[3] = {0, 0, 0}, last = 0, since = 0; static int n = 0;
+        unsigned long ft2 = micros();
+        acc[0] += ft1 - ft0; acc[1] += ft2 - ft1; if (last) acc[2] += ft0 - last;
+        s_render_us += ft2 - ft0;
+        last = ft0; n++;
+        if (!since) since = millis();
+        if (millis() - since >= 2000) {
+          if (sf32_frame_log) Serial.printf("FRAMET %d render %lu rest %lu gap %lu us | a frame: ui (not drawing) %lu, outside ui %lu us, %lu passes\n", n, acc[0] / n, acc[1] / n, acc[2] / n,
+                        (s_ui_in - s_render_us) / n, s_ui_out / n, s_ui_passes / n);
+          s_ui_in = s_ui_out = s_render_us = s_ui_passes = 0;
+#ifdef VESPER_TDECK
+          if (sf32_frame_log) Serial.printf("FRAMEB board %lu: touch %lu keys %lu serial %lu wait %lu us\n", tdeck_prof[4] / n, tdeck_prof[0] / n, tdeck_prof[1] / n, tdeck_prof[2] / n, tdeck_prof[3] / n);
+          for (int q = 0; q < 5; q++) tdeck_prof[q] = 0;
+#endif
+          n = 0; since = millis(); acc[0] = acc[1] = acc[2] = 0;
+        }
+      }
+#endif
 #ifdef SF32_FRAME_LOG
       static rt_tick_t last_frame = 0;
       rt_kprintf("frame: draw %d ms, flush %d ms, since last %d ms\n", (int)(f1 - f0), (int)(rt_tick_get() - f1),
@@ -1388,6 +1424,8 @@ void UITask::loop() {
 #endif
 #ifdef TDECK_SHOT
   g_where = "after ui (MeshCore, sensors, board)";
+  s_ui_exit = micros();
+  s_ui_in += s_ui_exit - s_ui_entry;
 #endif
 }
 

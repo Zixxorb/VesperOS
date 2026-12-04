@@ -179,8 +179,12 @@ static void waitForEvents(uint32_t ms) {
 
 #ifdef TDECK_SHOT
 extern "C" volatile const char* g_where;
+extern "C" { unsigned long tdeck_prof[5] = {0, 0, 0, 0, 0}; }  // (debug: FRAMET: touch, keys, the remote's serial, the wait, the board in all)
 #endif
 void TDeckBoard::loop() {
+#ifdef TDECK_SHOT
+  unsigned long pr0 = micros();
+#endif
 #ifdef TDECK_SHOT
   g_where = "board";
 #endif
@@ -227,10 +231,19 @@ void TDeckBoard::loop() {
   // the touch chip and the keyboard are asked over I2C only while the screen is on (or taps
   // wake it): with it off, nothing they say is used
   bool screen = !_display || _display->isOn() || touch_input.tapWake();
+#ifdef TDECK_SHOT
+  unsigned long pr1 = micros();
+#endif
   if (screen) tdeck_touch_poll();
+#ifdef TDECK_SHOT
+  unsigned long pr2 = micros();
+#endif
   tdeckKeysActive(screen);
 #ifdef TDECK_SHOT
+  unsigned long pr3 = micros();
   tdeck_shot_poll();
+  unsigned long pr4 = micros();
+  tdeck_prof[0] += pr2 - pr1; tdeck_prof[1] += pr3 - pr2; tdeck_prof[2] += pr4 - pr3;
 #endif
 #ifdef TDECK_POWER_AB
   static int phase = -1;
@@ -249,6 +262,7 @@ void TDeckBoard::loop() {
   else delay(sf32_loop_sleep_ms);  // 4 ms with the screen in use, else 25: the CPU idles meanwhile
 #ifdef TDECK_SHOT
   g_where = "MeshCore's loop, interfaces (after the board)";
+  tdeck_prof[3] += micros() - pr4; tdeck_prof[4] += micros() - pr0;
 #endif
 }
 

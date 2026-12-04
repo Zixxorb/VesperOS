@@ -46,6 +46,8 @@ void tdeck_panel_retune(uint8_t groups);  // TDeckPanel.cpp
 extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (zeroed) by the UI
 extern volatile uint32_t sf32_fake_msg, sf32_fake_meet;  // ui_meet.inc
 extern char sf32_fake_text[];
+extern "C" volatile bool tdeck_bus_share;  // TDeckPanel.cpp (busshare 0/1)
+extern "C" volatile bool sf32_frame_log;   // UITask.cpp (framelog 0/1)
 extern "C" volatile int sf32_pet_roll;  // ui_events.inc: petroll N  // (fakemsg HEX's text: ui_meet.inc)
 static uint32_t s_rt[32];
 static int s_rt_head = 0, s_rt_n = 0;
@@ -324,6 +326,11 @@ void tdeck_shot_poll() {
       tdeck_panel_verify(hz, n);
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
+    else if (strncmp(line, "framelog ", 9) == 0) { sf32_frame_log = atoi(line + 9) != 0; Serial.printf("FRAMELOG %d\n", (int)sf32_frame_log); }  // frame times every 2 s
+    else if (strncmp(line, "busshare ", 9) == 0) {  // busshare 0/1: the bus given up during a frame's send (TDeckPanel.cpp)
+      tdeck_bus_share = atoi(line + 9) != 0;
+      Serial.printf("BUSSHARE %d\n", (int)tdeck_bus_share);
+    }
     else if (strncmp(line, "fullsync ", 9) == 0) {  // fullsync 1|0: the app's contacts downloads all full ones (timing)
       extern volatile bool vesper_full_sync;
       vesper_full_sync = line[9] == '1';
@@ -437,6 +444,12 @@ void tdeck_shot_poll() {
     } else if (strcmp(line, "fakemsg") == 0) { sf32_fake_msg = 1; Serial.println("OK"); }
     else if (strcmp(line, "evreset") == 0) { sf32_pet_roll = -2; Serial.println("EVRESET"); }  // the Starlit's journal cleared
     else if (strcmp(line, "evmimic") == 0) { sf32_pet_roll = -3; Serial.println("EVMIMIC"); }  // the next free roll: the mimic
+    else if (strncmp(line, "petev ", 6) == 0) {  // petev K [1]: a roll now that comes up event K (0-9; 1: shiny)
+      int k = 0, sh = 0;
+      sscanf(line + 6, "%d %d", &k, &sh);
+      sf32_pet_roll = 1000 + (k < 0 || k > 9 ? 0 : k) * 2 + (sh ? 1 : 0);
+      Serial.printf("PETEV %d %d\n", k, sh);
+    }
     else if (strncmp(line, "petroll ", 8) == 0) {  // petroll N: the Starlit's next roll now, landing on N (0: random)
       int n = atoi(line + 8);
       sf32_pet_roll = n < 0 || n > 20 ? 0 : n;

@@ -24,6 +24,7 @@ static int s_x0, s_y0, s_x1, s_y1;  // the window (set_window)
 static uint8_t s_level = 0;         // backlight level now, 0 = off
 
 static uint32_t s_spi_hz = SPI_HZ;  // (debug builds: pverify tries others)
+extern "C" { volatile bool tdeck_bus_share = true; }  // the bus given up during a frame's send (draw_rect; debug: busshare 0/1)
 // The panel, one user at a time: frames are sent by a task on core 0 (tx_task below) while the UI
 // draws the next one, so anything else that talks to the panel (a scroll, the scan line, a
 // register) waits until a frame's window, pixels and all have gone out. Recursive: a frame's
@@ -380,6 +381,18 @@ static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
     if (n + w > TFT_W * 8 || r == h - 1) {
       tdeck_spi.writeBytes((const uint8_t*)chunk, n * 2);
       n = 0;
+      // the bus given up every 16 rows (~2 ms) for a moment: the radio (MeshCore's loop, core 1)
+      // waited for the whole frame (~31 ms) otherwise, every pass, which held the main loop and so
+      // the UI to ~13 fps on full-screen animations (the Starlit page, 2026-12-03). The frame
+      // carries on with Memory Write Continue (0x3C), where it left off.
+      if (r != h - 1 && (r & 15) >= 8 && tdeck_bus_share) {
+        end_tx();
+        delayMicroseconds(20);  // (long enough for a waiting core to take the bus)
+        begin_tx();
+        digitalWrite(TFT_DC, LOW);
+        tdeck_spi.write(0x3C);
+        digitalWrite(TFT_DC, HIGH);
+      }
     }
   }
   end_tx();

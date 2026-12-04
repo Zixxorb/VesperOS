@@ -218,9 +218,14 @@ class HomeScreen : public UIScreen {
   }
   // its frames, paced from the frame's start (UITask counts a delay of 20 ms or less from the
   // frame's start, more from its end)
+#ifdef TDECK_SHOT
+  static inline unsigned long sf32_pf[3] = {0, 0, 0};  // (debug: PETFPS)
+#endif
   static int petDelay(unsigned long t0, int period) {
+    // (a delay of 20 or less counts from the frame's start: one that ran late, the next frame on
+    // time, not 21 ms after it ended, which held the Starlit page to ~13 fps, 2026-12-03)
     int left = period - (int)(millis() - t0);
-    return period <= 20 ? period : (left > 20 ? left : 21);
+    return period <= 20 ? period : (left > 20 ? left : (left > 1 ? left : 1));
   }
   // The Starlit face: the time and date at the top, your Starlit below (as on its page: it
   // reflects the device), and its line (state, mood, today's finds) at the bottom.
@@ -1248,6 +1253,8 @@ public:
         return 60000;
       }
       bool visit = starlit_meet.visiting();  // a nearby Vesper's Starlit came to see it (ui_meet.inc)
+      int month = 0;  // (the seasons: the local month, once the clock is known)
+      { uint32_t nowt = _rtc->getCurrentTime(); if (timeIsSet(nowt)) { struct tm tmv; localTm(_task, nowt, tmv); month = tmv.tm_mon + 1; } }
       if (visit) {  // side by side, the visitor bobbing, hearts between them
         pet.setContext(pet.context() & ~(PetGame::CTX_NIGHT | PetGame::CTX_LOWPOWER | PetGame::CTX_LOWBATT));  // a visitor wakes it
         unsigned long va = starlit_meet.visitAge();
@@ -1256,11 +1263,35 @@ public:
         pet.draw(display, UI_CX + 28, 60 + bob, 0.78f, still, starlit_meet.visitSeed(), -1, 0);
         if (!still) pet.drawHearts(display, UI_CX + 2, 52, va);
       } else {
+#ifdef TDECK_SHOT
+        unsigned long pf_a = micros();
+#endif
+        starlit_events.drawBack(display, still, month);  // what's behind it: the sky's events, the far season (ui_events.inc)
+#ifdef TDECK_SHOT
+        unsigned long pf_b = micros();
+#endif
         pet.draw(display, UI_CX, 57, 1.08f, still, 0, -1, _node_prefs->path_hash_mode + 1);  // (its ring: your own hash size)
+#ifdef TDECK_SHOT
+        sf32_pf[0] += pf_b - pf_a; sf32_pf[1] += micros() - pf_b;
+#endif
       }
-      int month = 0;  // (the seasons: the local month, once the clock is known)
-      { uint32_t nowt = _rtc->getCurrentTime(); if (timeIsSet(nowt)) { struct tm tmv; localTm(_task, nowt, tmv); month = tmv.tm_mon + 1; } }
+#ifdef TDECK_SHOT
+      unsigned long pf_c = micros();
+#endif
       int ev_ms = visit ? 0 : starlit_events.draw(display, still, _pet_info < 0, month);  // a roll, an event, the season (ui_events.inc)
+#ifdef TDECK_SHOT
+      {  // debug: the Starlit page's frame times (back, Starlit, front, whole render; the gap between frames), every 2 s
+        static unsigned long last = 0, start = 0; static int n = 0;
+        sf32_pf[2] += micros() - pf_c;
+        if (!start) start = millis();
+        if (++n >= 1 && millis() - start >= 2000) {
+          if (sf32_frame_log) Serial.printf("PETFPS %d frames %.1f fps back %lu pet %lu front %lu us (avg)\n", n, n * 1000.0f / (millis() - start),
+                        sf32_pf[0] / n, sf32_pf[1] / n, sf32_pf[2] / n);
+          n = 0; start = millis(); sf32_pf[0] = sf32_pf[1] = sf32_pf[2] = 0;
+        }
+        (void)last;
+      }
+#endif
       // its needs: three small bars
       const PetSave& ps = pet.stats();
       static const char* const L[] = {"Fed", "Curious", "Rested"};

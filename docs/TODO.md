@@ -121,7 +121,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   d20 every 10 min of screen time (Events: off / rare / normal / often), 10 events by rarity, a
   shiny gold variant, taps (catch a star, pop bubbles), the Journal. Also done the same day: a
   3D d20, the free roll (every 12 h by the clock), the mimic, seasons (snow / petals / motes /
-  leaves). The SF32's look: when the new one comes.
+  leaves). Then a polish pass (2026-12-03): sky events behind the Starlit (comet, meteor shower,
+  aurora curtains, satellite, the rain cloud), glowing and bigger; snow in two depths; a patch of
+  ground under what lands; shiny: a gold glow and a burst; a bigger die. And the T-Deck's full-
+  screen animations ~20 fps (were ~13): the panel's send gives the shared bus to the radio every
+  16 rows, so MeshCore's loop no longer waits ~31 ms a pass for it. The SF32's look: when the new
+  one comes.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 
