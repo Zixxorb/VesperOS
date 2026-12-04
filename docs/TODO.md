@@ -151,6 +151,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   debug sdread / radiospi to test the bus. Next try: ESP-IDF's spi_master for the screen *and* the
   card (the bus shared by its own lock), or find what the S3's port keeps between a DMA block and
   the card's next transfer.
+- **Two new themes (asked 2026-12-04): Sakura and Anime.** Sakura: cherry-blossom pinks on a soft
+  dark background, petals in the Glass wallpaper. Anime: a bright, cel-shaded look (bold outlines,
+  flat shading, a vivid accent). Original art and colours, nothing taken from a particular show.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 
