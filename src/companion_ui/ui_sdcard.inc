@@ -309,7 +309,12 @@ static void sdBackupStep() {
     char dst[64];
     snprintf(dst, sizeof(dst), "%s%s", s_sd_backup.dir, src);
     int n = sdcard::copyStep(src, dst, chunk, SD_BACKUP_STEP);
-    if (n < 0) { s_sd_backup.on = false; sdcard::unmount(); s_sd_failed = true; return; }
+    if (n < 0) {
+#ifdef TDECK_SHOT
+      Serial.printf("SD backup failed at %s (+%lu): card let go\n", src, (unsigned long)s_sd_backup.off);  // (debug)
+#endif
+      s_sd_backup.on = false; sdcard::unmount(); s_sd_failed = true; return;
+    }
     if (n == 0) { s_sd_backup.file++; s_sd_backup.off = 0; continue; }
     s_sd_backup.off += n;
     bytes += n;

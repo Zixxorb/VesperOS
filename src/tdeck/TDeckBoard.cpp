@@ -149,6 +149,8 @@ void TDeckBoard::begin() {
 
 #ifdef TDECK_SHOT
 void tdeck_shot_poll();  // TDeckShot.cpp (debug builds)
+void tdeck_radiospi_poll();  // TDeckRemote.cpp (debug radiospi)
+void tdeck_sdread_poll();  // TDeckRemote.cpp (debug sdread)
 extern "C" void tdeck_mem_report(const char* when, bool startup);  // (below: the memory report)
 #endif
 
@@ -243,6 +245,8 @@ void TDeckBoard::loop() {
 #ifdef TDECK_SHOT
   unsigned long pr3 = micros();
   tdeck_shot_poll();
+  tdeck_radiospi_poll();
+  tdeck_sdread_poll();
   { static bool reported = false; if (!reported && millis() > 30000) { reported = true; tdeck_mem_report("30 s after start-up", true); } }
   unsigned long pr4 = micros();
   tdeck_prof[0] += pr2 - pr1; tdeck_prof[1] += pr3 - pr2; tdeck_prof[2] += pr4 - pr3;
@@ -435,6 +439,9 @@ static bool logTrim(const char* line) {  // the newest LOG_MAX - 1 lines and `li
 }
 
 void TDeckBoard::logEvent(const char* text, const char* extra) {
+#ifdef TDECK_SHOT
+  Serial.printf("EVENT %s%s%s\n", text, extra && *extra ? ": " : "", extra ? extra : "");  // (debug: the event log on USB too)
+#endif
   uint32_t t = (_rtc && _rtc->timeKnown()) ? _rtc->getCurrentTime() : 0;
   char clean[48];
   snprintf(clean, sizeof(clean), "%s", text);

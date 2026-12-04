@@ -2279,7 +2279,19 @@ void SF32Display::dragSettle(int off, bool next, bool commit) {
 // and sending overlap.
 void SF32Display::waitFlush() {
   if (!s_flushing) return;
+#ifdef VESPER_TDECK
+  // the T-Deck: until it's sent, however long (a send can wait a second behind the microSD's
+  // start-up, which holds the shared bus; carrying on meant drawing into a buffer core 0 was still
+  // comparing and clearing)
+  for (int waited = 0; rt_sem_take(&s_flush_done, rt_tick_from_millisecond(500)) != RT_EOK; ) {
+    waited += 500;
+#ifdef TDECK_SHOT
+    Serial.printf("panel: still waiting for a send, %d ms\n", waited);
+#endif
+  }
+#else
   if (rt_sem_take(&s_flush_done, rt_tick_from_millisecond(500)) != RT_EOK) LOG_W("flush timeout");
+#endif
   s_flushing = false;
 }
 

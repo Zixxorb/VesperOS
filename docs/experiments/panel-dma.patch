@@ -1,0 +1,275 @@
+--- a/src/tdeck/TDeckPanel.cpp	2026-12-04 05:33:55.401912036 -0500
++++ b/src/tdeck/TDeckPanel.cpp	2026-12-04 06:33:36.353447834 -0500
+@@ -10,6 +10,10 @@
+ #include "target.h"
+ #include "TDeckDevices.h"
+ #include "TDeckColor.h"
++#include <esp_private/gdma.h>
++#include <hal/dma_types.h>
++#include <soc/spi_struct.h>
++#include <soc/gdma_struct.h>
+ 
+ #define TFT_DC     11
+ #define TFT_BL     42
+@@ -359,6 +363,163 @@
+   s_x0 = x1; s_y0 = y1; s_x1 = x2; s_y1 = y2;
+ }
+ 
++// ---- the pixels by DMA (2026-12-04) ----
++// Within the screen's turn on the bus (begin_tx .. end_tx, Arduino's lock: the radio and the
++// microSD wait as before), each block of rows goes out by the chip's DMA engine (GDMA) instead
++// of 64 bytes at a time by the CPU, which meanwhile converts the next block into the other buffer.
++// The SPI port is in DMA mode only during a block (dma_end puts it back as Arduino left it), so
++// whoever takes the bus next finds it as always. A block that doesn't finish within 20 ms stops
++// it, and the CPU sends from then on (as before; also if the engine can't be had).
++extern "C" { volatile bool tdeck_panel_dma = true; }  // (debug: paneldma 0/1)
++static gdma_channel_handle_t s_dma = nullptr;
++static spi_dev_t* s_hw = nullptr;
++static bool s_dma_ok = false, s_dma_busy = false;
++static int s_dma_ch = -1;
++static int s_dma_bytes = 0, s_dma_k = 0;
++static uint32_t s_user_saved = 0;
++alignas(4) static uint16_t s_blk[2][TFT_W * 8];  // (internal RAM: the engine reads it; PSRAM rows are converted into it)
++alignas(4) static dma_descriptor_t s_desc[2][2];
++// (ESP-IDF's hal/spi_ll.h doesn't compile as C++ here: its few register writes, the same)
++static inline void spi_ll_set_mosi_bitlen(spi_dev_t* hw, size_t bits) { if (bits) hw->ms_dlen.ms_data_bitlen = bits - 1; }
++static inline void spi_ll_clear_int_stat(spi_dev_t* hw) { hw->dma_int_clr.trans_done = 1; }
++static inline void spi_ll_dma_tx_fifo_reset(spi_dev_t* hw) { hw->dma_conf.dma_afifo_rst = 1; hw->dma_conf.dma_afifo_rst = 0; }
++static inline void spi_ll_outfifo_empty_clr(spi_dev_t* hw) { hw->dma_int_clr.outfifo_empty_err = 1; }
++static inline void spi_ll_dma_tx_enable(spi_dev_t* hw, bool on) { hw->dma_conf.dma_tx_ena = on; }
++static inline void spi_ll_enable_mosi(spi_dev_t* hw, int on) { hw->user.usr_mosi = on; }
++static inline void spi_ll_enable_miso(spi_dev_t* hw, int on) { hw->user.usr_miso = on; }
++struct ArduinoSpiBus { spi_dev_t* dev; };  // (esp32-hal-spi.c's spi_t starts with its registers)
++#ifdef TDECK_SHOT
++static uint32_t s_regs_boot[64];
++#endif
++static void dma_setup() {
++  s_hw = ((ArduinoSpiBus*)tdeck_spi.bus())->dev;
++  gdma_trigger_t trig;
++  int host = s_hw == &GPSPI2 ? 2 : (s_hw == &GPSPI3 ? 3 : 0);
++  if (host == 2) trig = GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_SPI, 2);
++  else if (host == 3) trig = GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_SPI, 3);
++  else { Serial.println("panel: DMA off (unknown SPI port)"); return; }
++  gdma_channel_alloc_config_t cfg = {};
++  cfg.direction = GDMA_CHANNEL_DIRECTION_TX;
++  if (gdma_new_channel(&cfg, &s_dma) != ESP_OK) { Serial.println("panel: DMA off (no channel)"); return; }
++  if (gdma_connect(s_dma, trig) != ESP_OK) { gdma_del_channel(s_dma); s_dma = nullptr; Serial.println("panel: DMA off (connect)"); return; }
++  gdma_transfer_ability_t ab = {4, 0};
++  gdma_set_transfer_ability(s_dma, &ab);
++  gdma_get_channel_id(s_dma, &s_dma_ch);
++  s_dma_ok = true;
++  Serial.printf("panel: DMA on SPI%d (GDMA channel %d)\n", host, s_dma_ch);
++#ifdef TDECK_SHOT
++  for (int i = 0; i < 64; i++) s_regs_boot[i] = ((volatile uint32_t*)s_hw)[i];  // (debug dmaregs: before any DMA)
++#endif
++}
++#ifdef TDECK_SHOT
++extern "C" void tdeck_panel_gdma_link(bool on) {  // debug gdmalink 0/1: the engine's link to the port cut or made
++  PanelLock lock;
++  if (!s_dma) return;
++  esp_err_t e = on ? gdma_connect(s_dma, s_hw == &GPSPI2 ? GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_SPI, 2) : GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_SPI, 3))
++                   : gdma_disconnect(s_dma);
++  if (!on) tdeck_panel_dma = false;
++  Serial.printf("GDMALINK %d: %d\n", (int)on, (int)e);
++}
++#endif
++extern "C" bool tdeck_panel_dma_active() { return s_dma_ok && tdeck_panel_dma; }
++// The port as Arduino left it, applied before the bus is let go. A DMA block is sent half duplex:
++// full duplex (Arduino's setting) had the port receive all 5120 bytes into its 64-byte CPU
++// buffer, which left that buffer's FIFO out of step: the microSD's next transfers read wrong
++// (2026-12-04). The receive and CPU-buffer FIFOs are reset too.
++static void dma_end() {
++  s_hw->dma_conf.rx_afifo_rst = 1;
++  s_hw->dma_conf.rx_afifo_rst = 0;
++  s_hw->dma_conf.buf_afifo_rst = 1;
++  s_hw->dma_conf.buf_afifo_rst = 0;
++  spi_ll_dma_tx_fifo_reset(s_hw);
++  s_hw->user.val = s_user_saved;
++  spi_ll_dma_tx_enable(s_hw, false);
++  s_hw->cmd.update = 1;
++  while (s_hw->cmd.update) {}
++  s_dma_busy = false;
++}
++// the order of ESP-IDF 4.4's spi_hal (spi_hal_setup_trans, spi_hal_prepare_data, spi_hal_user_start)
++static void dma_start(int k, int bytes) {
++  const uint8_t* p = (const uint8_t*)s_blk[k];
++  dma_descriptor_t* d = s_desc[k];
++  const int a = bytes > 4092 ? 4092 : bytes;  // (a descriptor carries at most 4095 bytes)
++  d[0].dw0.size = a; d[0].dw0.length = a; d[0].dw0.err_eof = 0; d[0].dw0.owner = DMA_DESCRIPTOR_BUFFER_OWNER_DMA;
++  d[0].buffer = (void*)p;
++  if (bytes > a) {
++    d[0].dw0.suc_eof = 0; d[0].next = &d[1];
++    d[1].dw0.size = bytes - a; d[1].dw0.length = bytes - a; d[1].dw0.err_eof = 0; d[1].dw0.suc_eof = 1;
++    d[1].dw0.owner = DMA_DESCRIPTOR_BUFFER_OWNER_DMA; d[1].buffer = (void*)(p + a); d[1].next = nullptr;
++  } else { d[0].dw0.suc_eof = 1; d[0].next = nullptr; }
++  s_user_saved = s_hw->user.val;
++  spi_ll_set_mosi_bitlen(s_hw, bytes * 8);
++  spi_ll_clear_int_stat(s_hw);
++  gdma_reset(s_dma);
++  spi_ll_dma_tx_fifo_reset(s_hw);
++  spi_ll_outfifo_empty_clr(s_hw);
++  spi_ll_dma_tx_enable(s_hw, true);
++  gdma_start(s_dma, (intptr_t)d);
++  spi_ll_enable_mosi(s_hw, 1);
++  spi_ll_enable_miso(s_hw, 0);
++  s_hw->user.doutdin = 0;  // (half duplex: nothing received, see dma_end)
++  s_hw->cmd.update = 1;
++  while (s_hw->cmd.update) {}
++  s_hw->cmd.usr = 1;
++  s_dma_busy = true;
++  s_dma_bytes = bytes;
++  s_dma_k = k;
++}
++static unsigned long s_dma_timeouts = 0;
++// the block sent: the port's "transfer done" flag (as ESP-IDF's spi_ll_usr_is_done; cleared by
++// dma_start)
++static bool dma_done() { return s_hw->dma_int_raw.trans_done; }
++static void dma_wait() {
++  if (!s_dma_busy) return;
++  const uint32_t t0 = micros();
++  while (!dma_done()) {
++    if (micros() - t0 > 20000 && !dma_done()) {  // (done after all: core 0 was only busy elsewhere)
++      if (s_dma_ch >= 0) {
++        auto& o = GDMA.channel[s_dma_ch].out;
++        Serial.printf("panel: DMA stuck, %d bytes: spi cmd %08lx dma_conf %08lx dma_int_raw %08lx user %08lx dlen %08lx | gdma conf0 %08lx int_raw %08lx fifo %08lx link %08lx state %08lx\n",
++                      s_dma_bytes, (unsigned long)s_hw->cmd.val, (unsigned long)s_hw->dma_conf.val, (unsigned long)s_hw->dma_int_raw.val,
++                      (unsigned long)s_hw->user.val, (unsigned long)s_hw->ms_dlen.val, (unsigned long)o.conf0.val, (unsigned long)o.int_raw.val,
++                      (unsigned long)o.outfifo_status.val, (unsigned long)o.link.val, (unsigned long)o.state.val);
++      }
++      gdma_stop(s_dma);
++      dma_end();
++      s_dma_ok = false;
++      s_dma_timeouts++;
++      Serial.println("panel: a DMA block didn't finish: the CPU sends from now on");
++      return;
++    }
++  }
++  dma_end();
++}
++
++#ifdef TDECK_SHOT
++// debug dmaregs: the SPI port's registers before and after one DMA block, with no device selected
++// (nothing receives it): what a DMA block leaves behind for the radio and the microSD
++extern "C" void tdeck_panel_dmaregs() {
++  PanelLock lock;
++  Serial.printf("DMAREGS DMA %s, %lu blocks stuck so far, channel %d\n", s_dma_ok ? "on" : "off", s_dma_timeouts, s_dma_ch);
++  if (!s_dma || !s_dma_ok) { Serial.println("END"); return; }
++  static uint32_t a[64], b[64];
++  tdeck_spi.beginTransaction(SPISettings(s_spi_hz, MSBFIRST, SPI_MODE0));  // (no CS: nobody listens)
++  volatile uint32_t* r = (volatile uint32_t*)s_hw;
++  for (int i = 0; i < 64; i++) a[i] = r[i];
++  for (int i = 0; i < 64; i++) s_blk[0][i] = 0;
++  bool was = s_dma_ok;
++  s_dma_ok = true;
++  dma_start(0, 128);
++  dma_wait();
++  s_dma_ok = was;
++  for (int i = 0; i < 64; i++) b[i] = r[i];
++  tdeck_spi.endTransaction();
++  for (int i = 0; i < 64; i++) if (a[i] != b[i]) Serial.printf("DMAREGS 0x%03x: %08lx -> %08lx\n", i * 4, (unsigned long)a[i], (unsigned long)b[i]);
++  for (int i = 0; i < 64; i++) if (s_regs_boot[i] != a[i]) Serial.printf("DMAREGS since start-up 0x%03x: %08lx -> %08lx\n", i * 4, (unsigned long)s_regs_boot[i], (unsigned long)a[i]);
++  Serial.println("END");
++}
++#endif
++
+ // the panel wants each pixel high byte first; the frame buffers hold them little endian
+ static void draw_rect(const char* pixels, int x1, int y1, int x2, int y2) {
+   PanelLock lock;
+@@ -369,7 +530,8 @@
+   command(0x2A, ca, 4);
+   command(0x2B, ra, 4);
+   const int w = s_x1 - s_x0 + 1, h = s_y1 - s_y0 + 1, stride = s_lcdc.Layer[0].total_width;
+-  static uint16_t chunk[TFT_W * 8];  // (internal RAM: PSRAM rows are copied through it)
++  int k = 0;  // the block being filled (s_blk: the other one may be on its way out)
++  uint16_t* chunk = s_blk[k];
+   begin_tx();
+   digitalWrite(TFT_DC, LOW);
+   tdeck_spi.write(0x2C);
+@@ -382,7 +544,12 @@
+     if (lut) for (int i = 0; i < w; i++) chunk[n++] = lut[row[i]];
+     else for (int i = 0; i < w; i++) chunk[n++] = __builtin_bswap16(row[i]);
+     if (n + w > TFT_W * 8 || r == h - 1) {
+-      tdeck_spi.writeBytes((const uint8_t*)chunk, n * 2);
++      if (s_dma_ok && tdeck_panel_dma) {  // out by DMA; the next block is filled meanwhile
++        dma_wait();
++        if (s_dma_ok) { dma_start(k, n * 2); k ^= 1; chunk = s_blk[k]; }
++        else tdeck_spi.writeBytes((const uint8_t*)chunk, n * 2);
++      }
++      else tdeck_spi.writeBytes((const uint8_t*)chunk, n * 2);
+       n = 0;
+       // the bus given up every 16 rows (~2 ms) for a moment: the radio (MeshCore's loop, core 1)
+       // waited for the whole frame (~31 ms) otherwise, every pass, which held the main loop and so
+@@ -390,6 +557,7 @@
+       // the frame then goes to a window of its own (columns, its first row on), not "carry on"
+       // (0x3C): each part says where it goes, so nothing that happens between parts can shift it.
+       if (r != h - 1 && (r & 15) >= 8 && tdeck_bus_share) {
++        dma_wait();
+         end_tx();
+         delayMicroseconds(20);  // (long enough for a waiting core to take the bus)
+         const int ny = s_y0 + r + 1;
+@@ -409,6 +577,7 @@
+       }
+     }
+   }
++  dma_wait();
+   end_tx();
+   PLOG('W', s_x0, s_y0, s_x1, s_y1, pixels, 0, t_start);
+   if (s_done) s_done(&tdeck_lcd_device, (void*)pixels);
+@@ -452,12 +621,32 @@
+   const FrameJob j = s_job;
+   int y0 = 0, y1 = TFT_H - 1;
+   bool same = false;
++  const uint32_t two = ((uint32_t)j.color << 16) | j.color;
++  auto clear_row = [&](int y) {  // a row of clr: the wallpaper's or the colour
++    if (!j.clr) return;
++    if (j.wall) memcpy(j.clr + y * TFT_W, j.wall + y * TFT_W, TFT_W * 2);
++    else { uint32_t* q = (uint32_t*)(j.clr + y * TFT_W); for (int i = 0; i < TFT_W / 2; i++) q[i] = two; }
++  };
++  // compared row by row from the top and from the bottom; a row of `was` (when it's also the one
++  // to clear) cleared right after it's compared, while it's in the cache: no second read from PSRAM
++  const bool fused = j.was && j.clr == j.was;
++  int cleared_to = -1, cleared_from = TFT_H;  // rows 0..cleared_to and cleared_from..H-1 already cleared
+   if (j.was) {
+     unsigned long d0 = micros();
+-    while (y0 < TFT_H && rows_same(j.now + y0 * TFT_W, j.was + y0 * TFT_W)) y0++;
++    while (y0 < TFT_H) {
++      bool s = rows_same(j.now + y0 * TFT_W, j.was + y0 * TFT_W);
++      if (fused) { clear_row(y0); cleared_to = y0; }
++      if (!s) break;
++      y0++;
++    }
+     if (y0 == TFT_H) same = true;
+     else {
+-      while (y1 > y0 && rows_same(j.now + y1 * TFT_W, j.was + y1 * TFT_W)) y1--;
++      while (y1 > y0) {
++        bool s = rows_same(j.now + y1 * TFT_W, j.was + y1 * TFT_W);
++        if (fused) { clear_row(y1); cleared_from = y1; }
++        if (!s) break;
++        y1--;
++      }
+       y0 &= ~1; y1 |= 1;  // (even start, even height, as the UI's bands)
+       if (y1 > TFT_H - 1) y1 = TFT_H - 1;
+     }
+@@ -465,13 +654,7 @@
+     sf32_diff_rows += same ? 0 : y1 - y0 + 1;
+     sf32_diff_frames++;
+   }
+-  if (j.clr) {
+-    if (j.wall) memcpy(j.clr, j.wall, TFT_W * TFT_H * 2);
+-    else {
+-      uint32_t two = ((uint32_t)j.color << 16) | j.color, *q = (uint32_t*)j.clr;
+-      for (int i = 0; i < TFT_W * TFT_H / 2; i++) q[i] = two;
+-    }
+-  }
++  if (j.clr) for (int y = cleared_to + 1; y < cleared_from; y++) clear_row(y);
+   if (s_prep_done) xSemaphoreGive(s_prep_done);
+   if (same) {  // nothing to send: done
+     if (s_done) s_done(&tdeck_lcd_device, (void*)j.now);
+@@ -590,6 +773,7 @@
+   if (!s_tx) {  // the frames' sender (core 0, beside Wi-Fi and Bluetooth; the UI is on core 1)
+     s_tx_go = xSemaphoreCreateBinary();
+     s_prep_done = xSemaphoreCreateBinary();
++    dma_setup();
+     if (s_tx_go) xTaskCreatePinnedToCore(tx_task, "paneltx", 2560, NULL, 3, &s_tx, 0);
+   }
+   return RT_EOK;

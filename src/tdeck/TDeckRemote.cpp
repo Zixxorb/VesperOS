@@ -25,6 +25,7 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include "TDeckNetRemote.h"
 #include "DataStore.h"            // (factoryreset: MeshCore's companion data store)
 #include <helpers/MultiSerialInterface.h>
+#include <helpers/radiolib/CustomSX1262.h>  // (radiospi: the radio's registers)
 #include <SHA256.h>
 #include <stdio.h>
 #include <SD.h>
@@ -50,6 +51,54 @@ extern "C" volatile bool tdeck_bus_share;  // TDeckPanel.cpp (busshare 0/1)
 extern "C" volatile bool sf32_frame_log;   // UITask.cpp (framelog 0/1)
 extern "C" { volatile int sf32_glass_force = -1; }  // (UITask.cpp: glasstest)
 extern "C" void tdeck_mem_report(const char* when, bool startup);  // TDeckBoard.cpp (mem)
+// debug radiospi N: the bus shared right? N reads of the radio's LoRa sync word (0x0740, two bytes:
+// it doesn't change), 40 a pass of the main loop (MeshCore's own thread, so nothing of its is
+// interleaved), while the screen keeps going on core 0. Reads only: nothing is sent.
+extern CustomSX1262 radio;  // target.cpp
+static volatile int s_rspi_left = 0;
+static int s_rspi_done = 0, s_rspi_bad = 0, s_rspi_err = 0;
+static uint8_t s_rspi_ref[2];
+static unsigned long s_rspi_t0 = 0;
+// debug sdread N: the card's sector 0 read N times (low level: no file system, no writes), one a
+// pass of the main loop while the screen goes on: does the card read right alongside the screen?
+static int s_sdr_left = 0, s_sdr_done = 0, s_sdr_bad = 0, s_sdr_fail = 0;
+static uint8_t s_sdr_pd = 0xFF;
+static uint32_t s_sdr_ref = 0;
+static unsigned long s_sdr_t0 = 0;
+void tdeck_sdread_poll() {
+  if (s_sdr_left <= 0) return;
+  static uint8_t sec[512];
+  if (s_sdr_pd == 0xFF) {
+    s_sdr_pd = sdcard_init(PIN_SD_CS, &tdeck_spi, 20000000);
+    if (s_sdr_pd == 0xFF || disk_initialize(s_sdr_pd) != 0) { Serial.println("SDREAD the card doesn't answer"); s_sdr_left = 0; if (s_sdr_pd != 0xFF) sdcard_uninit(s_sdr_pd); s_sdr_pd = 0xFF; return; }
+  }
+  if (!sd_read_raw(s_sdr_pd, sec, 0)) s_sdr_fail++;
+  else {
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < 512; i++) h = (h ^ sec[i]) * 16777619u;
+    if (s_sdr_done == 0) s_sdr_ref = h;
+    else if (h != s_sdr_ref) s_sdr_bad++;
+    if (s_sdr_done == 0) Serial.printf("SDREAD first read: sig %02x%02x\n", sec[510], sec[511]);
+  }
+  s_sdr_done++;
+  if (--s_sdr_left == 0) {
+    sdcard_uninit(s_sdr_pd); s_sdr_pd = 0xFF;
+    Serial.printf("SDREAD %d reads in %lu ms: %d different, %d failed\n", s_sdr_done, millis() - s_sdr_t0, s_sdr_bad, s_sdr_fail);
+  }
+}
+void tdeck_radiospi_poll() {
+  if (s_rspi_left <= 0) return;
+  for (int k = 0; k < 40 && s_rspi_left > 0; k++, s_rspi_left--) {
+    uint8_t b[2] = {0, 0};
+    if (radio.readRegister(0x0740, b, 2) != 0) s_rspi_err++;
+    else if (s_rspi_done == 0) { s_rspi_ref[0] = b[0]; s_rspi_ref[1] = b[1]; }
+    else if (b[0] != s_rspi_ref[0] || b[1] != s_rspi_ref[1]) s_rspi_bad++;
+    s_rspi_done++;
+  }
+  if (s_rspi_left == 0)
+    Serial.printf("RADIOSPI %d reads in %lu ms: %d wrong, %d errors (sync word %02X%02X)\n", s_rspi_done, millis() - s_rspi_t0,
+                  s_rspi_bad, s_rspi_err, s_rspi_ref[0], s_rspi_ref[1]);
+}
 extern "C" volatile int sf32_pet_roll;  // ui_events.inc: petroll N  // (fakemsg HEX's text: ui_meet.inc)
 static uint32_t s_rt[32];
 static int s_rt_head = 0, s_rt_n = 0;
@@ -329,6 +378,8 @@ void tdeck_shot_poll() {
     }
     else if (strcmp(line, "pcompare") == 0) tdeck_panel_compare();  // the panel's memory vs the shown frame
     else if (strncmp(line, "framelog ", 9) == 0) { sf32_frame_log = atoi(line + 9) != 0; Serial.printf("FRAMELOG %d\n", (int)sf32_frame_log); }  // frame times every 2 s
+    else if (strncmp(line, "sdread ", 7) == 0) { s_sdr_done = s_sdr_bad = s_sdr_fail = 0; s_sdr_t0 = millis(); s_sdr_left = atoi(line + 7); }
+    else if (strncmp(line, "radiospi ", 9) == 0) { s_rspi_done = s_rspi_bad = s_rspi_err = 0; s_rspi_t0 = millis(); s_rspi_left = atoi(line + 9); }
     else if (strcmp(line, "mem") == 0) tdeck_mem_report("now", false);  // the memory report (TDeckBoard.cpp)
     else if (strncmp(line, "glasstest ", 10) == 0) { sf32_glass_force = atoi(line + 10); Serial.printf("GLASSTEST %d\n", (int)sf32_glass_force); }  // Glass on/off without saving (-1: as set)
     else if (strncmp(line, "busshare ", 9) == 0) {  // busshare 0/1: the bus given up during a frame's send (TDeckPanel.cpp)

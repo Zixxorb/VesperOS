@@ -452,12 +452,33 @@ static void frame_job() {
   const FrameJob j = s_job;
   int y0 = 0, y1 = TFT_H - 1;
   bool same = false;
+  const uint32_t two = ((uint32_t)j.color << 16) | j.color;
+  auto clear_row = [&](int y) {  // a row of clr: the wallpaper's or the colour
+    if (!j.clr) return;
+    if (j.wall) memcpy(j.clr + y * TFT_W, j.wall + y * TFT_W, TFT_W * 2);
+    else { uint32_t* q = (uint32_t*)(j.clr + y * TFT_W); for (int i = 0; i < TFT_W / 2; i++) q[i] = two; }
+  };
+  // compared row by row from the top and from the bottom; a row of `was` (when it's also the one
+  // to clear) cleared right after it's compared, while it's in the cache: no second read from PSRAM
+  // (the UI's wait for the cleared buffer ~3.5 -> ~2.75 ms a frame on the Starlit's aurora)
+  const bool fused = j.was && j.clr == j.was;
+  int cleared_to = -1, cleared_from = TFT_H;  // rows 0..cleared_to and cleared_from..H-1 already cleared
   if (j.was) {
     unsigned long d0 = micros();
-    while (y0 < TFT_H && rows_same(j.now + y0 * TFT_W, j.was + y0 * TFT_W)) y0++;
+    while (y0 < TFT_H) {
+      bool s = rows_same(j.now + y0 * TFT_W, j.was + y0 * TFT_W);
+      if (fused) { clear_row(y0); cleared_to = y0; }
+      if (!s) break;
+      y0++;
+    }
     if (y0 == TFT_H) same = true;
     else {
-      while (y1 > y0 && rows_same(j.now + y1 * TFT_W, j.was + y1 * TFT_W)) y1--;
+      while (y1 > y0) {
+        bool s = rows_same(j.now + y1 * TFT_W, j.was + y1 * TFT_W);
+        if (fused) { clear_row(y1); cleared_from = y1; }
+        if (!s) break;
+        y1--;
+      }
       y0 &= ~1; y1 |= 1;  // (even start, even height, as the UI's bands)
       if (y1 > TFT_H - 1) y1 = TFT_H - 1;
     }
@@ -465,13 +486,7 @@ static void frame_job() {
     sf32_diff_rows += same ? 0 : y1 - y0 + 1;
     sf32_diff_frames++;
   }
-  if (j.clr) {
-    if (j.wall) memcpy(j.clr, j.wall, TFT_W * TFT_H * 2);
-    else {
-      uint32_t two = ((uint32_t)j.color << 16) | j.color, *q = (uint32_t*)j.clr;
-      for (int i = 0; i < TFT_W * TFT_H / 2; i++) q[i] = two;
-    }
-  }
+  if (j.clr) for (int y = cleared_to + 1; y < cleared_from; y++) clear_row(y);
   if (s_prep_done) xSemaphoreGive(s_prep_done);
   if (same) {  // nothing to send: done
     if (s_done) s_done(&tdeck_lcd_device, (void*)j.now);
@@ -498,8 +513,16 @@ extern "C" void tdeck_panel_frame(const uint16_t* now, const uint16_t* was, uint
   xSemaphoreGive(s_tx_go);
 }
 // ... and before drawing into the cleared buffer
+// (no giving up: drawing into the buffer while core 0 still compares or clears it would be a race;
+// a send can wait a second behind the microSD's start-up, which holds the bus at 400 kHz)
 extern "C" void tdeck_panel_prep_wait() {
-  if (s_prep_done && xSemaphoreTake(s_prep_done, pdMS_TO_TICKS(500)) != pdTRUE) Serial.println("panel: prep timeout");
+  if (!s_prep_done) return;
+  for (int waited = 0; xSemaphoreTake(s_prep_done, pdMS_TO_TICKS(500)) != pdTRUE; ) {
+    waited += 500;
+#ifdef TDECK_SHOT
+    Serial.printf("panel: still waiting for the cleared buffer, %d ms\n", waited);
+#endif
+  }
 }
 static void draw_rect_async(const char* pixels, int x1, int y1, int x2, int y2) {
   if (!s_tx) { draw_rect(pixels, x1, y1, x2, y2); return; }  // (no task: as before)

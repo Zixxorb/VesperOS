@@ -141,6 +141,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   ~17 ms of SPI for ~130 rows): sending by DMA (the CPU free while the bus sends) is what's left,
   a bigger change (the bus is shared with the radio through Arduino's SPI). Text ~1 ms a frame: not
   worth caching. The SF32's look: when the new one comes.
+- **Screen sends by DMA (T-Deck): tried 2026-12-04, not kept.** Within the screen's turn on the
+  bus, blocks of rows went out by GDMA while core 0 converted the next: the aurora ~31 -> ~36 fps,
+  the radio's registers read right (30 000 reads during it), the screen right (read back). But the
+  microSD read wrong whenever it was used while the screen animated (its start-up and sector reads:
+  a card that was fine read as "5850 MB", no partition table), even with each block sent half
+  duplex, the FIFOs reset and the port's settings applied after it; the card was never written
+  wrong (checked: it mounts, its backups whole). Kept: the attempt as docs/experiments/panel-dma.patch;
+  debug sdread / radiospi to test the bus. Next try: ESP-IDF's spi_master for the screen *and* the
+  card (the bus shared by its own lock), or find what the S3's port keeps between a DMA block and
+  the card's next transfer.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 
