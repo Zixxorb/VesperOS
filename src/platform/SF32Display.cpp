@@ -162,21 +162,15 @@ static bool s_synced = false;
 static int s_synced_color = -1;
 extern "C" { volatile unsigned long sf32_diff_us = 0, sf32_diff_rows = 0, sf32_diff_frames = 0; }  // (debug: FRAMET)
 extern "C" { volatile bool tdeck_panel_touched = false; }  // the panel written outside frames (debug tests): the whole frame next
-static bool rows_same(const uint16_t* a, const uint16_t* b) {  // one panel row
-  const uint32_t* x = (const uint32_t*)a;
-  const uint32_t* y = (const uint32_t*)b;
-  for (int i = 0; i < PANEL_W / 2; i++) if (x[i] != y[i]) return false;
-  return true;
-}
-// the first and last rows of `now` that differ from `was`; false when none do
-static bool changed_rows(const uint16_t* now, const uint16_t* was, int* y0, int* y1) {
-  int a = 0, b = PANEL_H - 1;
-  while (a < PANEL_H && rows_same(now + a * PANEL_W, was + a * PANEL_W)) a++;
-  if (a == PANEL_H) return false;
-  while (b > a && rows_same(now + b * PANEL_W, was + b * PANEL_W)) b--;
-  *y0 = a; *y1 = b;
-  return true;
-}
+// The whole frame's comparison, the clearing of the next frame's buffer and the send: on core 0
+// (TDeckPanel.cpp: tdeck_panel_frame). s_pre: what that buffer was cleared to (the last frame's
+// background), s_prep_pending: startFrame waits for it first.
+extern "C" void tdeck_panel_frame(const uint16_t* now, const uint16_t* was, uint16_t* clr, const uint16_t* wall, uint16_t color);
+extern "C" void tdeck_panel_prep_wait();
+struct ClearedTo { bool valid, wall; uint16_t color; uint32_t gen; };
+static ClearedTo s_last_bg = {false, false, 0, 0}, s_pre = {false, false, 0, 0};
+static bool s_prep_pending = false;
+static uint32_t s_wall_gen = 0;  // glass_build: the wallpaper changed
 #endif
 // For tools/sf32_debug_uart.py shot (@address of this pointer): the frame on the panel.
 extern "C" { uint16_t* volatile sf32_shown_fb = s_fb_b; }
@@ -411,6 +405,9 @@ static void frost_region(int x0, int y0, int x1, int y1) {
 }
 
 static void glass_build() {
+#ifdef VESPER_TDECK
+  s_wall_gen++;
+#endif
   float r0 = ((s_glass_accent >> 11) & 0x1F) / 31.0f, g0 = ((s_glass_accent >> 5) & 0x3F) / 63.0f, b0 = (s_glass_accent & 0x1F) / 31.0f;
   float mx = fmaxf(r0, fmaxf(g0, b0)), mn = fminf(r0, fminf(g0, b0)), dl = mx - mn, hue = 0;
   if (dl > 0.001f) {
@@ -902,9 +899,24 @@ void SF32Display::startFrame(ColorVal bkg) {
   _clip_on = false;
   _list_frame = _list_next && _transition == TRANSITION_NONE && !_wake_pending;
   _list_next = false;
+#ifdef VESPER_TDECK
+  if (s_prep_pending) { tdeck_panel_prep_wait(); s_prep_pending = false; }  // (core 0 clearing this buffer)
+  if (_list_frame) {  // composeLayer builds the list; the rest isn't sent this frame, so it must stay the frame on the panel
+    if (s_pre.valid) memcpy(s_fb, s_shown, FB_PIXELS * 2);  // (core 0 cleared it: the shown frame back, once a scroll)
+  }
+  else {
+    const bool wall = glassActive() && bkg == UIColor::window_bkg && s_glass_bg != 3;
+    const ClearedTo want = {true, wall, wall ? (uint16_t)0 : bkg, wall ? s_wall_gen : 0};
+    const bool done = s_pre.valid && s_pre.wall == want.wall && s_pre.color == want.color && s_pre.gen == want.gen;
+    if (!done) { if (wall) frame_from(s_wall); else frame_fill(bkg); }
+    s_last_bg = want;
+  }
+  s_pre.valid = false;
+#else
   if (_list_frame) {}  // composeLayer builds the list; the rest isn't sent this frame
   else if (glassActive() && bkg == UIColor::window_bkg && s_glass_bg != 3) frame_from(s_wall);
   else frame_fill(bkg);
+#endif
   _color = UIColor::primary_txt;
   _text_size = 1;
   _cx = _cy = 0;
@@ -2006,6 +2018,9 @@ uint16_t SF32Display::getTextWidth(const char* str) {
 
 // ---- output ----
 
+#ifdef VESPER_TDECK
+static void send_whole(rt_device_t lcd, bool diff);  // (below, with the send's state)
+#endif
 void SF32Display::endFrame() {
   PRIM_TIME(6);
   if (!_lcd || !_on) return;
@@ -2029,24 +2044,15 @@ void SF32Display::endFrame() {
   bool band = _band_y0 >= 0 && _transition == TRANSITION_NONE && !_wake_pending;
 #ifdef VESPER_TDECK
   const bool whole = _transition == TRANSITION_NONE && !_wake_pending && !_list_frame && !band;
-  bool same = false;
   if (tdeck_panel_touched) { tdeck_panel_touched = false; s_synced = false; }
-  if (whole && s_synced && s_synced_color == tdeckColorPreset()) {
-    unsigned long d0 = micros();
-    int y0, y1;
-    if (!changed_rows(s_fb, s_shown, &y0, &y1)) same = true;
-    else if (y0 > 0 || y1 < PANEL_H - 1) { _band_y0 = y0 & ~1; _band_y1 = y1 | 1; band = true; }
-    sf32_diff_us += micros() - d0;
-    sf32_diff_rows += same ? 0 : (band ? _band_y1 - _band_y0 + 1 : PANEL_H);
-    sf32_diff_frames++;
-  }
+  const bool diff = whole && s_synced && s_synced_color == tdeckColorPreset();
 #endif
   _transition = TRANSITION_NONE;
   // a scrolling list: straight away. Its frames take about a refresh to draw, so waiting for the
   // panel's sync makes some of them wait a whole extra refresh, and that shows as judder.
   if (band && _list_frame) { waitFlush(); HAL_LCDC_Next_Frame_TE(get_drv_lcd_handler(), 0); }
 #ifdef VESPER_TDECK
-  if (same) waitFlush();  // (nothing changed: nothing to send; the last send done before its buffer is drawn in)
+  if (whole) { waitFlush(); send_whole(_lcd, diff); }  // to core 0 (send_whole, below)
   else
 #endif
   if (band) flush(s_fb, _band_y0, _band_y1);
@@ -2276,6 +2282,22 @@ void SF32Display::waitFlush() {
   if (rt_sem_take(&s_flush_done, rt_tick_from_millisecond(500)) != RT_EOK) LOG_W("flush timeout");
   s_flushing = false;
 }
+
+#ifdef VESPER_TDECK
+// A whole frame to core 0 (after waitFlush): compared with the panel's when the panel holds
+// s_shown (diff), s_shown cleared to this frame's background for the next frame (the next one
+// most likely has the same: startFrame checks), then sent.
+static void send_whole(rt_device_t lcd, bool diff) {
+  if (s_prep_pending) { tdeck_panel_prep_wait(); s_prep_pending = false; }  // (not taken since: take it now)
+  s_rev = 0; s_rev_dir = SF32Display::TRANSITION_NONE;  // (the whole frame: as sent)
+  rt_sem_control(&s_flush_done, RT_IPC_CMD_RESET, 0);
+  rt_device_set_tx_complete(lcd, on_flush_done);
+  s_flushing = true;
+  s_pre = s_last_bg;  // (startFrame's, this frame's)
+  s_prep_pending = true;
+  tdeck_panel_frame(s_fb, diff ? s_shown : nullptr, s_pre.valid ? s_shown : nullptr, s_pre.wall ? s_wall : nullptr, s_pre.color);
+}
+#endif
 
 void SF32Display::flush(const uint16_t* buf, int py0, int py1) {
   if (py1 < 0) py1 = PANEL_H - 1;

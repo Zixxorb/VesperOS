@@ -93,6 +93,9 @@ extern "C" bool sf32_ab_test_stretch(void);  // SF32Board.cpp: battery test, the
 
 #include "icons.h"
 
+#if defined(TDECK_SHOT) && defined(VESPER_TDECK)
+extern "C" volatile int sf32_glass_force;  // (TDeckRemote.cpp, debug glasstest 0/1/-1: Glass on or off without saving, -1 as set)
+#endif
 #include "ui_theme.inc"  // the "MeshCore" theme: colours, cards, header, values, scrolling labels, page dots
 
 class SplashScreen : public UIScreen {
@@ -751,6 +754,9 @@ void UITask::loop() {
   g_loops++;
   g_where = "ui";
   s_ui_entry = micros();
+#ifdef VESPER_TDECK
+  { static int glass_seen = -1; if (sf32_glass_force != glass_seen) { glass_seen = sf32_glass_force; applyStyle(); } }
+#endif
   if (s_ui_exit) s_ui_out += s_ui_entry - s_ui_exit;
   s_ui_passes++;
 #endif

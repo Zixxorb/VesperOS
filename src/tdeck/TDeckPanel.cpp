@@ -424,12 +424,81 @@ static TaskHandle_t s_tx = nullptr;
 static SemaphoreHandle_t s_tx_go = nullptr;
 static const char* volatile s_tx_px = nullptr;
 static volatile bool s_tx_busy = false;  // a frame handed over and not sent yet
+// A whole frame (tdeck_panel_frame, from SF32Display::endFrame), on this core so the UI's can draw
+// the next one meanwhile: compared with the frame on the panel (`was`: only the rows between the
+// first and last that differ are sent, none when none do), then the buffer the UI draws into next
+// (`clr`, the one compared against) cleared to a colour or copied from the wallpaper, then sent.
+// The UI waits (tdeck_panel_prep_wait) for the first two before drawing into `clr`. (Both were
+// ~7 ms a frame of the UI's: clearing a frame is PSRAM-bound, ~4.4 ms however it's done; a
+// wallpaper copy ~7 ms; the comparison ~2.8 ms. 2026-12-04.)
+struct FrameJob {
+  const uint16_t* now;   // the new frame
+  const uint16_t* was;   // the frame on the panel, or nullptr: send all of it
+  uint16_t* clr;         // cleared afterwards (nullptr: not)
+  const uint16_t* wall;  // copied into clr, or nullptr: clr filled with color
+  uint16_t color;
+};
+static FrameJob s_job;
+static volatile bool s_job_on = false;
+static SemaphoreHandle_t s_prep_done = nullptr;  // given when `was` and `clr` are free again
+extern "C" volatile unsigned long sf32_diff_us, sf32_diff_rows, sf32_diff_frames;  // (SF32Display.cpp: debug FRAMED)
+static bool rows_same(const uint16_t* a, const uint16_t* b) {  // one panel row
+  const uint32_t* x = (const uint32_t*)a;
+  const uint32_t* y = (const uint32_t*)b;
+  for (int i = 0; i < TFT_W / 2; i++) if (x[i] != y[i]) return false;
+  return true;
+}
+static void frame_job() {
+  const FrameJob j = s_job;
+  int y0 = 0, y1 = TFT_H - 1;
+  bool same = false;
+  if (j.was) {
+    unsigned long d0 = micros();
+    while (y0 < TFT_H && rows_same(j.now + y0 * TFT_W, j.was + y0 * TFT_W)) y0++;
+    if (y0 == TFT_H) same = true;
+    else {
+      while (y1 > y0 && rows_same(j.now + y1 * TFT_W, j.was + y1 * TFT_W)) y1--;
+      y0 &= ~1; y1 |= 1;  // (even start, even height, as the UI's bands)
+      if (y1 > TFT_H - 1) y1 = TFT_H - 1;
+    }
+    sf32_diff_us += micros() - d0;
+    sf32_diff_rows += same ? 0 : y1 - y0 + 1;
+    sf32_diff_frames++;
+  }
+  if (j.clr) {
+    if (j.wall) memcpy(j.clr, j.wall, TFT_W * TFT_H * 2);
+    else {
+      uint32_t two = ((uint32_t)j.color << 16) | j.color, *q = (uint32_t*)j.clr;
+      for (int i = 0; i < TFT_W * TFT_H / 2; i++) q[i] = two;
+    }
+  }
+  if (s_prep_done) xSemaphoreGive(s_prep_done);
+  if (same) {  // nothing to send: done
+    if (s_done) s_done(&tdeck_lcd_device, (void*)j.now);
+    return;
+  }
+  s_x0 = 0; s_x1 = TFT_W - 1; s_y0 = y0; s_y1 = y1;
+  draw_rect((const char*)(j.now + y0 * TFT_W), 0, y0, TFT_W - 1, y1);
+}
 static void tx_task(void*) {
   for (;;) {
     xSemaphoreTake(s_tx_go, portMAX_DELAY);
-    draw_rect(s_tx_px, 0, 0, 0, 0);  // (the window: s_x0.. from set_window)
+    if (s_job_on) { frame_job(); s_job_on = false; }
+    else draw_rect(s_tx_px, 0, 0, 0, 0);  // (the window: s_x0.. from set_window)
     s_tx_busy = false;
   }
+}
+// SF32Display::endFrame (after waitFlush: nothing being sent) hands over a whole frame
+extern "C" void tdeck_panel_frame(const uint16_t* now, const uint16_t* was, uint16_t* clr, const uint16_t* wall, uint16_t color) {
+  s_job = FrameJob{now, was, clr, wall, color};
+  if (!s_tx || !s_prep_done) { frame_job(); return; }  // (no task: here)
+  s_job_on = true;
+  s_tx_busy = true;
+  xSemaphoreGive(s_tx_go);
+}
+// ... and before drawing into the cleared buffer
+extern "C" void tdeck_panel_prep_wait() {
+  if (s_prep_done && xSemaphoreTake(s_prep_done, pdMS_TO_TICKS(500)) != pdTRUE) Serial.println("panel: prep timeout");
 }
 static void draw_rect_async(const char* pixels, int x1, int y1, int x2, int y2) {
   if (!s_tx) { draw_rect(pixels, x1, y1, x2, y2); return; }  // (no task: as before)
@@ -519,6 +588,7 @@ static rt_err_t lcd_open(rt_device_t dev) {
   tdeckColorSet(-1);  // (the default)
   if (!s_tx) {  // the frames' sender (core 0, beside Wi-Fi and Bluetooth; the UI is on core 1)
     s_tx_go = xSemaphoreCreateBinary();
+    s_prep_done = xSemaphoreCreateBinary();
     if (s_tx_go) xTaskCreatePinnedToCore(tx_task, "paneltx", 2560, NULL, 3, &s_tx, 0);
   }
   return RT_EOK;

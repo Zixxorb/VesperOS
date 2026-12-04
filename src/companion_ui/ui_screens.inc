@@ -128,6 +128,9 @@ void UITask::applyStyle() {
   g_batt_colors = _ui_prefs.batt_colors;
   int i = themeIndex();
   bool glass = _ui_prefs.glass;
+#if defined(TDECK_SHOT) && defined(VESPER_TDECK)
+  if (sf32_glass_force >= 0) glass = sf32_glass_force;
+#endif
 #ifdef SF32_SHOT_THEME  // README screenshot builds: Rainbow + Glass, whatever is saved (and nothing saved)
   for (int t = 0; t < NUM_THEMES; t++) if (THEMES[t].rainbow) i = t;
   glass = true;

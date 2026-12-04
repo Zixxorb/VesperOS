@@ -133,7 +133,14 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   dependent steps): lines visit only the pixels near them, the shaded shapes and soft glows in
   fixed point (two small tables), the glows blended in one multiply: the Starlit's drawing ~23.5
   -> ~13.5 ms a frame, events ~20 -> ~24-28 fps. (Drawing into internal RAM instead of PSRAM was
-  tried: no faster.) The SF32's look: when the new one comes.
+  tried: no faster.) Then (2026-12-04) the drawing files built -O2 (with -fno-gcse: GCC 8.4
+  crashes otherwise), the busiest shapes in IRAM (~6 KB), and the comparison and the clearing of
+  the next frame's buffer moved to core 0 with the send (clearing is PSRAM-bound, ~4.4 ms however
+  it's done; esp-dsp's vector memset/memcpy no faster): the Starlit's frame on the UI's core ~21.7
+  -> ~15.6 ms, aurora ~24 -> ~30 fps. Now core 0 is the limit during animations (compare + clear +
+  ~17 ms of SPI for ~130 rows): sending by DMA (the CPU free while the bus sends) is what's left,
+  a bigger change (the bus is shared with the radio through Arduino's SPI). Text ~1 ms a frame: not
+  worth caching. The SF32's look: when the new one comes.
 - **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
   that the app can't show (its message history, Storage, the coverage log, settings).
 

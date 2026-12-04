@@ -39,5 +39,6 @@ def _for_speed(benv, node):  # (the environment the file is built with: library 
     return benv.Object(node, CCFLAGS=benv["CCFLAGS"] + ["-O2", "-fno-gcse"])  # (later than -Os: it wins. -fno-gcse: without it GCC 8.4 crashes on some float code here, "insn does not satisfy its constraints")
 
 
-for _pat in SPEED_FILES:
-    env.AddBuildMiddleware(_for_speed, _pat)  # type: ignore
+if not os.environ.get("VESPER_SIZE_ONLY"):  # (VESPER_SIZE_ONLY=1 ./build.sh: everything -Os, to compare)
+    for _pat in SPEED_FILES:
+        env.AddBuildMiddleware(_for_speed, _pat)  # type: ignore
