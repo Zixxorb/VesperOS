@@ -140,6 +140,17 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Ideas (the user's)
 
+- **Spam filtering (asked 2026-12-05; idea from mcfl.neocities.org/blog/01-block-spam/).** That
+  post: UK public-channel spam from one person under changing names; app-side filters (MeshCore
+  Open: word filters, hide duplicates, long-press "spam" that hides similar ones and learns; block
+  sender) and repeater forks with regex rules (`filter add sender=...` / `text=...`, stats). For
+  Vesper (both boards: what the board itself shows, sounds and wakes for; the phone app filters
+  its own copy): word / name rules (case-insensitive, matched on the sender name and the text),
+  hide repeated identical messages, block a sender (by key, so a name change doesn't escape: and
+  by name pattern for new keys), a "Hidden" count with a way to see what was hidden, per channel
+  or all. Rules set on the T-Deck (keyboard) and shown on both; maybe from the phone/Wi-Fi remote.
+  Ideas only: the forks' and apps' licences not checked, no code from them.
+
 - **Starlit random events: built 2026-12-03 (both boards; checked on the T-Deck).** A visible
   d20 every 10 min of screen time (Events: off / rare / normal / often), 10 events by rarity, a
   shiny gold variant, taps (catch a star, pop bubbles), the Journal. Also done the same day: a
