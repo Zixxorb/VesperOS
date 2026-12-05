@@ -86,16 +86,13 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | microSD | Built in, not yet tried with a card | Yes (FAT32, MBR) |
 | Flashing | `sf32-flash.py` (below) | Web flasher or esptool: [FLASHING-TDECK.md](docs/FLASHING-TDECK.md) |
 
-<div align="center">
-<img src="docs/images/tdeck-clock.png" width="200"> <img src="docs/images/tdeck-starlit.png" width="200"> <img src="docs/images/tdeck-battery.png" width="200"> <img src="docs/images/tdeck-radio.png" width="200"><br>
-<sub>The T-Deck: clock, Starlit, battery history, radio</sub>
-</div>
-
 Everything in [Using the companion](#using-the-companion) and [Features in detail](#features-in-detail)
 is on both, unless it says otherwise; the T-Deck's own controls and features (keyboard, trackball,
 messages, GPS, Wi-Fi, storage, power) are in **[tdeck/README.md](tdeck/README.md)**.
 
 ## Screenshots
+
+### T-Display-SF32
 
 <table>
 <tr>
@@ -127,6 +124,19 @@ messages, GPS, Wi-Fi, storage, power) are in **[tdeck/README.md](tdeck/README.md
 <td align="center"><img src="docs/images/ping.png" width="180"><br><sub>Ping a repeater</sub></td>
 <td></td>
 <td></td>
+</tr>
+</table>
+
+### T-Deck / T-Deck Plus
+
+<table>
+<tr>
+<td align="center"><img src="docs/images/tdeck-clock.png" width="320"><br><sub>Color face</sub></td>
+<td align="center"><img src="docs/images/tdeck-starlit.png" width="320"><br><sub>Your Starlit</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tdeck-battery.png" width="320"><br><sub>Battery history</sub></td>
+<td align="center"><img src="docs/images/tdeck-radio.png" width="320"><br><sub>Radio</sub></td>
 </tr>
 </table>
 
