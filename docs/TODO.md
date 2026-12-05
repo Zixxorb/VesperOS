@@ -97,6 +97,17 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   main loop puts 240 back first (TDeckStorage.cpp: FastVFS in LittleFS's place). Measured (debug
   fsstats): quiet, ~1 open in 3 min; opens 22-37 ms from a still page; start-up ~1.5 s of opens,
   mostly the sf32_* settings files at ~50 ms each (merging them: ~0.5 s off start-up, later).
+- **Light sleep (tdeck-pm/, experimental, 2026-12-05):** Vesper built with ESP-IDF 4.4.7 from
+  source (Arduino as a component) so power management can sleep the chip between loop passes
+  with the screen off. Works: ~87% asleep with the screen off; a #zixx bot reply arrived and the
+  phone stayed connected over Bluetooth while asleep. USB doesn't come back after a sleep by
+  itself (the PC gives up): the D+ pull-up is let go for 20 ms when sleep ends on USB. GPS: awake
+  it holds sleep off (its serial port), so with the screen off it wakes for a fix every 5 min (90 s
+  at most; 5 min for a cold start; no fix: gaps 5/10/20/30 min); ~72% asleep with the GPS on.
+  Indoors here the GPS hears no satellites at all. **Next:** the battery A/B run unplugged
+  (normal firmware vs tdeck-pm), pin states while asleep; then decide whether it replaces the
+  normal build. Never flash it without the user's OK (2026-12-04: missing VESPER_FS_REDIRECT
+  reformatted the data partition; restored from the backup; an #error guards it now).
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check

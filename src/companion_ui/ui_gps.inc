@@ -84,6 +84,10 @@ void UITask::gpsLoop() {
   if (millis() > next_log && millis() < 120000) { next_log = millis() + 10000; tdeck_heap_log(bluetooth_connected() ? "loop, phone" : "loop"); }
 #endif
   sensors.setHeld(lowPower() && _ui_prefs.low_power != 3);  // (an SOS keeps it on: a live position)
+#ifdef VESPER_PM
+  // the screen off: the GPS's duty cycle (TDeckGPS.cpp), unless the coverage log or an SOS wants it live
+  sensors.setDuty(_display && !_display->isOn() && !sensors.coverageLog() && _sos_state == 0 /* SOS_OFF */);
+#endif
   if (radio_driver.raw_tap == echoRawTap) radio_driver.raw_tap = coverageTap;  // (the log's, after the tracker's)
   if (sensors.coverageLog() && sensors.fixFresh(COVER_FIX_MS) && millis() - s_cover_pos_at > COVER_POS_MS) {
     s_cover_pos_at = millis();

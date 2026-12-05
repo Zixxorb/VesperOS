@@ -36,6 +36,9 @@ public:
 
   // ---- the SF32 board's interface (see SF32Board.h) ----
   void setCpuLow(bool low);  // 80 MHz instead of 240 (the UI: screen and sound off a while)
+#ifdef VESPER_PM
+  void setLightSleep(bool allowed);  // (tdeck-pm) light sleep between loop passes: the screen off a while, on battery
+#endif
   bool cpuLow() const { return _cpu_low; }
   uint32_t cpuMHz() const { return getCpuFrequencyMhz(); }
   int chipTempC();

@@ -17,6 +17,8 @@ The changes:
   multi-second stalls from these rewrites); this is our own code.
 - MyMesh::vesperFlushContacts(): pending contact changes saved now (before a reboot or
   power-off from Vesper's own menus: MeshCore's own reboot command already does).
+- T-Deck only (psram_mesh): up to 6 contacts handed to the phone a loop pass (its BLE interface
+  sends them from a task of its own: generate_ble).
 - T-Deck only (psram_mesh): the_mesh made in PSRAM (tdeck_platform.h maps the_mesh to
   *the_mesh_p): ~97 KB of internal RAM back for Wi-Fi and Bluetooth.
 
@@ -66,6 +68,16 @@ def _patch_mymesh_h(t):
                  "  void savePrefs() {", "MyMesh.h public section")
 
 
+def _patch_mymesh_contacts_burst(t):
+    # T-Deck only (its BLE interface: isWriteBusy() is "the queue nearly full", see BLE_TX_TASK):
+    # up to 6 contacts handed over a pass instead of 1
+    return _once(t, "  } else if (_iter_started              // check if our ContactsIterator is 'running'\n"
+                    "             && !_serial->isWriteBusy() // don't spam the Serial Interface too quickly!\n  ) {",
+                 "  } else for (int vesper_k = 0; vesper_k < 6 && _iter_started && !_serial->isWriteBusy(); vesper_k++) {"
+                 "  // (Vesper: several contacts a pass, while the send queue has room)",
+                 "MyMesh.cpp contacts iterator")
+
+
 def _patch_main_psram(t):
     line = "MyMesh the_mesh(radio_driver, fast_rng, rtc_clock, tables, store);"
     helper = ("#include <new>\n#include <esp_heap_caps.h>\n"
@@ -77,29 +89,119 @@ def _patch_main_psram(t):
                  "  // (Vesper, T-Deck: in PSRAM)", "main.cpp the_mesh")
 
 
-def generate_ble(src_file, out_dir):
+BLE_TX_TASK = r"""
+// Vesper (tools/gen_meshcore.py): frames to the phone sent by a task of their own (vesper_ble_tx),
+// vesper_ble_gap_ms apart, not one per pass of the main loop: a full contact download was two loop
+// passes a contact (~60 ms: 323 contacts in 19-21 s at a 30 ms gap). The queue holds 8; while
+// contacts stream, isWriteBusy() keeps 2 free for anything else (a message, a push).
+#include <freertos/task.h>
+extern volatile uint16_t vesper_ble_gap_ms;
+struct VesperBleFrame { uint8_t len; uint8_t buf[MAX_FRAME_SIZE]; };
+struct VesperBleTx { BLECharacteristic** chr; bool* connected; };
+static QueueHandle_t vesper_ble_q = NULL;
+static TaskHandle_t vesper_ble_task = NULL;
+#define VESPER_BLE_QUEUE 8
+#define VESPER_BLE_ROOM  2
+volatile unsigned long vesper_ble_sent = 0, vesper_ble_dropped = 0;  // (debug: frames sent, frames the queue had no room for)
+volatile unsigned long vesper_ble_burst_n = 0, vesper_ble_burst_ms = 0;  // (debug: the last burst, frames less than 3 s apart)
+static void vesper_ble_tx(void* p) {
+  VesperBleTx* c = (VesperBleTx*)p;
+  VesperBleFrame f;
+  unsigned long last = 0, burst_at = 0;
+  for (;;) {
+    if (xQueueReceive(vesper_ble_q, &f, portMAX_DELAY) != pdTRUE) continue;
+    if (millis() - last > 3000) { burst_at = millis(); vesper_ble_burst_n = 0; }
+    while (millis() - last < vesper_ble_gap_ms) vTaskDelay(1);
+    if (!*c->connected) continue;
+    (*c->chr)->setValue(f.buf, f.len);
+    (*c->chr)->notify();
+    last = millis();
+    vesper_ble_sent++;
+    vesper_ble_burst_n++;
+    vesper_ble_burst_ms = last - burst_at;
+  }
+}
+"""
+
+
+def generate_ble(src_file, out_dir, tx_task=False):
     """MeshCore's ESP32 SerialBLEInterface.cpp (the T-Deck) with its gap between notifications
-    (BLE_WRITE_MIN_INTERVAL, 60 ms) the variable vesper_ble_gap_ms (60 unless changed: TDeckBLE.cpp;
-    the debug build's `blegap N`), to measure the phone sync at other gaps."""
+    (BLE_WRITE_MIN_INTERVAL, 60 ms) the variable vesper_ble_gap_ms (30 unless changed: TDeckBLE.cpp;
+    the debug build's `blegap N`), and its frames to the phone sent by a task of their own
+    (BLE_TX_TASK above), not from the main loop."""
     t = open(src_file).read()
-    t = _once(t, '#include "SerialBLEInterface.h"', '#include <helpers/esp32/SerialBLEInterface.h>', "SerialBLEInterface.cpp include")
+    if not tx_task:  # (the sender task: the debug build only until it's passed the phone test)
+        t = _once(t, '#include "SerialBLEInterface.h"', '#include <helpers/esp32/SerialBLEInterface.h>', "SerialBLEInterface.cpp include")
+        t = _once(t, "#define  BLE_WRITE_MIN_INTERVAL   60",
+                  "extern volatile uint16_t vesper_ble_gap_ms;  // (Vesper, tools/gen_meshcore.py: 60 unless changed)\n"
+                  "#define  BLE_WRITE_MIN_INTERVAL   vesper_ble_gap_ms", "SerialBLEInterface.cpp gap")
+        t += "\nvolatile unsigned long vesper_ble_sent = 0, vesper_ble_dropped = 0, vesper_ble_burst_n = 0, vesper_ble_burst_ms = 0;  // (Vesper: the debug counters, unused here)\n"
+        _write(out_dir, "SerialBLEInterface.cpp", t)
+        return
+    t = _once(t, '#include "SerialBLEInterface.h"', '#include <helpers/esp32/SerialBLEInterface.h>\n' + BLE_TX_TASK, "SerialBLEInterface.cpp include")
+    t = _once(t, '    if (send_queue_len >= FRAME_QUEUE_SIZE) {\n      BLE_DEBUG_PRINTLN("writeFrame(), send_queue is full!");\n      return 0;\n    }\n\n'
+                 '    send_queue[send_queue_len].len = len;  // add to send queue\n    memcpy(send_queue[send_queue_len].buf, src, len);\n    send_queue_len++;\n\n    return len;\n',
+              '    if (!vesper_ble_q) {  // (Vesper: the sender task, made with the first frame)\n'
+              '      static VesperBleTx ctx;\n'
+              '      ctx.chr = &pTxCharacteristic;\n'
+              '      ctx.connected = &deviceConnected;\n'
+              '      vesper_ble_q = xQueueCreate(VESPER_BLE_QUEUE, sizeof(VesperBleFrame));\n'
+              '      if (vesper_ble_q) xTaskCreatePinnedToCore(vesper_ble_tx, "bletx", 3072, &ctx, 2, &vesper_ble_task, 1);\n'
+              '    }\n'
+              '    VesperBleFrame f;\n'
+              '    f.len = len;\n'
+              '    memcpy(f.buf, src, len);\n'
+              '    if (!vesper_ble_q || xQueueSend(vesper_ble_q, &f, 0) != pdTRUE) {\n'
+              '      vesper_ble_dropped++;\n'
+              '      BLE_DEBUG_PRINTLN("writeFrame(), send queue full!");\n'
+              '      return 0;\n'
+              '    }\n'
+              '    return len;\n', "SerialBLEInterface.cpp writeFrame")
+    t = _once(t, '  if (send_queue_len > 0   // first, check send queue\n    && millis() >= _last_write + BLE_WRITE_MIN_INTERVAL    // space the writes apart\n  ) {\n'
+                 '    _last_write = millis();\n    pTxCharacteristic->setValue(send_queue[0].buf, send_queue[0].len);\n    pTxCharacteristic->notify();\n\n'
+                 '    BLE_DEBUG_PRINTLN("writeBytes: sz=%d, hdr=%d", (uint32_t)send_queue[0].len, (uint32_t) send_queue[0].buf[0]);\n\n'
+                 '    send_queue_len--;\n    for (int i = 0; i < send_queue_len; i++) {   // delete top item from queue\n      send_queue[i] = send_queue[i + 1];\n    }\n  }\n\n',
+              '  // (Vesper: frames are sent by vesper_ble_tx, not here)\n\n', "SerialBLEInterface.cpp checkRecvFrame send")
+    t = _once(t, '  return millis() < _last_write + BLE_WRITE_MIN_INTERVAL;',
+              '  return vesper_ble_q && uxQueueSpacesAvailable(vesper_ble_q) <= VESPER_BLE_ROOM;  // (Vesper: the queue nearly full)',
+              "SerialBLEInterface.cpp isWriteBusy")
+    t = _once(t, '  send_queue_len = 0;\n}', '  send_queue_len = 0;\n  if (vesper_ble_q) xQueueReset(vesper_ble_q);  // (Vesper)\n}', "SerialBLEInterface.cpp clearBuffers")
     t = _once(t, "#define  BLE_WRITE_MIN_INTERVAL   60",
               "extern volatile uint16_t vesper_ble_gap_ms;  // (Vesper, tools/gen_meshcore.py: 60 unless changed)\n"
               "#define  BLE_WRITE_MIN_INTERVAL   vesper_ble_gap_ms", "SerialBLEInterface.cpp gap")
+    _write(out_dir, "SerialBLEInterface.cpp", t)
+
+
+def _write(out_dir, name, t):  # (only when it changes: no needless rebuilds)
     os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, "SerialBLEInterface.cpp")
+    out = os.path.join(out_dir, name)
     if not os.path.exists(out) or open(out).read() != t:
         with open(out, "w") as f:
             f.write(t)
 
 
-def generate(src_dir, out_dir, psram_mesh=False):
+def generate_radiolib(src_file, out_dir):
+    """MeshCore's RadioLibWrappers.cpp with setFlag() not static (tdeck-pm only: its light sleep).
+    MeshCore notices a received packet from the radio's DIO1 rising edge (setFlag, an interrupt);
+    an edge that comes while the chip is in light sleep may be missed, so the T-Deck's radio
+    wrapper checks DIO1 after each wake and calls setFlag() itself (src/tdeck/TDeckRadio.h)."""
+    t = open(src_file).read()
+    t = _once(t, '#include "RadioLibWrappers.h"', '#include <helpers/radiolib/RadioLibWrappers.h>', "RadioLibWrappers.cpp include")
+    t = _once(t, "static\n#if defined(ESP8266) || defined(ESP32)\n  ICACHE_RAM_ATTR\n#endif\nvoid setFlag(void) {",
+              "#if defined(ESP8266) || defined(ESP32)\n  ICACHE_RAM_ATTR\n#endif\nvoid setFlag(void) {  // (Vesper, tools/gen_meshcore.py: not static, for TDeckRadio's light-sleep check)",
+              "RadioLibWrappers.cpp setFlag")
+    _write(out_dir, "RadioLibWrappers.cpp", t)
+
+
+def generate(src_dir, out_dir, psram_mesh=False, ble_task=False):
     os.makedirs(out_dir, exist_ok=True)
     for name in FILES:
         src = os.path.join(src_dir, name)
         t = open(src).read()
         if name == "MyMesh.cpp":
             t = _patch_mymesh_cpp(t)
+            if ble_task:  # (the T-Deck with its BLE sender task: generate_ble)
+                t = _patch_mymesh_contacts_burst(t)
         elif name == "MyMesh.h":
             t = _patch_mymesh_h(t)
         elif name == "main.cpp" and psram_mesh:

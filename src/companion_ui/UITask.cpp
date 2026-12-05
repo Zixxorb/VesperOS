@@ -955,6 +955,9 @@ void UITask::loop() {
     bool still = screen_on && !sound.running() && millis() - sf32_last_frame_ms > 500;
     if ((idle && millis() - _cpu_idle_since > 5000) || still) board.setCpuLow(true);
     else if (!idle) board.setCpuLow(false);
+#ifdef VESPER_PM
+    board.setLightSleep(idle && millis() - _cpu_idle_since > 5000);  // (tdeck-pm: the screen off 5 s)
+#endif
 #else
     if (idle && millis() - _cpu_idle_since > 5000) board.setCpuLow(true);
     else if (!idle) board.setCpuLow(false);

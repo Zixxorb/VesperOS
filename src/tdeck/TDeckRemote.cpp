@@ -16,6 +16,9 @@ volatile bool sf32_sd_backup_now = false;
 volatile bool tdeck_sd_flush_now = false;  // ui_sdcard.inc: the logs written out now (remote: sdflush)
 volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  // ui_sdcard.inc: a backup now (remote.py sdbackup)
 #include <Arduino.h>
+#ifdef VESPER_PM
+#include <esp_pm.h>
+#endif
 #include "compat/rtthread.h"
 #include <SPIFFS.h>
 #include <sys/stat.h>
@@ -52,6 +55,11 @@ extern "C" volatile bool tdeck_bus_share;  // TDeckPanel.cpp (busshare 0/1)
 extern "C" volatile bool sf32_frame_log;   // UITask.cpp (framelog 0/1)
 extern "C" { volatile int sf32_glass_force = -1; }  // (UITask.cpp: glasstest)
 extern "C" void tdeck_mem_report(const char* when, bool startup);  // TDeckBoard.cpp (mem)
+#ifdef VESPER_PM
+extern "C" volatile bool tdeck_sleep_on_usb;  // TDeckBoard.cpp (sleeponusb)
+extern "C" char tdeck_sleep_stats[];  // TDeckBoard.cpp (pmlocks: the time asleep)
+extern "C" volatile unsigned long tdeck_sleep_on_usb_until;
+#endif
 // debug radiospi N: the bus shared right? N reads of the radio's LoRa sync word (0x0740, two bytes:
 // it doesn't change), 40 a pass of the main loop (MeshCore's own thread, so nothing of its is
 // interleaved), while the screen keeps going on core 0. Reads only: nothing is sent.
@@ -387,6 +395,24 @@ void tdeck_shot_poll() {
     }
     else if (strncmp(line, "sdread ", 7) == 0) { s_sdr_done = s_sdr_bad = s_sdr_fail = 0; s_sdr_t0 = millis(); s_sdr_left = atoi(line + 7); }
     else if (strncmp(line, "radiospi ", 9) == 0) { s_rspi_done = s_rspi_bad = s_rspi_err = 0; s_rspi_t0 = millis(); s_rspi_left = atoi(line + 9); }
+#ifdef VESPER_PM
+    else if (strncmp(line, "sleeponusb ", 11) == 0) {  // sleeponusb N: light sleep allowed on USB for N seconds (USB may drop meanwhile), 0: off
+      long n = atol(line + 11);
+      tdeck_sleep_on_usb_until = millis() + (unsigned long)(n > 0 ? n : 0) * 1000UL;
+      tdeck_sleep_on_usb = n > 0;
+      Serial.printf("SLEEPONUSB %ld s\n", n);
+    }
+    else if (strcmp(line, "pmlocks") == 0) {  // power management: who holds what, time in each mode (tdeck-pm)
+      static char out[2048];
+      FILE* f = fmemopen(out, sizeof(out) - 1, "w");
+      if (f) { esp_pm_dump_locks(f); fclose(f); out[sizeof(out) - 1] = 0; }
+      Serial.printf("PMLOCKS\n%s\n", f ? out : "(no buffer)");
+      Serial.printf("asleep, as of sleep's last switch-off: %s\n", tdeck_sleep_stats[0] ? tdeck_sleep_stats : "(none yet)");
+      Serial.printf("supply: %u mV, USB link %d, counted as USB power %d\n", (unsigned)board.getBattMilliVolts(),
+                    (int)HWCDC::isPlugged(), (int)board.isExternalPowered());
+      Serial.println("END");
+    }
+#endif
     else if (strcmp(line, "mem") == 0) tdeck_mem_report("now", false);  // the memory report (TDeckBoard.cpp)
     else if (strncmp(line, "glasstest ", 10) == 0) { sf32_glass_force = atoi(line + 10); Serial.printf("GLASSTEST %d\n", (int)sf32_glass_force); }  // Glass on/off without saving (-1: as set)
     else if (strncmp(line, "busshare ", 9) == 0) {  // busshare 0/1: the bus given up during a frame's send (TDeckPanel.cpp)

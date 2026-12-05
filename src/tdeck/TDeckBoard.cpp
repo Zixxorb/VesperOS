@@ -1,6 +1,11 @@
 // Based on MeshCore's variants/lilygo_tdeck/TDeckBoard.cpp (MIT, see TDeckBoard.h).
 #include "TDeckBoard.h"
 #include <esp_heap_caps.h>
+#ifdef VESPER_PM
+#include <esp_pm.h>
+#include <soc/usb_serial_jtag_reg.h>
+#include <soc/soc.h>
+#endif
 #include "TDeckContacts.h"
 #include "TDeckStorage.h"
 #include <SPIFFS.h>
@@ -110,6 +115,17 @@ static void storageNote(const char* title, const char* line) {
 }
 
 void TDeckBoard::begin() {
+#ifdef VESPER_PM
+  {  // power management (tdeck-pm): 80-240 MHz by frequency scaling; light sleep: not yet (phase 2, step 2)
+    esp_pm_config_esp32s3_t pm = {};
+    pm.max_freq_mhz = 240;
+    pm.min_freq_mhz = 80;  // (the APB clock stays 80 MHz: the buses' rates don't change)
+    pm.light_sleep_enable = false;
+    esp_err_t e = esp_pm_configure(&pm);
+    Serial.printf("PM configured: %d\n", (int)e);
+    _cpu_low = true;  // (no lock held yet: the first setCpuLow(false) takes it)
+  }
+#endif
   checkPowerOnHold();
   // Allocations over 256 bytes go to the 8 MB PSRAM, not the ~320 KB internal RAM (the
   // framework's default: 4 KB). Bluetooth's and MeshCore's buffers made from here on land
@@ -333,13 +349,84 @@ void TDeckBoard::setCpuLow(bool low) {
 #ifdef TDECK_SHOT
   unsigned long c0 = micros();
 #endif
+#ifdef VESPER_PM
+  // (the ESP-IDF build with power management, tdeck-pm: its frequency scaling decides the clock;
+  // 240 MHz is a lock held while wanted, 80 MHz its floor. Arduino's setCpuFrequencyMhz would set
+  // the clock behind its back.)
+  static esp_pm_lock_handle_t full = nullptr;
+  if (!full) esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "vesper_full", &full);
+  if (full) { if (low) esp_pm_lock_release(full); else esp_pm_lock_acquire(full); }
+#else
   setCpuFrequencyMhz(low ? 80 : 240);
+#endif
 #ifdef TDECK_SHOT
   tdeck_cpu_switches++;
   unsigned long us = micros() - c0;
   if (us > tdeck_cpu_switch_max_us) tdeck_cpu_switch_max_us = us;
 #endif  // (80: the lowest that keeps Bluetooth and the APB clock)
 }
+
+#ifdef VESPER_PM
+// Light sleep (tdeck-pm, phase 2): with it allowed, ESP-IDF's power management sleeps the chip
+// whenever every task is waiting (tickless idle): between the main loop's passes (25 ms naps with
+// the screen off), Bluetooth keeping its timing on the main crystal (modem sleep). Only on battery
+// (USB would drop: debug sleeponusb 1 for a test) and not while the GPS module is awake
+// (TDeckGPS holds a lock: its serial port can't receive asleep). The radio's packets wait in the
+// radio: TDeckRadio::recvRaw checks DIO1 after each wake, in case its edge came while asleep.
+extern "C" {
+volatile bool tdeck_sleep_on_usb = false; volatile unsigned long tdeck_sleep_on_usb_until = 0;  // (debug: sleeponusb N s)
+char tdeck_sleep_stats[80] = "";  // (debug pmlocks: the time asleep, as of light sleep's last switch-off)
+}
+static unsigned long s_awake_until = 0;  // after a sleep test: kept awake a minute, USB coming back
+
+// USB after light sleep: the USB port's clock stops while asleep, the PC gives up on it, and with its
+// D+ pull-up never let go the PC doesn't look again (the T-Deck stayed off USB until replugged).
+// Letting go of D+ for a moment looks like a fresh plug-in.
+static void usb_replug() {
+  SET_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_PAD_PULL_OVERRIDE);
+  CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_DP_PULLUP);
+  delay(20);
+  SET_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_DP_PULLUP);
+  CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_PAD_PULL_OVERRIDE);
+}
+
+#ifdef TDECK_SHOT
+static void sleep_stats_snapshot() {  // the SLEEP row of ESP-IDF's mode table (only shown while sleep is on)
+  static char out[1024];
+  FILE* f = fmemopen(out, sizeof(out) - 1, "w");
+  if (!f) return;
+  esp_pm_dump_locks(f); fclose(f); out[sizeof(out) - 1] = 0;
+  const char* p = strstr(out, "\nSLEEP");
+  if (!p) return;
+  p++;
+  size_t n = strcspn(p, "\n");
+  if (n >= sizeof(tdeck_sleep_stats)) n = sizeof(tdeck_sleep_stats) - 1;
+  memcpy(tdeck_sleep_stats, p, n); tdeck_sleep_stats[n] = 0;
+}
+#endif
+
+void TDeckBoard::setLightSleep(bool allowed) {
+  static int cur = -1;
+  if (tdeck_sleep_on_usb && (long)(millis() - tdeck_sleep_on_usb_until) > 0) {  // the test's time is up:
+    tdeck_sleep_on_usb = false;                                              // awake a minute for USB
+    s_awake_until = millis() + 60000UL;  // (USB unseen while asleep: on a full cell it looks like battery)
+  }
+  bool hold = (long)(s_awake_until - millis()) > 0;
+  bool want = allowed && !hold && (!isExternalPowered() || tdeck_sleep_on_usb);
+  if ((int)want == cur) return;
+  bool was = cur == 1;
+  cur = want;
+#ifdef TDECK_SHOT
+  if (was) sleep_stats_snapshot();
+#endif
+  esp_pm_config_esp32s3_t pm = {};
+  pm.max_freq_mhz = 240;
+  pm.min_freq_mhz = 80;
+  pm.light_sleep_enable = want;
+  esp_pm_configure(&pm);
+  if (was && !HWCDC::isPlugged() && (hold || isExternalPowered())) usb_replug();  // (on USB: back on it)
+}
+#endif
 
 // SF32Display calls this before using the panel: back to full speed to draw
 extern "C" void sf32_cpu_full_speed() { board.setCpuLow(false); }
@@ -390,7 +477,10 @@ static unsigned s_mem_boot[3] = {0, 0, 0};    // internal free, largest, PSRAM f
 extern "C" void tdeck_mem_report(const char* when, bool startup) {
   const unsigned in_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), in_big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
   const unsigned ps_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-  Serial.printf("MEM %s (%lu s up)\n", when, millis() / 1000);
+  static const char* const RST[] = {"unknown", "power-on", "external pin", "software", "crash (panic)", "interrupt watchdog",
+                                     "task watchdog", "other watchdog", "deep sleep", "brownout", "SDIO", "USB", "JTAG"};
+  int rr = (int)esp_reset_reason();
+  Serial.printf("MEM %s (%lu s up; the last restart: %s)\n", when, millis() / 1000, rr >= 0 && rr < (int)(sizeof(RST) / sizeof(RST[0])) ? RST[rr] : "?");
   Serial.printf("MEM internal: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", in_free / 1024, in_big / 1024,
                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024, (unsigned)heap_caps_get_total_size(MALLOC_CAP_INTERNAL) / 1024);
   Serial.printf("MEM DMA-capable: free %u KB, largest block %u KB\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA) / 1024,
@@ -401,6 +491,9 @@ extern "C" void tdeck_mem_report(const char* when, bool startup) {
   TaskHandle_t panel = tdeck_panel_task();
   Serial.printf("MEM stacks never used: main loop %u B, panel sender %u B\n", (unsigned)uxTaskGetStackHighWaterMark(NULL),
                 panel ? (unsigned)uxTaskGetStackHighWaterMark(panel) : 0);
+  { extern volatile unsigned long vesper_ble_sent, vesper_ble_dropped, vesper_ble_burst_n, vesper_ble_burst_ms;  // (the generated SerialBLEInterface.cpp)
+    Serial.printf("MEM Bluetooth frames to the phone: %lu sent, %lu dropped (queue full); the last burst %lu frames in %lu ms\n",
+                  vesper_ble_sent, vesper_ble_dropped, vesper_ble_burst_n, vesper_ble_burst_ms); }
   Serial.printf("MEM CPU now %lu MHz; %lu speed changes so far, the longest %lu us\n", (unsigned long)getCpuFrequencyMhz(), tdeck_cpu_switches, tdeck_cpu_switch_max_us);
   if (startup) { s_mem_boot[0] = in_free; s_mem_boot[1] = in_big; s_mem_boot[2] = ps_free; }
   else if (s_mem_boot[0]) Serial.printf("MEM at start-up (30 s): internal free %u KB, largest %u KB, PSRAM free %u KB\n", s_mem_boot[0] / 1024, s_mem_boot[1] / 1024, s_mem_boot[2] / 1024);

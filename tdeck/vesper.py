@@ -25,10 +25,16 @@ env.Append(CXXFLAGS=["-include", os.path.realpath(os.path.join(root, "src", "tde
 import sys
 sys.path.insert(0, os.path.join(root, "tools"))
 import gen_meshcore  # noqa: E402
+# The phone's frames sent by a task of their own (and several contacts a loop pass): the debug
+# build only, until it has passed the phone test (2026-12-04)
+ble_task = env["PIOENV"] == "tdeck_debug"  # type: ignore
 gen_meshcore.generate(os.path.join(root, "lib", "MeshCore", "examples", "companion_radio"),
-                      os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"), psram_mesh=True)  # type: ignore
+                      os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"), psram_mesh=True, ble_task=ble_task)  # type: ignore
+if env["PIOENV"] == "tdeck_pm":  # type: ignore  (the ESP-IDF build's light sleep: its radio check needs MeshCore's setFlag)
+    gen_meshcore.generate_radiolib(os.path.join(root, "lib", "MeshCore", "src", "helpers", "radiolib", "RadioLibWrappers.cpp"),
+                                   os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"))  # type: ignore
 gen_meshcore.generate_ble(os.path.join(root, "lib", "MeshCore", "src", "helpers", "esp32", "SerialBLEInterface.cpp"),
-                          os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"))  # type: ignore
+                          os.path.join(env.subst("$PROJECT_DIR"), ".pio", "gen"), tx_task=ble_task)  # type: ignore
 
 # The drawing code compiled for speed (-O2; the framework builds everything -Os, for size): the
 # Starlit's shapes, the UI that calls them and the panel's send. (Measured 2026-12-04: debug PETPRIM.)

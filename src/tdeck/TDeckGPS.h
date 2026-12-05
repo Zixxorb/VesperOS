@@ -32,6 +32,9 @@ public:
   bool advertPosition() const { return _adv; }
   void setAdvertPosition(bool on);  // (keeps the app's location aside / puts it back)
   void setHeld(bool held) { _held = held; }
+#ifdef VESPER_PM
+  void setDuty(bool on);  // the screen off (tdeck-pm): awake for a fix every 5 minutes only
+#endif
 #ifdef TDECK_SHOT
   void fakeFix(bool on) { _fake = on; }  // debug: a fix at 0,0 kept fresh (testing the coverage log indoors)
 #endif
@@ -65,6 +68,12 @@ private:
   void wake();
   void sleepNow();
   void handle(char* s);
+#ifdef VESPER_PM
+  bool dutyWindow(unsigned long now);
+  bool _duty = false;
+  unsigned long _duty_start = 0, _duty_fix = 0, _duty_next = 0;
+  uint8_t _duty_fails = 0;  // windows in a row without a fix: the gap grows (5, 10, 20, 30 min)
+#endif
   bool _detected = false, _awake = true, _on = true, _adv = false, _held = false, _cov = false, _fake = false;
   double _app_lat = 0, _app_lon = 0;  // the app's location, kept aside while adverts use the GPS
   unsigned long _look_until = 0, _woke_at = 0, _fix_at = 0, _clock_set_at = 0;

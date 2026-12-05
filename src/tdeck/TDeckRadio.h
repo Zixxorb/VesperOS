@@ -17,6 +17,11 @@ public:
   // every packet sent (tx) or received, as raw bytes (the companion's heard-repeats tracker)
   void (*raw_tap)(bool tx, const uint8_t* bytes, int len) = nullptr;
   int recvRaw(uint8_t* bytes, int sz) override {
+#ifdef VESPER_PM
+    // (tdeck-pm: light sleep) DIO1 high means the radio has something for us; its rising edge may
+    // have come while the chip slept: what MeshCore's interrupt would have flagged, flagged here
+    { extern void setFlag(void); if (digitalRead(P_LORA_DIO_1) == HIGH) setFlag(); }
+#endif
     int n = CustomSX1262Wrapper::recvRaw(bytes, sz);
     if (n > 0 && raw_tap) raw_tap(false, bytes, n);
     return n;

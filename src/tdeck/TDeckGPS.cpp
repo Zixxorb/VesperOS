@@ -2,6 +2,18 @@
 #include "TDeckGPS.h"
 #include <SPIFFS.h>  // (LittleFS: tdeck_platform.h)
 #include "target.h"
+#ifdef VESPER_PM
+#include <esp_pm.h>
+// (tdeck-pm) no light sleep while the module is awake: its serial port can't receive asleep
+static void gpsNoSleep(bool hold) {
+  static esp_pm_lock_handle_t lock = nullptr;
+  static bool held = false;
+  if (!lock && esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "gps", &lock) != ESP_OK) return;
+  if (hold == held) return;
+  held = hold;
+  if (hold) esp_pm_lock_acquire(lock); else esp_pm_lock_release(lock);
+}
+#endif
 
 #define GPS_RX_PIN   44     // the ESP32 reads the module's TX here (LilyGo: BOARD_GPS_RX_PIN... seen from the module)
 #define GPS_TX_PIN   43
@@ -91,6 +103,9 @@ void TDeckGPS::wake() {
   Serial1.write(ff, sizeof(ff));
   _awake = true;
   _woke_at = millis();
+#ifdef VESPER_PM
+  gpsNoSleep(true);
+#endif
 }
 
 // UBX-RXM-PMREQ (0x02 0x41), version 0: duration 0 (until woken), flags: backup, wake: UART RX
@@ -108,8 +123,53 @@ void TDeckGPS::sleepNow() {
   Serial1.flush();
   _awake = false;
   _n = 0;
+#ifdef VESPER_PM
+  gpsNoSleep(false);
+#endif
   GPS_LOG("gps: asleep\n");
 }
+
+#ifdef VESPER_PM
+// The duty cycle (tdeck-pm, the screen off): the module awake only for a fix every 5 minutes, asleep
+// (backup, its almanac and time kept: a hot start, seconds) between. Awake, it holds light sleep off
+// (gpsNoSleep: its serial port can't receive while the chip sleeps), so always on it would keep the
+// T-Deck from sleeping at all. Adverts take a fix up to 10 minutes old (FIX_KEEP_MS): every 5 fits.
+#define DUTY_EVERY_MS  (5UL * 60 * 1000)
+#define DUTY_SETTLE_MS 5000   // after the window's first fix: a few more seconds of them (accuracy)
+#define DUTY_MAX_MS    90000  // no fix by then (indoors): asleep, tried again next time
+#define DUTY_COLD_MS   (5UL * 60 * 1000)   // no fix in the last 2 hours: a cold start, minutes of
+#define DUTY_WARM_MS   (2UL * 60 * 60 * 1000)  // signal to learn the satellites again (seen: 90 s
+                                               // windows after a restart never got there indoors)
+void TDeckGPS::setDuty(bool on) {
+  if (on == _duty) return;
+  _duty = on;
+  _duty_start = _duty_fix = 0;
+  _duty_fails = 0;  // (the screen was on: the GPS awake, maybe moved somewhere with sky)
+  unsigned long now = millis();
+  if (on) _duty_next = (_fix_at && (long)(now - _fix_at) < (long)DUTY_EVERY_MS) ? _fix_at + DUTY_EVERY_MS : now;  // (a fresh fix: none needed yet)
+}
+
+bool TDeckGPS::dutyWindow(unsigned long now) {
+  if (_duty_start) {
+    if (!_duty_fix && _fix_at && (long)(_fix_at - _duty_start) >= 0) _duty_fix = now | 1;  // (this window's first fix)
+    unsigned long most = (_fix_at && (long)(now - _fix_at) < (long)DUTY_WARM_MS) ? DUTY_MAX_MS : DUTY_COLD_MS;
+    bool done = _duty_fix ? (long)(now - _duty_fix) >= (long)DUTY_SETTLE_MS : (long)(now - _duty_start) >= (long)most;  // (signed: |1 can be 1 ms ahead)
+    if (!done) return true;
+    // no fix (no sky here, indoors): each time the gap doubles, up to 30 minutes, so a spot with
+    // none doesn't keep it awake (and the T-Deck from sleeping) half the time
+    _duty_fails = _duty_fix ? 0 : (_duty_fails < 4 ? _duty_fails + 1 : 4);
+    unsigned long gap = _duty_fails ? (_duty_fails == 4 ? 6 * DUTY_EVERY_MS : DUTY_EVERY_MS << (_duty_fails - 1)) : DUTY_EVERY_MS;
+    GPS_LOG("gps: duty: %s, asleep %lu min\n", _duty_fix ? "fixed" : "no fix", gap / 60000);
+    _duty_start = _duty_fix = 0;
+    _duty_next = now + gap;
+    return false;
+  }
+  if ((long)(now - _duty_next) < 0) return false;
+  _duty_start = now | 1;
+  GPS_LOG("gps: duty: awake for a fix\n");
+  return true;
+}
+#endif
 
 void TDeckGPS::setEnabled(bool on) {
   if (on == _on) return;
@@ -283,6 +343,9 @@ void TDeckGPS::loop() {
     return;
   }
   bool want = _on && !_held;
+#ifdef VESPER_PM
+  if (want && _duty) want = dutyWindow(now);
+#endif
   if (want && !_awake) {
     wake();
     GPS_LOG("gps: awake\n");
