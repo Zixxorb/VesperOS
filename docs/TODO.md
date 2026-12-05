@@ -24,6 +24,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## T-Deck
 
+- **USB remote can't leave quick settings (seen 2026-12-05, tdeck-pm debug build).** With the
+  quick settings panel open, `key 8` (Backspace), remote.py `key back` (sends Esc, 27: not Back on
+  the T-Deck: fix the tool to send 8) and `vdrag` swipes up didn't close it, and a `tap` on Screen
+  off did nothing; `press` (rt 6) only moved the focus ring. The user closed it by hand
+  (Backspace works on the real keyboard). Also: remote.py `left` (rt 4) and `key right` didn't
+  change pages on the clock, while a `drag` did. **Likely cause:** the screen had timed out between
+  steps: SF32TouchInput drops remote taps, drags and swipes while the screen is off (only `press`
+  wakes it), a key first only wakes it, and `shot` returns the last frame drawn, so it looked
+  stuck. Fix: `shot` says when the screen is off, and remote touches wake it as a real one does
+  (TDeckRemote / SF32TouchInput). (SOS sits on that panel: don't test by pressing blind.)
 - **Wi-Fi remote on the debug build.** Normal firmware: backup and `ota` pass (2026-11-30, after
   the internal-RAM fix). The debug build, remote access switched on over USB ~10 s after a restart:
   the connection is accepted, but nothing the T-Deck sends arrives, and the main loop sticks in

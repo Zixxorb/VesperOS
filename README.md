@@ -131,12 +131,16 @@ messages, GPS, Wi-Fi, storage, power) are in **[tdeck/README.md](tdeck/README.md
 
 <table>
 <tr>
-<td align="center"><img src="docs/images/tdeck-clock.png" width="320"><br><sub>Color face</sub></td>
-<td align="center"><img src="docs/images/tdeck-starlit.png" width="320"><br><sub>Your Starlit</sub></td>
+<td align="center"><img src="docs/images/tdeck-clock.png" width="180"><br><sub>Color face</sub></td>
+<td align="center"><img src="docs/images/tdeck-starlit.png" width="180"><br><sub>Your Starlit</sub></td>
+<td align="center"><img src="docs/images/tdeck-roll.png" width="180"><br><sub>A random event's roll</sub></td>
+<td align="center"><img src="docs/images/tdeck-quick.png" width="180"><br><sub>Quick settings</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/images/tdeck-battery.png" width="320"><br><sub>Battery history</sub></td>
-<td align="center"><img src="docs/images/tdeck-radio.png" width="320"><br><sub>Radio</sub></td>
+<td align="center"><img src="docs/images/tdeck-battery.png" width="180"><br><sub>Battery history</sub></td>
+<td align="center"><img src="docs/images/tdeck-radio.png" width="180"><br><sub>Radio</sub></td>
+<td align="center"><img src="docs/images/tdeck-signal.png" width="180"><br><sub>Signal test</sub></td>
+<td align="center"><img src="docs/images/tdeck-settings.png" width="180"><br><sub>Settings</sub></td>
 </tr>
 </table>
 
