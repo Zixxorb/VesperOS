@@ -87,8 +87,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Phone sync: measured 2026-12-03 (T-Deck, the user's phone, 323 contacts, full downloads).**
   60 ms between notifications (MeshCore's): 34.3 s; 30 ms: 20.8 s and 19.0 s; 20 ms: 19.8 s; every
   contact arrived each time (the user checked the app). Below 30 ms the main loop's pace limits it
-  (MeshCore hands over one contact per loop pass). The T-Deck now uses 30 ms. Channels: 40 asked
-  one at a time, ~3 s. Further (later): send from a task of its own, not one per loop pass.
+  (MeshCore hands over one contact per loop pass). **Done 2026-12-05:** frames sent by a task of
+  their own, up to 6 contacts handed over a loop pass: 338 contacts in 11.6 s at 30 ms, 8.3 s at
+  20 ms, 6.7 s at 15 ms, all arriving (the user checked); the T-Deck now uses 20 ms. Channels: 40 asked
+  one at a time, ~3 s.
   **The SF32:** still 60 ms (sf32_ble_gap_ms); its SiFli Bluetooth stack untested at 30; its
   storage answer (statfs) not measured. Its USB socket is broken (2026-12-01): flashing waits.
 - **CPU speed and file opens (done 2026-12-04, T-Deck):** a still page (no frame for 0.5 s) runs

@@ -115,10 +115,12 @@ static WatchedLink s_watched;
 
 // MeshCore's gap between notifications to the phone (its BLE_WRITE_MIN_INTERVAL, made this variable
 // by tools/gen_meshcore.py): one frame per gap, one contact per frame, so it sets how long a phone
-// sync takes. MeshCore's 60 ms; 30 here (measured 2026-12-03 with the user's phone, 323 contacts,
-// full downloads: 60 ms 34.3 s, 30 ms 20.8 / 19.0 s, 20 ms 19.8 s: below 30 the loop's own pace is the
-// limit; every contact arrived each time). The debug build's `blegap N` tries others.
-volatile uint16_t vesper_ble_gap_ms = 30;
+// sync takes. MeshCore's 60 ms; 20 here. Measured with the user's phone, full downloads, every
+// contact arriving each time: 2026-12-03, sent from the main loop (323 contacts): 60 ms 34.3 s,
+// 30 ms 20.8 / 19.0 s, 20 ms 19.8 s (the loop's pace the limit); 2026-12-05, sent by their own task
+// (BLE_TX_TASK, 338 contacts): 30 ms 11.6 s, 20 ms 8.3 s, 15 ms 6.7 s. 20: a margin for other phones.
+// The debug build's `blegap N` tries others.
+volatile uint16_t vesper_ble_gap_ms = 20;
 #ifdef TDECK_SHOT
 volatile bool vesper_full_sync = false;  // (debug `fullsync 1`: each contacts download a full one)
 #endif

@@ -92,7 +92,8 @@ def _patch_main_psram(t):
 BLE_TX_TASK = r"""
 // Vesper (tools/gen_meshcore.py): frames to the phone sent by a task of their own (vesper_ble_tx),
 // vesper_ble_gap_ms apart, not one per pass of the main loop: a full contact download was two loop
-// passes a contact (~60 ms: 323 contacts in 19-21 s at a 30 ms gap). The queue holds 8; while
+// passes a contact (~60 ms: 323 contacts in 19-21 s at a 30 ms gap; with the task 338 in 11.6 s,
+// 8.3 s at 20 ms, measured 2026-12-05). The queue holds 8; while
 // contacts stream, isWriteBusy() keeps 2 free for anything else (a message, a push).
 #include <freertos/task.h>
 extern volatile uint16_t vesper_ble_gap_ms;
@@ -126,7 +127,7 @@ static void vesper_ble_tx(void* p) {
 
 def generate_ble(src_file, out_dir, tx_task=False):
     """MeshCore's ESP32 SerialBLEInterface.cpp (the T-Deck) with its gap between notifications
-    (BLE_WRITE_MIN_INTERVAL, 60 ms) the variable vesper_ble_gap_ms (30 unless changed: TDeckBLE.cpp;
+    (BLE_WRITE_MIN_INTERVAL, 60 ms) the variable vesper_ble_gap_ms (20 unless changed: TDeckBLE.cpp;
     the debug build's `blegap N`), and its frames to the phone sent by a task of their own
     (BLE_TX_TASK above), not from the main loop."""
     t = open(src_file).read()
