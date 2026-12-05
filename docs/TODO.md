@@ -4,6 +4,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Soon: both boards
 
+- **Bug (the user, 2026-12-05, T-Deck): swiping down in a menu opened with a swipe up opens quick
+  settings** instead of closing the menu back to the pages. Where to look: ui_navigation.inc's
+  gesture routing. A list menu closes on a swipe down only when it's scrolled to the top
+  (`ds->from_top`); and any screen not named in that if/else chain falls through to
+  `openMenu(SwipeDown ? MENU_POWER : ...)`, which is quick settings now. Check which screen it was,
+  and make a swipe down there go back (shared code: the SF32 too).
 - **Regions: built 2026-12-01 (both boards), Settings > Mesh > Region.** Checked: every send of
   ours goes through MeshCore's scoped path (messages, SOS, bot, requests; adverts as MeshCore's
   own); the page, Add by name (T-Deck), None, the list; a typed name's key = SHA-256("#name")[:16]
