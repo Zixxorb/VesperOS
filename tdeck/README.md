@@ -28,6 +28,10 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
   start-up while no phone is paired, as on the SF32); outside it the Bluetooth stack holds a
   random PIN nobody is shown, so even the right PIN fails. Phones already paired reconnect as
   always (their stored keys: no PIN).
+- **Phone sync**: the frames to the phone go out from a task of their own, 20 ms apart (MeshCore
+  sends one per pass of its main loop, 60 ms apart): a full contacts download of 338 contacts
+  takes ~8 s (was ~20 s; 34 s with MeshCore's timing). Measured with the official app,
+  2026-12-05: every contact arrived at 30, 20 and 15 ms.
 - **Keyboard**: Backspace = back. In a text field (Wi-Fi names and passwords) the keys type:
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
@@ -81,7 +85,8 @@ not shown on a T-Deck without one) shows the fix, the satellites used and heard 
 altitude, and when it last set the clock. Swipe up there, or Settings > GPS:
 
 - **GPS** on / off. Off, the module is put in its backup sleep (it has no power switch: before
-  this firmware it ran all the time). Low power mode puts it to sleep too, except during an SOS.
+  this firmware it ran all the time). On, it runs at full power: its own power-save mode was tried
+  (2026-12-04) and lost the fix indoors for good. Low power mode puts it to sleep too, except during an SOS.
   The phone app's GPS switch is the same setting.
 - **Adverts**: the location adverts carry, **App's** (the one set in the app; the default) or
   **GPS** (your live position). Whether adverts carry a location at all is still the app's
@@ -194,6 +199,17 @@ A factory reset (from the app) formats the partition (as SPIFFS: MeshCore's code
 next start makes a fresh LittleFS and a new node: tested 2026-11-30, as was a first install on an
 erased T-Deck.
 
+## Speed
+
+The screen, the radio and the microSD card share one SPI bus. Full-screen animations (the
+Starlit's events) run at ~30 fps (were ~13): a frame sends only the rows that changed, in
+16-row parts with the bus handed to the radio between them; comparing and clearing frames runs on
+the second core with the send; the drawing is fixed point (the ESP32-S3's compiler calls a
+software square root and division, and its float steps are slow) and its busiest parts sit in
+internal RAM. A page that holds still runs the CPU at 80 MHz (240 for each frame, and for every
+file operation: LittleFS is ~3x slower at 80). Panel DMA was tried (~36 fps) and dropped: the
+microSD card read wrong data while the screen animated (docs/experiments/).
+
 ## Power
 
 At 0 % (3.4 V on battery, three readings 10 s apart) it saves its data, shows "Battery empty"
@@ -210,3 +226,29 @@ while plugged in the % is an estimate: from the last known charge, rising at the
 (500 mA, ~3.5 h from empty). Unplugged, it's the measured value again at once. USB power is
 recognised from a phone charger too (a reading above 4.3 V, which no cell gives). There's no
 "Charge to" setting: the charger always charges to 4.2 V.
+
+**Battery life** (normal firmware, GPS on, 2026-12-05): 98 % to 61 % in 9 hours unplugged
+(~4.1 % an hour, ~45 mV), about a day from full.
+
+## Light sleep (experimental: `tdeck-pm/`)
+
+The normal firmware is built on the Arduino core's ready-made ESP-IDF, which has power management
+off: the chip never sleeps, it only slows to 80 MHz. `tdeck-pm/` builds the same Vesper with
+ESP-IDF 4.4.7 from source (Arduino as a component) so it can **light-sleep** between passes of the
+main loop while the screen is off:
+
+- ~87 % of the time asleep with the screen off; a message reply arrived and the phone stayed
+  connected over Bluetooth while asleep (the radio keeps a packet until the chip looks, and its
+  DIO1 line is checked after each wake).
+- Never on USB. The USB port's clock stops while asleep and the PC gives up on it, so when sleep
+  ends on USB the D+ pull-up is let go for a moment: the PC sees a fresh plug-in.
+- **The GPS**: awake, its serial port needs the chip awake, so with the screen off it wakes for a
+  fix every 5 minutes (up to 90 s; 5 minutes when it has had no fix in 2 hours, a cold start;
+  without a fix the gap grows 5, 10, 20, 30 minutes), and sleeps between. With the screen on, an
+  SOS or the coverage log on, it runs all the time. ~72 % asleep with the GPS on.
+- Same partitions and data as the normal firmware. Its build needs `VESPER_FS_REDIRECT`: without
+  it MeshCore's `SPIFFS.begin(true)` formats the data partition (it happened once, 2026-12-04;
+  restored from flash.sh's copy), so `src/tdeck/target.cpp` now refuses to build without it.
+- `tdeck-pm/build.sh`, `tdeck-pm/flash.sh` (saves the data first, writes the app only). A debug
+  build (USB commands `pmlocks`, `sleeponusb N`). A battery comparison with the normal firmware is
+  running; whether it replaces the normal build depends on that.

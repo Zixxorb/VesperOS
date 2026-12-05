@@ -113,6 +113,10 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 All three share the node identity and settings on the board's flash, which survive
 reflashing, so you can switch between them.
 
+The companion also runs on the **LilyGo T-Deck / T-Deck Plus** (keyboard messaging, GPS, Wi-Fi
+clock and remote access): see [tdeck/README.md](tdeck/README.md) and
+[docs/FLASHING-TDECK.md](docs/FLASHING-TDECK.md).
+
 > [!IMPORTANT]
 > **Battery switch:** the red I/O switch on the board disconnects the battery. On **O** the
 > board only runs on USB, loses its clock on unplug, and the charger cycles with nothing
@@ -723,6 +727,8 @@ src/main.cpp      runs MeshCore's setup()/loop() as the RT-Thread main thread
 src/platform/     board support: battery, radio, display, touch, BLE, USB, RTC, motion, sound
 src/arduino/      a minimal Arduino layer for MeshCore
 src/companion_ui/ the companion's screen UI (MeshCore's ui-new plus ui_*.inc)
+src/tdeck/        the LilyGo T-Deck port (PlatformIO: tdeck/, see tdeck/README.md)
+tdeck-pm/         the T-Deck with ESP-IDF from source, for light sleep (experimental)
 lib/              vendored libraries; MeshCore is fetched by setup.sh (its files used as they are: tools/gen_meshcore.py)
 tools/            flashing helper, screenshots, remote touch, battery counters, font/emoji/logo generators
 flasher/          stand-alone flasher for users (no SDK needed)
