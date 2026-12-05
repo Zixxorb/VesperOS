@@ -5,7 +5,7 @@
   <img src="docs/images/logo-light.svg" alt="Vesper" width="486">
 </picture>
 
-**VesperOS: MeshCore firmware for the LilyGo T-Display-SF32, a pocket node with a 480x480 AMOLED touch screen.**
+**VesperOS: MeshCore firmware for the LilyGo T-Display-SF32, a pocket node with a 480x480 AMOLED touch screen, and the LilyGo T-Deck / T-Deck Plus, with a keyboard and GPS.**
 
 Companion (phone app over Bluetooth, with its own touch UI) · Repeater · Room server
 
@@ -13,7 +13,7 @@ Companion (phone app over Bluetooth, with its own touch UI) · Repeater · Room 
 [![Build](https://img.shields.io/github/actions/workflow/status/Zixxorb/VesperOS/build.yml?branch=main&label=build)](https://github.com/Zixxorb/VesperOS/actions/workflows/build.yml)
 [![Downloads](https://img.shields.io/github/downloads/Zixxorb/VesperOS/total?color=14b8a6)](https://github.com/Zixxorb/VesperOS/releases)
 ![MeshCore](https://img.shields.io/badge/MeshCore-v1.18-1f2937)
-![Board](https://img.shields.io/badge/board-T--Display--SF32-3b82f6)
+![Boards](https://img.shields.io/badge/boards-T--Display--SF32%20%7C%20T--Deck%20%2F%20Plus-3b82f6)
 ![Radio](https://img.shields.io/badge/radio-SX1262%20915%20MHz-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/zixxorb)
@@ -22,16 +22,18 @@ Companion (phone app over Bluetooth, with its own touch UI) · Repeater · Room 
 
 </div>
 
-**Vesper** (VesperOS) is a custom firmware for the board with MeshCore running underneath, so it
+**Vesper** (VesperOS) is a custom firmware for these boards with MeshCore running underneath, so it
 works with the official MeshCore apps and the rest of the mesh. MeshCore's own files are used as
 they are; a few small local changes are applied when building (when contacts are saved; on the
 T-Deck, where MeshCore's data sits in memory and how fast it talks to the phone: see
-`tools/gen_meshcore.py`), none to what goes over the air. It's built
-on LilyGo's SiFli SDK and C radio library. Vesper has its own version number (shown on the
-start screen and in About), separate from the MeshCore version it runs.
+`tools/gen_meshcore.py`), none to what goes over the air. Both boards run the same Vesper
+companion UI: the SF32's is built on LilyGo's SiFli SDK and C radio library, the T-Deck's on
+PlatformIO with the Arduino core for the ESP32-S3. Vesper has its own version number (shown on
+the start screen and in About), separate from the MeshCore version it runs.
 
-The companion is a **handheld node**, not a messenger: the phone does the messaging, the
-device shows what's happening on the mesh, tests links, finds repeaters and keeps time.
+The SF32 companion is a **handheld node**, not a messenger: the phone does the messaging, the
+device shows what's happening on the mesh, tests links, finds repeaters and keeps time. The
+T-Deck does all that too and, with its keyboard, messages on its own.
 
 Vesper is free and open source. If it's useful to you, you can support its development on
 [Ko-fi](https://ko-fi.com/zixxorb).
@@ -43,7 +45,8 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | Start here | More detail |
 |---|---|
 | [Highlights](#highlights) | [Features in detail](#features-in-detail) |
-| [Screenshots](#screenshots) | [Battery and power](#battery-and-power) |
+| [Boards](#boards) | [Battery and power](#battery-and-power) |
+| [Screenshots](#screenshots) | [T-Deck details](tdeck/README.md) |
 | [Firmwares](#firmwares) | [Repeater and room server](#repeater-and-room-server) |
 | [Flashing without building](#flashing-without-building) | [Status and to-do](#status-and-to-do) |
 | [Building from source](#building-from-source) | [Development](#development) |
@@ -66,6 +69,26 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | **Extras** | Flashlight (white/red), share contact QR, auto adverts, mesh time, rotation |
 | **PC link** | MeshCore app protocol over the USB cable too: PC tools and a raw-packet **observer** |
 | **Themes** | Normal or frosted Glass style, 10 colours (including ChattaMesh) plus Rainbow, night mode, always-on display, status icons |
+| **T-Deck** | Messages on the keyboard (channels and DMs, delivery shown, history kept), GPS page, coverage log and live position in adverts (Plus), clock and time zone from Wi-Fi, remote access and updates over Wi-Fi (with rollback), fast phone sync |
+
+## Boards
+
+| | **T-Display-SF32** | **T-Deck / T-Deck Plus** |
+|---|---|---|
+| Chip | SiFli SF32LB52 | ESP32-S3 |
+| Screen | 480x480 AMOLED, touch | 320x240 LCD, touch |
+| Input | Touch, buttons, motion sensor | Touch, keyboard, trackball |
+| Radio | SX1262, 915 MHz | SX1262, 915 MHz |
+| GPS | No | Plus only (u-blox M10) |
+| Wi-Fi | No | Yes (clock, time zone, remote access, updates) |
+| Firmwares | Companion, repeater, room server | Companion |
+| Messaging on the device | No (the phone does it) | Yes, on the keyboard |
+| microSD | Built in, not yet tried with a card | Yes (FAT32, MBR) |
+| Flashing | `sf32-flash.py` (below) | Web flasher or esptool: [FLASHING-TDECK.md](docs/FLASHING-TDECK.md) |
+
+Everything in [Using the companion](#using-the-companion) and [Features in detail](#features-in-detail)
+is on both, unless it says otherwise; the T-Deck's own controls and features (keyboard, trackball,
+messages, GPS, Wi-Fi, storage, power) are in **[tdeck/README.md](tdeck/README.md)**.
 
 ## Screenshots
 
@@ -106,16 +129,12 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 
 | Firmware | Use it for |
 |---|---|
-| **Companion** | Your own node: pairs with the MeshCore phone app over Bluetooth, full touch UI |
-| **Repeater** | Extending the mesh. Configure with [config.meshcore.io](https://config.meshcore.io) |
-| **Room server** | A shared message board on the mesh |
+| **Companion** (both boards) | Your own node: pairs with the MeshCore phone app over Bluetooth, full touch UI |
+| **Repeater** (SF32) | Extending the mesh. Configure with [config.meshcore.io](https://config.meshcore.io) |
+| **Room server** (SF32) | A shared message board on the mesh |
 
-All three share the node identity and settings on the board's flash, which survive
-reflashing, so you can switch between them.
-
-The companion also runs on the **LilyGo T-Deck / T-Deck Plus** (keyboard messaging, GPS, Wi-Fi
-clock and remote access): see [tdeck/README.md](tdeck/README.md) and
-[docs/FLASHING-TDECK.md](docs/FLASHING-TDECK.md).
+On the SF32 all three share the node identity and settings on the board's flash, which
+survive reflashing, so you can switch between them.
 
 > [!IMPORTANT]
 > **Battery switch:** the red I/O switch on the board disconnects the battery. On **O** the
@@ -123,6 +142,16 @@ clock and remote access): see [tdeck/README.md](tdeck/README.md) and
 > attached. Keep it on **I**.
 
 ## Flashing without building
+
+### T-Deck / T-Deck Plus
+
+Download `tdeck.zip` from the [Releases](../../releases) page and **read `FLASHING-TDECK.md`
+inside first** (also [here](docs/FLASHING-TDECK.md)): a first install (`tdeck-full.bin` at 0x0,
+after erasing) or an update (`tdeck-update.bin` at 0xE000, your node and pairing kept), from
+Chrome or Edge with Espressif's web flasher (nothing to install) or with esptool. Already running
+Vesper: updates can go over Wi-Fi too.
+
+### T-Display-SF32
 
 No SDK or compiler needed: Python 3 and a USB cable.
 
@@ -154,6 +183,22 @@ latest release).
 > checks cover everything except the flash itself (Windows may need the CH343 USB driver).
 
 ## Building from source
+
+### T-Deck / T-Deck Plus
+
+You need [PlatformIO](https://platformio.org/) and git. Fetch MeshCore (the tested version),
+then build and flash from `tdeck/`:
+
+```sh
+git clone --depth 1 --branch companion-v1.18.0 https://github.com/meshcore-dev/MeshCore lib/MeshCore
+cd tdeck && ./build.sh && ./flash.sh   # flash.sh saves the data partition first
+```
+
+`ci/build-tdeck.sh` makes the release images (`dist/tdeck.zip`) on a clean machine.
+`tdeck-pm/` is an experimental build with ESP-IDF from source, for light sleep (see
+[tdeck/README.md](tdeck/README.md#light-sleep-experimental-tdeck-pm)).
+
+### T-Display-SF32
 
 You need Linux or macOS with bash or zsh, git, and the board on USB.
 
@@ -188,6 +233,9 @@ Everyday commands:
 > From fish, run the scripts as normal; they start bash themselves.
 
 ## Using the companion
+
+Written for the SF32; the T-Deck works the same way, with the trackball's press as button A and
+its keyboard and trackball as well (see [tdeck/README.md](tdeck/README.md#controls)).
 
 ### Pairing
 
@@ -625,6 +673,8 @@ Starlit > Friends).
 
 ## Battery and power
 
+The T-Display-SF32 (the T-Deck's: [tdeck/README.md](tdeck/README.md#power)).
+
 - **Battery life** (companion, screen mostly off): an estimated **28-30 hours** on the
   480 mAh battery (about 29 mV per hour overnight, roughly 16-17 mA, measured with Bluetooth
   off; a connected phone and a busy mesh add roughly 10 %). With regular use, about a day
@@ -705,6 +755,10 @@ controller is put to sleep at boot, which saves battery.
 ## Status and to-do
 
 Working: all three firmwares, Bluetooth pairing, touch UI, sleep, sound, motion, PC link.
+
+- **T-Deck / T-Deck Plus**: the companion, in daily use (tested on a T-Deck Plus). Full-screen
+  animations ~30 fps, phone sync of 338 contacts in ~8 s, about a day on a charge with the GPS
+  on. A light-sleep build is being measured. Details in [tdeck/README.md](tdeck/README.md).
 
 - **Power**: about 28-30 hours with the screen mostly off and Bluetooth off (roughly 16-17 mA
   on the rated 480 mAh), up from about 22. The touch controller sleeps and the audio chip powers down
