@@ -9,7 +9,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   gesture routing. A list menu closes on a swipe down only when it's scrolled to the top
   (`ds->from_top`); and any screen not named in that if/else chain falls through to
   `openMenu(SwipeDown ? MENU_POWER : ...)`, which is quick settings now. Check which screen it was,
-  and make a swipe down there go back (shared code: the SF32 too).
+  and make a swipe down there go back (shared code: the SF32 too). Not seen again the same day
+  (intermittent): suspects, a swipe down while the menu is still sliding open (is `curr` the page
+  until the slide ends? then it falls through to quick settings) or a menu scrolled off its top.
+  Go over it soon (the user asked).
 - **Regions: built 2026-12-01 (both boards), Settings > Mesh > Region.** Checked: every send of
   ours goes through MeshCore's scoped path (messages, SOS, bot, requests; adverts as MeshCore's
   own); the page, Add by name (T-Deck), None, the list; a typed name's key = SHA-256("#name")[:16]
