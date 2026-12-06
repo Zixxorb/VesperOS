@@ -59,6 +59,8 @@ extern "C" void tdeck_mem_report(const char* when, bool startup);  // TDeckBoard
 extern "C" volatile bool tdeck_sleep_on_usb;  // TDeckBoard.cpp (sleeponusb)
 extern "C" char tdeck_sleep_stats[];  // TDeckBoard.cpp (pmlocks: the time asleep)
 extern "C" volatile unsigned long tdeck_sleep_on_usb_until;
+extern "C" volatile const char* g_where;  // TDeckBoard.cpp (freezetest)
+extern "C" void tdeck_watch_suspend();  // TDeckBoard.cpp (freezetest chip)
 #endif
 // debug radiospi N: the bus shared right? N reads of the radio's LoRa sync word (0x0740, two bytes:
 // it doesn't change), 40 a pass of the main loop (MeshCore's own thread, so nothing of its is
@@ -401,6 +403,15 @@ void tdeck_shot_poll() {
       tdeck_sleep_on_usb_until = millis() + (unsigned long)(n > 0 ? n : 0) * 1000UL;
       tdeck_sleep_on_usb = n > 0;
       Serial.printf("SLEEPONUSB %ld s\n", n);
+    }
+    else if (strcmp(line, "freezetest loop") == 0) {  // the freeze detector: the main loop stuck (restart after 60 s)
+      Serial.println("OK: main loop stuck from now");
+      g_where = "freezetest";
+      for (;;) delay(100);
+    }
+    else if (strcmp(line, "freezetest chip") == 0) {  // the freeze detector: the watcher stopped (RTC watchdog after 90 s)
+      tdeck_watch_suspend();
+      Serial.println("OK: watcher stopped");
     }
     else if (strcmp(line, "pmlocks") == 0) {  // power management: who holds what, time in each mode (tdeck-pm)
       static char out[2048];

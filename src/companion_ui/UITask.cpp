@@ -956,7 +956,9 @@ void UITask::loop() {
     if ((idle && millis() - _cpu_idle_since > 5000) || still) board.setCpuLow(true);
     else if (!idle) board.setCpuLow(false);
 #ifdef VESPER_PM
-    board.setLightSleep(idle && millis() - _cpu_idle_since > 5000);  // (tdeck-pm: the screen off 5 s)
+    // (tdeck-pm: the screen off 5 s; not during the microSD backup: 2026-12-05 the board froze
+    // asleep in the hour the nightly backup runs, unconfirmed as the cause, so it stays awake for it)
+    board.setLightSleep(idle && millis() - _cpu_idle_since > 5000 && !s_sd_backup.on);
 #endif
 #else
     if (idle && millis() - _cpu_idle_since > 5000) board.setCpuLow(true);

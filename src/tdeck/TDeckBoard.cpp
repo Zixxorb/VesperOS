@@ -5,6 +5,11 @@
 #include <esp_pm.h>
 #include <soc/usb_serial_jtag_reg.h>
 #include <soc/soc.h>
+#include <hal/wdt_hal.h>    // (the freeze detector: the RTC watchdog)
+#include <hal/rwdt_ll.h>
+#include <soc/rtc.h>
+#include <soc/rtc_cntl_struct.h>
+#include <esp_attr.h>
 #endif
 #include "TDeckContacts.h"
 #include "TDeckStorage.h"
@@ -202,6 +207,9 @@ static void waitForEvents(uint32_t ms) {
 extern "C" volatile const char* g_where;
 extern "C" { unsigned long tdeck_prof[5] = {0, 0, 0, 0, 0}; }  // (debug: FRAMET: touch, keys, the remote's serial, the wait, the board in all)
 #endif
+#if defined(VESPER_PM) && defined(TDECK_SHOT)
+static void froze_report(TDeckBoard* b);  // (the freeze detector, below)
+#endif
 void TDeckBoard::loop() {
 #ifdef TDECK_SHOT
   unsigned long pr0 = micros();
@@ -212,6 +220,9 @@ void TDeckBoard::loop() {
   if (!_boot_done) {  // the filesystem is mounted by now (MeshCore's setup())
     _boot_done = true;
     if (_rtc) _rtc->afterSetup();
+#if defined(VESPER_PM) && defined(TDECK_SHOT)
+    froze_report(this);  // (the freeze detector's note, if it restarted the chip)
+#endif
     // why it started, when that wasn't a normal start: in the event log (Settings > Logs)
     switch (esp_reset_reason()) {
       case ESP_RST_PANIC: logEvent("restarted: crash"); break;
@@ -424,7 +435,9 @@ void TDeckBoard::setLightSleep(bool allowed) {
   pm.min_freq_mhz = 80;
   pm.light_sleep_enable = want;
   esp_pm_configure(&pm);
-  if (was && !HWCDC::isPlugged() && (hold || isExternalPowered())) usb_replug();  // (on USB: back on it)
+  // (on USB: back on it. Always, linked or not: 2026-12-06 the PC's setup failed halfway as the chip
+  // fell asleep ("can't set config", error -71), the link counted as up, and USB stayed dead)
+  if (was && (hold || isExternalPowered())) usb_replug();
 }
 #endif
 
@@ -456,17 +469,84 @@ extern "C" __attribute__((weak)) void sf32_sd_event(const char* line) { (void)li
 // debug: where the main loop is stuck (breadcrumbs, a watcher task printing them when it is)
 extern "C" volatile const char* g_where = "start";
 extern "C" volatile uint32_t g_loops = 0;
+#ifdef VESPER_PM
+// The freeze detector (tdeck-pm): 2026-12-05 the board froze on battery, asleep, with nothing in the
+// event log (the task watchdog doesn't watch the main loop, and its clock stops in light sleep).
+// - the main loop stuck FREEZE_S: the watcher notes where (g_where) and crashes on purpose: a
+//   restart, the core dump in flash, "Froze" in the event log on the way back up
+// - the watcher itself not running (the whole chip stuck, asleep or not): the RTC watchdog, fed by
+//   the watcher each second and counting asleep too, restarts the chip after RTC_WDT_S
+// The note survives both restarts (RTC memory: kept unless power is lost).
+#define FREEZE_S    60
+#define RTC_WDT_S   90
+#define FROZE_MAGIC 0x465A4E31UL
+RTC_NOINIT_ATTR static uint32_t s_froze_magic;
+RTC_NOINIT_ATTR static uint32_t s_froze_by;  // 0 nothing yet (the hardware timer if restarted), 1 the watcher
+RTC_NOINIT_ATTR static char s_froze_where[48];
+static void rtc_wdt_start() {
+  wdt_hal_context_t w = {}; w.inst = WDT_RWDT; w.rwdt_dev = &RTCCNTL;
+  wdt_hal_init(&w, WDT_RWDT, 0, false);
+  wdt_hal_write_protect_disable(&w);
+  wdt_hal_config_stage(&w, WDT_STAGE0, (uint32_t)((uint64_t)RTC_WDT_S * rtc_clk_slow_freq_get_hz()), WDT_STAGE_ACTION_RESET_SYSTEM);
+  // (and if that restart doesn't take, 10 s on: a full one, RTC too. 2026-12-06 the system reset
+  // alone left a chip asleep with its CPU powered down dead until the power switch; the note is
+  // lost with a full one: a watchdog restart with no note)
+  wdt_hal_config_stage(&w, WDT_STAGE1, (uint32_t)(10ULL * rtc_clk_slow_freq_get_hz()), WDT_STAGE_ACTION_RESET_RTC);
+  rwdt_ll_set_pause_in_sleep_en(&RTCCNTL, false);  // (counting in light sleep too)
+  wdt_hal_enable(&w);
+  wdt_hal_write_protect_enable(&w);
+}
+static void rtc_wdt_feed_now() {
+  wdt_hal_context_t w = {}; w.inst = WDT_RWDT; w.rwdt_dev = &RTCCNTL;
+  wdt_hal_write_protect_disable(&w);
+  wdt_hal_feed(&w);
+  wdt_hal_write_protect_enable(&w);
+}
+// on the way back up: the note in the event log (TDeckBoard::loop, once the filesystem is up)
+static void froze_report(TDeckBoard* b) {
+  esp_reset_reason_t r = esp_reset_reason();
+  if (s_froze_magic == FROZE_MAGIC) {
+    s_froze_where[sizeof(s_froze_where) - 1] = 0;
+    const char* what = NULL;
+    if (r == ESP_RST_PANIC && s_froze_by == 1) what = "Froze: main loop stuck";
+    else if (r == ESP_RST_WDT) what = "Froze: whole chip (RTC watchdog)";
+    else if (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT) what = "Crashed: main loop was";
+    if (what) {
+      char extra[64];
+      snprintf(extra, sizeof(extra), "at: %s", s_froze_where);
+      b->logEvent(what, extra);
+    }
+  }
+  s_froze_magic = 0;
+}
+#endif
 static void watch_task(void*) {
   uint32_t seen = 0;
   unsigned long same_since = millis();
+#ifdef VESPER_PM
+  rtc_wdt_start();
+#endif
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
+#ifdef VESPER_PM
+    rtc_wdt_feed_now();
+    strlcpy(s_froze_where, (const char*)g_where, sizeof(s_froze_where));
+    s_froze_by = 0;
+    s_froze_magic = FROZE_MAGIC;
+#endif
     if (g_loops != seen) { seen = g_loops; same_since = millis(); continue; }
     unsigned long s = (millis() - same_since) / 1000;
     if (s >= 3) Serial.printf("WATCH main loop stuck %lu s at: %s\n", s, (const char*)g_where);
+#ifdef VESPER_PM
+    if (s >= FREEZE_S) { s_froze_by = 1; Serial.flush(); abort(); }
+#endif
   }
 }
-extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch", 2048, NULL, 1, NULL, 0); }
+static TaskHandle_t s_watch = NULL;
+extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch", 2048, NULL, 1, &s_watch, 0); }
+#ifdef VESPER_PM
+extern "C" void tdeck_watch_suspend() { if (s_watch) vTaskSuspend(s_watch); }  // (debug: freezetest chip)
+#endif
 // debug: free internal RAM at a moment (Wi-Fi needs ~40 KB of it; seen 2026-11-30: 6 KB left)
 // debug: the memory report (remote.py mem; once by itself 30 s after start-up, the figure the
 // release notes quote): internal RAM (what Wi-Fi and Bluetooth need), the DMA-capable part of it,

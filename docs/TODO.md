@@ -125,10 +125,24 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   itself (the PC gives up): the D+ pull-up is let go for 20 ms when sleep ends on USB. GPS: awake
   it holds sleep off (its serial port), so with the screen off it wakes for a fix every 5 min (90 s
   at most; 5 min for a cold start; no fix: gaps 5/10/20/30 min); ~72% asleep with the GPS on.
-  Indoors here the GPS hears no satellites at all. **Next:** the battery A/B run unplugged
-  (normal firmware vs tdeck-pm), pin states while asleep; then decide whether it replaces the
-  normal build. Never flash it without the user's OK (2026-12-04: missing VESPER_FS_REDIRECT
-  reformatted the data partition; restored from the backup; an #error guards it now).
+  Indoors here the GPS hears no satellites at all. Battery run 2 (2026-12-05, unplugged, partly in
+  a car): 98% to 87% in ~6 h (4118 to 3938 mV; run 1 on the normal firmware reached that voltage
+  in ~3 h), light sleep with the CPU powered down asleep, so not comparable with later builds.
+  **It froze** between 23:09 and 00:09 at 87%: dead to the trackball and USB until the power
+  switch, nothing in the event log. 2026-12-06: a test reproduced a chip that never came back
+  from sleep with its CPU powered down (Arduino's sdkconfig has PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP
+  on; unused until PM was): the RTC watchdog's system reset didn't revive it. Now: CPU kept
+  powered asleep (prime suspect, not confirmed), a freeze detector (main loop stuck 60 s: the
+  watcher crashes it on purpose; the watcher stuck: the RTC watchdog, counting asleep, restarts
+  the chip after 90 s, a full RTC reset 10 s later if that doesn't take; "Froze: ..., at: <where
+  the loop was>" in the event log; debug `freezetest loop` / `freezetest chip`, both tested), no
+  sleep during the microSD backup (it runs at midnight, inside the freeze's hour; a manual
+  backup asleep didn't freeze), and USB always re-plugged when sleep ends on USB (it stayed dead
+  once: the PC's setup failed halfway as the chip fell asleep). **Next:** another unplugged run
+  (does it freeze again? what does the log say?), pin states while asleep; then decide whether it
+  replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
+  run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
+  backup; an #error guards it now.)
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens
   files in the UI pays it: find what (contacts save, settings, logs), batch or cache it; check
