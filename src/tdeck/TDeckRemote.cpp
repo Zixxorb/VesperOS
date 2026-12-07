@@ -27,6 +27,7 @@ volatile bool sf32_tidy_dry = true;  // ui_tidy.inc: count only until "tidygo"  
 #include "TDeckKeys.h"
 #include "TDeckGPS.h"
 #include "TDeckNetRemote.h"
+#include "TDeckWifi.h"
 #include "DataStore.h"            // (factoryreset: MeshCore's companion data store)
 #include <helpers/MultiSerialInterface.h>
 #include <helpers/radiolib/CustomSX1262.h>  // (radiospi: the radio's registers)
@@ -404,6 +405,7 @@ void tdeck_shot_poll() {
       tdeck_sleep_on_usb = n > 0;
       Serial.printf("SLEEPONUSB %ld s\n", n);
     }
+    else if (strcmp(line, "wifisync") == 0) { tdeck_wifi::syncNow(); Serial.println("OK"); }  // a Wi-Fi clock sync now (with sleeponusb: never asleep with Wi-Fi on)
     else if (strcmp(line, "freezetest loop") == 0) {  // the freeze detector: the main loop stuck (restart after 60 s)
       Serial.println("OK: main loop stuck from now");
       g_where = "freezetest";

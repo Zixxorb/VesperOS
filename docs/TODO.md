@@ -138,9 +138,14 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   the loop was>" in the event log; debug `freezetest loop` / `freezetest chip`, both tested), no
   sleep during the microSD backup (it runs at midnight, inside the freeze's hour; a manual
   backup asleep didn't freeze), and USB always re-plugged when sleep ends on USB (it stayed dead
-  once: the PC's setup failed halfway as the chip fell asleep). **Next:** another unplugged run
-  (does it freeze again? what does the log say?), pin states while asleep; then decide whether it
-  replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
+  once: the PC's setup failed halfway as the chip fell asleep). Run 3 (2026-12-06, CPU powered
+  asleep): **no freeze in 16.5 h**, 98% to 61% (run 1, normal firmware: 9 h). The next unplug
+  crashed at the daily Wi-Fi clock sync (2026-12-07 02:58): core dump: sys_evt in wifi_calloc,
+  the heap's free list already corrupt, the main loop in Wi-Fi's start; first Wi-Fi start with
+  light sleep on (earlier syncs were at boot, on USB). Now: no light sleep while Wi-Fi is on,
+  switched off before it starts (tested: debug `wifisync` with sleeponusb, USB up through the
+  sync, asleep after, no restart). **Next:** an unplugged run that crosses the daily sync (does it
+  get through?), pin states while asleep; then decide whether it replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
   run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:

@@ -249,15 +249,18 @@ main loop while the screen is off:
 - Same partitions and data as the normal firmware. Its build needs `VESPER_FS_REDIRECT`: without
   it MeshCore's `SPIFFS.begin(true)` formats the data partition (it happened once, 2026-12-04;
   restored from flash.sh's copy), so `src/tdeck/target.cpp` now refuses to build without it.
-- Not during the nightly microSD backup, and the CPU stays powered while asleep (see below).
+- Not while Wi-Fi is on (the daily clock sync), not during the nightly microSD backup, and the
+  CPU stays powered while asleep (see below).
 - **A freeze detector**: if the main loop is stuck for a minute, or the whole chip for 90 seconds
   (the chip's RTC watchdog, which counts while asleep too), it restarts and the event log says
   "Froze" and where the loop was.
 - `tdeck-pm/build.sh`, `tdeck-pm/flash.sh` (saves the data first, writes the app only). A debug
-  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`).
+  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync`).
 - **Status:** the first battery run (2026-12-05) used about half the charge per hour of the normal
   firmware for 6 hours (98 % to 87 %; the normal firmware took ~3 hours to reach the same
   voltage; the GPS found little to do, so a best case), and then **froze**. The likely cause: the
   CPU powered down while asleep (Arduino's setting), which a test showed the chip can fail to
-  come back from. It now stays powered, which costs some of the saving. Another run decides
-  whether this replaces the normal build.
+  come back from. It now stays powered. The second run (2026-12-06): **16.5 hours to 61 %, no
+  freeze** (the normal firmware: 9 hours). After it, one crash: the daily Wi-Fi clock sync
+  starting while sleep was on (from its core dump); Wi-Fi now keeps the chip awake. Another run
+  through a daily sync decides whether this replaces the normal build.

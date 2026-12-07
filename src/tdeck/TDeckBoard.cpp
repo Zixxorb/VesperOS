@@ -386,6 +386,7 @@ void TDeckBoard::setCpuLow(bool low) {
 // radio: TDeckRadio::recvRaw checks DIO1 after each wake, in case its edge came while asleep.
 extern "C" {
 volatile bool tdeck_sleep_on_usb = false; volatile unsigned long tdeck_sleep_on_usb_until = 0;  // (debug: sleeponusb N s)
+extern volatile bool tdeck_wifi_on;  // TDeckWifi.cpp: never asleep with Wi-Fi on
 char tdeck_sleep_stats[80] = "";  // (debug pmlocks: the time asleep, as of light sleep's last switch-off)
 }
 static unsigned long s_awake_until = 0;  // after a sleep test: kept awake a minute, USB coming back
@@ -423,7 +424,7 @@ void TDeckBoard::setLightSleep(bool allowed) {
     s_awake_until = millis() + 60000UL;  // (USB unseen while asleep: on a full cell it looks like battery)
   }
   bool hold = (long)(s_awake_until - millis()) > 0;
-  bool want = allowed && !hold && (!isExternalPowered() || tdeck_sleep_on_usb);
+  bool want = allowed && !hold && !tdeck_wifi_on && (!isExternalPowered() || tdeck_sleep_on_usb);
   if ((int)want == cur) return;
   bool was = cur == 1;
   cur = want;

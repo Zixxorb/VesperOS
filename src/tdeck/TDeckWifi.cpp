@@ -168,7 +168,17 @@ static bool s_hold = false;
 static unsigned long s_hold_retry = 0, s_hold_gap = 10000;  // remote access: reconnect, backing off to 5 min
 static bool s_fail_logged = false;                          // one log line per run of failures
 
+#ifdef VESPER_PM
+// tdeck-pm: no light sleep while Wi-Fi is on, and off before it starts (2026-12-07: the daily sync
+// started Wi-Fi with light sleep on, on battery, and the heap was found corrupted in Wi-Fi's start:
+// a crash, core dump: sys_evt in wifi_calloc). TDeckBoard::setLightSleep reads this.
+extern "C" { volatile bool tdeck_wifi_on = false; }
+#endif
 static void radioOn() {
+#ifdef VESPER_PM
+  tdeck_wifi_on = true;
+  board.setLightSleep(false);  // (now, not at the UI's next pass)
+#endif
   WiFi.persistent(false);  // (the password stays only in /sf32_wifi: not copied into the chip's NVS)
   if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
 }
@@ -177,6 +187,9 @@ static void radioOff() {
   WiFi.scanDelete();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
+#ifdef VESPER_PM
+  tdeck_wifi_on = false;
+#endif
 }
 static void setStatus(const char* s) { snprintf(s_status, sizeof(s_status), "%s", s); }
 
