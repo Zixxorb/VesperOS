@@ -144,8 +144,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   the heap's free list already corrupt, the main loop in Wi-Fi's start; first Wi-Fi start with
   light sleep on (earlier syncs were at boot, on USB). Now: no light sleep while Wi-Fi is on,
   switched off before it starts (tested: debug `wifisync` with sleeponusb, USB up through the
-  sync, asleep after, no restart). **Next:** an unplugged run that crosses the daily sync (does it
-  get through?), pin states while asleep; then decide whether it replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
+  sync, asleep after, no restart). Run 4 (2026-12-07 18:00 to 12-08 13:50, ~20 h): 99% to 52%,
+  61% at ~16.5 h (as run 3), no freeze or crash; the midnight microSD backup ran on battery
+  (awake, 19 s) fine. It didn't reach the daily Wi-Fi sync (due ~17:56). **Next:** an unplugged
+  stretch across the daily sync, pin states while asleep; then decide whether it replaces the
+  normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
   run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
