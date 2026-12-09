@@ -1,3 +1,4 @@
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "SF32Display.h"
 
 #include <math.h>
@@ -2295,7 +2296,7 @@ void SF32Display::waitFlush() {
   for (int waited = 0; rt_sem_take(&s_flush_done, rt_tick_from_millisecond(500)) != RT_EOK; ) {
     waited += 500;
 #ifdef TDECK_SHOT
-    Serial.printf("panel: still waiting for a send, %d ms\n", waited);
+    VCON_PRINTF("panel: still waiting for a send, %d ms\n", waited);
 #endif
   }
 #else

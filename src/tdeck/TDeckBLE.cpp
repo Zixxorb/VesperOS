@@ -1,3 +1,4 @@
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckBLE.h"
 #include <helpers/esp32/SerialBLEInterface.h>
 #include <esp_gap_ble_api.h>
@@ -39,7 +40,7 @@ public:
   bool isEnabled() const override { return in->isEnabled(); }
   bool isConnected() const override { return in->isConnected(); }
 #ifdef TDECK_SHOT  // debug: what on the phone's link takes long (a stall hunt, 2026-11-30)
-  void loop() override { unsigned long t = millis(); in->loop(); t = millis() - t; if (t > 200) Serial.printf("BLESLOW loop %lu ms\n", t); }
+  void loop() override { unsigned long t = millis(); in->loop(); t = millis() - t; if (t > 200) VCON_PRINTF("BLESLOW loop %lu ms\n", t); }
 #else
   void loop() override { in->loop(); }
 #endif
@@ -49,7 +50,7 @@ public:
     unsigned long t = millis();
     size_t r = in->writeFrame(src, len);
     t = millis() - t;
-    if (t > 200) Serial.printf("BLESLOW write code %u (%u bytes) %lu ms\n", len ? src[0] : 0, (unsigned)len, t);
+    if (t > 200) VCON_PRINTF("BLESLOW write code %u (%u bytes) %lu ms\n", len ? src[0] : 0, (unsigned)len, t);
 #else
     size_t r = in->writeFrame(src, len);
 #endif
@@ -73,12 +74,12 @@ public:
   void syncFrameOut(uint8_t code) {
     if (c_at && code == 3) c_n++;
     if (c_at && code == 4) {
-      Serial.printf("BLESYNC contacts: %d in %lu ms (gap %u ms)\n", c_n, millis() - c_at, (unsigned)vesper_ble_gap_ms);
+      VCON_PRINTF("BLESYNC contacts: %d in %lu ms (gap %u ms)\n", c_n, millis() - c_at, (unsigned)vesper_ble_gap_ms);
       c_at = 0;
     }
     if (m_at && m_wait && code != 10) { m_n++; m_wait = false; }  // (the reply to a CMD_SYNC_NEXT_MESSAGE: a message)
     if (m_at && m_wait && code == 10) {
-      Serial.printf("BLESYNC messages: %d in %lu ms (gap %u ms)\n", m_n, millis() - m_at, (unsigned)vesper_ble_gap_ms);
+      VCON_PRINTF("BLESYNC messages: %d in %lu ms (gap %u ms)\n", m_n, millis() - m_at, (unsigned)vesper_ble_gap_ms);
       m_at = 0;
       m_wait = false;
     }
@@ -97,14 +98,14 @@ public:
         memcpy(reply + 7, &total, 4);
         in->writeFrame(reply, sizeof(reply));
 #ifdef TDECK_SHOT
-        Serial.printf("BLESTORAGE answered: %u mV, %lu / %lu KB\n", mv, (unsigned long)used, (unsigned long)total);
+        VCON_PRINTF("BLESTORAGE answered: %u mV, %lu / %lu KB\n", mv, (unsigned long)used, (unsigned long)total);
 #endif
         return 0;  // (taken: MeshCore never sees it)
       }
     }
 #ifdef TDECK_SHOT
     if (n > 1 && dest[0] == 4 && vesper_full_sync) n = 1;  // (debug, `fullsync 1`: the app's "since" dropped: every contact sent, to time it)
-    if (n) Serial.printf("BLECMD %u (%u bytes) at %lu\n", dest[0], (unsigned)n, millis());
+    if (n) VCON_PRINTF("BLECMD %u (%u bytes) at %lu\n", dest[0], (unsigned)n, millis());
     if (n) syncCmdIn(dest[0]);
 #endif
     if (s_tap && n) s_tap(dest, n, true);  // (before MeshCore acts on it)

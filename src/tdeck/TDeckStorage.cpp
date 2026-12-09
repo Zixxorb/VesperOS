@@ -15,6 +15,7 @@
 // screen and serial say why; the PC has the partition's daily copies (board-logs/, flash.sh).
 // MeshCore's own start-up calls SPIFFS.begin(true): tdeck_platform.h points that name at
 // LittleFS, which is mounted by then. Here, SPIFFS is the old filesystem itself.
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include <Arduino.h>
 #include <SPIFFS.h>
 #include <LittleFS.h>
@@ -159,7 +160,7 @@ void tdeck_shot_poll();  // TDeckRemote.cpp: screenshots over USB (debug builds)
 #endif
 static void stop(const char* why, TDeckStorageNote note) {
   for (;;) {  // never on to MeshCore (see the top)
-    Serial.printf("STORAGE STOPPED: %s. Nothing was started; the PC has copies (board-logs/).\n", why);
+    VCON_PRINTF("STORAGE STOPPED: %s. Nothing was started; the PC has copies (board-logs/).\n", why);
     if (note) note("Storage problem", why);
     for (int i = 0; i < 300; i++) {  // 3 s (debug builds: screenshots answered meanwhile)
 #ifdef TDECK_SHOT
@@ -220,7 +221,7 @@ TDeckStorageResult tdeckStorageBegin(bool (*on_usb)(), TDeckStorageNote note) {
   LittleFS.end();
   while (Serial.available()) Serial.read();
   for (unsigned long t = 0;; t++) {
-    if (t % 20 == 0) Serial.printf("STORAGE MOVED: %d files, %u bytes, %lu ms; send c to go on\n", r.files, (unsigned)r.bytes, r.ms);
+    if (t % 20 == 0) VCON_PRINTF("STORAGE MOVED: %d files, %u bytes, %lu ms; send c to go on\n", r.files, (unsigned)r.bytes, r.ms);
     if (Serial.available() && Serial.read() == 'c') break;
     delay(100);
   }
@@ -235,16 +236,16 @@ void tdeckStorageDryRun() {
   bool was = SPIFFS.begin(false);
   unsigned long t0 = millis();
   bool ok = was && readAll();
-  Serial.printf("FSDRY mounted %d read %s: %d files, %u bytes, %lu ms%s%s\n", was, ok ? "ok" : "FAILED", s_n,
+  VCON_PRINTF("FSDRY mounted %d read %s: %d files, %u bytes, %lu ms%s%s\n", was, ok ? "ok" : "FAILED", s_n,
                 (unsigned)s_total, millis() - t0, s_problem ? ", " : "", s_problem ? s_problem : "");
   const Entry* id = find(ID_FILE);
-  Serial.printf("FSDRY identity %s, %u bytes\n", id ? "there" : "MISSING", id ? (unsigned)id->len : 0);
+  VCON_PRINTF("FSDRY identity %s, %u bytes\n", id ? "there" : "MISSING", id ? (unsigned)id->len : 0);
   int bl = 0;
   for (int i = 0; i < s_n; i++) {
     if (strncmp(s_files[i].path, "/bl/", 4) == 0) { bl++; continue; }
-    Serial.printf("FSDRY %s %u\n", s_files[i].path, (unsigned)s_files[i].len);
+    VCON_PRINTF("FSDRY %s %u\n", s_files[i].path, (unsigned)s_files[i].len);
   }
-  Serial.printf("FSDRY /bl/: %d files\nEND\n", bl);
+  VCON_PRINTF("FSDRY /bl/: %d files\nEND\n", bl);
   freeAll();
 }
 #endif
@@ -276,10 +277,10 @@ static void fsNote(const char* path, uint32_t us) {
 }
 void tdeckFsStats() {
   for (int a = 0; a < s_fsn; a++) for (int b = a + 1; b < s_fsn; b++) if (s_fs[b].us > s_fs[a].us) { FsStat x = s_fs[a]; s_fs[a] = s_fs[b]; s_fs[b] = x; }
-  Serial.printf("FSSTATS %lu s\n", (millis() - s_fs_since) / 1000);
+  VCON_PRINTF("FSSTATS %lu s\n", (millis() - s_fs_since) / 1000);
   for (int i = 0; i < s_fsn; i++)
-    Serial.printf("FSSTATS %-38s %4lu opens, %6lu ms, longest %4lu ms\n", s_fs[i].path, (unsigned long)s_fs[i].n, (unsigned long)(s_fs[i].us / 1000), (unsigned long)(s_fs[i].max / 1000));
-  Serial.println("END");
+    VCON_PRINTF("FSSTATS %-38s %4lu opens, %6lu ms, longest %4lu ms\n", s_fs[i].path, (unsigned long)s_fs[i].n, (unsigned long)(s_fs[i].us / 1000), (unsigned long)(s_fs[i].max / 1000));
+  VCON_PRINTLN("END");
   s_fsn = 0; s_fs_since = millis();
 }
 #define FS_TIME_START uint32_t fs_t0 = micros()

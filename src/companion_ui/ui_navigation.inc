@@ -178,7 +178,7 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_G_MESH) {
     m->begin("Mesh");
     { const char* rg = regionInUse(); m->add("Region", ACT_REGION_MENU, rg[0] ? rg : "None"); }  // flood scope (ui_regions.inc)
-#ifndef VESPER_TDECK  // (no USB app link on the T-Deck yet)
+#if !defined(VESPER_TDECK) || !defined(TDECK_SHOT)  // (T-Deck debug builds: the port is the debug tools')
     m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable (PC tools, observer)
 #endif
     m->add("Adverts", ACT_ADVERTS_MENU);  // scheduled adverts, what the Advert page's hold sends

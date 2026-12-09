@@ -21,6 +21,7 @@
 //   ota SIZE SHA256HEX   then SIZE bytes in frames: written to the other program slot, checked
 //                        (SHA-256, not a debug build), then it restarts into it: "OK"/"ERR ..."
 //   reboot, bye
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckNetRemote.h"
 #include "MyMesh.h"  // (the_mesh: contact changes saved before a restart)
 #include <Arduino.h>
@@ -93,7 +94,7 @@ static void dropClient() {
   g_where = "remote: dropping";
 #endif
 #ifdef TDECK_SHOT
-  Serial.printf("wremote: client dropped (authed %d)\n", (int)s_authed);
+  VCON_PRINTF("wremote: client dropped (authed %d)\n", (int)s_authed);
 #endif
   if (s_ota.on) { Update.abort(); s_ota.on = false; }
   s_client.stop();
@@ -110,7 +111,7 @@ void setOn(bool on) {
     if (!s_chunk) s_chunk = (uint8_t*)malloc(64 + FRAME_MAX);
     if (!s_rx || !s_buf || !s_chunk) { s_on = false; return; }
 #ifdef TDECK_SHOT
-    Serial.printf("HEAPLOG remote buffers at %p %p %p (0x3FC8..0x3FCF: internal)\n", s_rx, s_buf, s_chunk);
+    VCON_PRINTF("HEAPLOG remote buffers at %p %p %p (0x3FC8..0x3FCF: internal)\n", s_rx, s_buf, s_chunk);
 #endif
     for (int i = 0; i < KEY_LEN; i++) s_kb[i] = KEY_CHARS[esp_random() % (sizeof(KEY_CHARS) - 1)];
     snprintf(s_key, sizeof(s_key), "%.4s-%.4s-%.4s", (const char*)s_kb, (const char*)s_kb + 4, (const char*)s_kb + 8);
@@ -166,7 +167,7 @@ static bool sendFrame(const void* data, size_t n) {
 #ifdef TDECK_SHOT
   unsigned long t0 = millis();
   bool ok = writeAll(len, 2) && writeAll(s_buf, n + 16);
-  if (n > 200 || !ok) Serial.printf("wremote: frame %u bytes %s in %lu ms\n", (unsigned)n, ok ? "sent" : "FAILED", millis() - t0);
+  if (n > 200 || !ok) VCON_PRINTF("wremote: frame %u bytes %s in %lu ms\n", (unsigned)n, ok ? "sent" : "FAILED", millis() - t0);
   return ok;
 #else
   return writeAll(len, 2) && writeAll(s_buf, n + 16);
@@ -449,7 +450,7 @@ void loop() {
   if (!s_listening) {
     s_server.begin(); s_server.setNoDelay(true); s_listening = true;
 #ifdef TDECK_SHOT
-    Serial.println("wremote: listening");
+    VCON_PRINTLN("wremote: listening");
 #endif
   }
   CRUMB("remote: connected?");
@@ -476,7 +477,7 @@ void loop() {
     memcpy(hello + 21, s_ep_pub, 32);
     size_t hw = s_client.write(hello, sizeof(hello));
 #ifdef TDECK_SHOT
-    Serial.printf("wremote: accepted, hello %u of %u bytes\n", (unsigned)hw, (unsigned)sizeof(hello));
+    VCON_PRINTF("wremote: accepted, hello %u of %u bytes\n", (unsigned)hw, (unsigned)sizeof(hello));
 #else
     (void)hw;
 #endif

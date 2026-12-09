@@ -1,3 +1,4 @@
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckContacts.h"
 #include <Arduino.h>
 #include <SPIFFS.h>
@@ -50,7 +51,7 @@ static bool writeKept(const char* from) {
   in.close();
   if (out) out.close();
   free(rank);
-  if (ok) Serial.printf("contacts: kept %u of %u (favourites, then newest); all in %s\n",
+  if (ok) VCON_PRINTF("contacts: kept %u of %u (favourites, then newest); all in %s\n",
                         (unsigned)keep, (unsigned)count, from);
   return ok;
 }
@@ -77,5 +78,5 @@ void tdeckTrimContacts() {
     return;
   }
   if (writeKept("/contacts3.full")) SPIFFS.remove("/contacts3.tmp");
-  else Serial.println("contacts: couldn't write /contacts3 (tried again next boot)");
+  else VCON_PRINTLN("contacts: couldn't write /contacts3 (tried again next boot)");
 }

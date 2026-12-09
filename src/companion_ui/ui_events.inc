@@ -221,7 +221,7 @@ public:
   void forceRoll(int n) {
     _pending = true; _force = n;
 #ifdef TDECK_SHOT
-    Serial.printf("PETEV force %d (phase %d, freq %d)\n", n, (int)_phase, (int)freq());
+    VCON_PRINTF("PETEV force %d (phase %d, freq %d)\n", n, (int)_phase, (int)freq());
 #endif
   }
 

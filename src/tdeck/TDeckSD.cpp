@@ -2,6 +2,7 @@
 // shared SPI bus (tdeck_spi: screen, radio, card; CS GPIO39), powered by the peripheral rail
 // (GPIO10) with the keyboard and backlight. Everything runs in the main loop, as the screen and
 // radio do, so the bus is never used by two at once.
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "SF32SDCard.h"
 #include <Arduino.h>
 #include <SD.h>
@@ -118,13 +119,13 @@ int copyStep(const char* src, const char* dst, uint8_t* buf, int cap) {
     unsigned long t1 = millis();
     if (!in) {
 #ifdef TDECK_SHOT
-      Serial.printf("COPY %s missing, %lu ms\n", src, t1 - t0);
+      VCON_PRINTF("COPY %s missing, %lu ms\n", src, t1 - t0);
 #endif
       return 0;  // missing: nothing to copy
     }
     out = SD.open(dst, FILE_WRITE, true);
 #ifdef TDECK_SHOT
-    Serial.printf("COPY %s %u bytes: open %lu ms, card open %lu ms\n", src, (unsigned)in.size(), t1 - t0, millis() - t1);
+    VCON_PRINTF("COPY %s %u bytes: open %lu ms, card open %lu ms\n", src, (unsigned)in.size(), t1 - t0, millis() - t1);
 #endif
     if (!out) return done(-1);
     strncpy(cur, src, sizeof(cur) - 1);
@@ -136,13 +137,13 @@ int copyStep(const char* src, const char* dst, uint8_t* buf, int cap) {
   if (n <= 0) {
     int r = done(0);
 #ifdef TDECK_SHOT
-    Serial.printf("COPY close %lu ms\n", millis() - t1);
+    VCON_PRINTF("COPY close %lu ms\n", millis() - t1);
 #endif
     return r;
   }
   if (out.write(buf, n) != (size_t)n) return done(-1);
 #ifdef TDECK_SHOT
-  if (millis() - t0 > 30) Serial.printf("COPY step: read %lu ms, write %lu ms\n", t1 - t0, millis() - t1);
+  if (millis() - t0 > 30) VCON_PRINTF("COPY step: read %lu ms, write %lu ms\n", t1 - t0, millis() - t1);
 #endif
   return n;
 }

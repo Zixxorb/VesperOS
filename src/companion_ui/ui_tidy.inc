@@ -112,7 +112,7 @@ void UITask::tidyLoop() {
 #ifdef TDECK_SHOT
     extern volatile bool sf32_tidy_dry;  // debug: count only, until remote.py tidygo
     if (sf32_tidy_dry && s_tidy_state == 1) {
-      Serial.printf("TIDY would remove %d, e.g. %s\n", s_tidy_n, s_tidy_names[0]);
+      VCON_PRINTF("TIDY would remove %d, e.g. %s\n", s_tidy_n, s_tidy_names[0]);
       free(s_tidy_names); s_tidy_names = NULL; s_tidy_n = 0; s_tidy_state = 2;
     }
 #endif

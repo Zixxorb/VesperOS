@@ -1,4 +1,5 @@
 // The T-Deck's Wi-Fi (see TDeckWifi.h).
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckWifi.h"
 #include <Arduino.h>
 #include <WiFi.h>
@@ -136,7 +137,7 @@ static void zoneTask(void*) {
   lookUpZone();
   if (s_zone_job == 1) s_zone_job = 3;  // (no request made)
 #ifdef TDECK_SHOT
-  Serial.printf("ZONETASK done (%d): stack left %u of 3584 bytes; internal free %u\n", s_zone_job,
+  VCON_PRINTF("ZONETASK done (%d): stack left %u of 3584 bytes; internal free %u\n", s_zone_job,
                 (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 #endif
   vTaskDelete(NULL);
@@ -291,7 +292,7 @@ bool loop() {
   unsigned long t0 = millis();
   bool r = loopStep();
   unsigned long d = millis() - t0;
-  if (d > 50) Serial.printf("WIFISTEP state %d -> %d: %lu ms\n", (int)before, (int)s_state, d);
+  if (d > 50) VCON_PRINTF("WIFISTEP state %d -> %d: %lu ms\n", (int)before, (int)s_state, d);
   return r;
 #else
   return loopStep();

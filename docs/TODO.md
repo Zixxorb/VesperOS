@@ -35,6 +35,20 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Backdrop / Tilt light outside Glass); Low power's rows folded into Settings > Power (its
   2-row menu gone; the quick tile's hold opens Power); Bot: Daily max / Repeat / Gap under
   "Limits"; Region scan results: "Found: 3 of 12" and "If None: works / partly / blocked".
+- **T-Deck PC link: built 2026-12-09, not yet tried.** Settings > Mesh > PC link (normal builds
+  only: debug builds' tools use the port, so it's off and hidden there). TDeckStubs.cpp's
+  SF32UsbInterface as the SF32's: connected once an app sends a frame; console text paused
+  meanwhile (VesperConsole.h's VCON_PRINT*, rt_kprintf and LOG_E/W routed through it). Not
+  pausable: ESP-IDF's own error logs (CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG, level 1:
+  errors only, rare). To test after the run: meshcore-cli (or the Python library) over
+  /dev/ttyACM0 with PC link on, Bluetooth app at the same time; check the console comes back on
+  unplug. Note flash.sh's save uses esptool (bootloader), unaffected.
+- **T-Deck battery usage (asked 2026-12-09): waiting for a USB power meter** (the user's
+  parts.md, outside the repo). Then measure each state once on a full battery (screen on / off,
+  asleep, GPS, Wi-Fi sync, Bluetooth, sending) and port ui_usage.inc with T-Deck draws; the same
+  model can smooth the battery % between voltage readings. No guessed numbers before that.
+  Also settled: no charge limit (TP4065B fixed 4.2 V, its CHRG pin only lights the LED), no
+  rotation (180 only, declined), tap to wake stays (off by default; keyboard / trackball wake it).
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock

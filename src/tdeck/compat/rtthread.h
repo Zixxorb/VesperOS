@@ -34,7 +34,8 @@ static inline rt_tick_t rt_tick_get() { return millis(); }
 static inline rt_tick_t rt_tick_from_millisecond(int32_t ms) { return (rt_tick_t)ms; }
 static inline rt_err_t rt_thread_delay(rt_tick_t t) { delay(t); return RT_EOK; }
 static inline rt_err_t rt_thread_mdelay(int32_t ms) { delay(ms); return RT_EOK; }
-#define rt_kprintf(...) Serial.printf(__VA_ARGS__)
+#include "VesperConsole.h"
+#define rt_kprintf(...) VCON_PRINTF(__VA_ARGS__)  // (paused while a PC app is linked)
 
 // A semaphore: the panel's "send done" (SF32Display's s_flush_done). The panel sends in a task
 // on the other core (TDeckPanel.cpp: the next frame is drawn meanwhile), so a real one (FreeRTOS).

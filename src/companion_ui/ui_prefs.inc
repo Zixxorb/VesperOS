@@ -247,11 +247,13 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.chg_limit >= NUM_CHG_LIMITS) _ui_prefs.chg_limit = 0;
   if (_ui_prefs.sos_press > 1) _ui_prefs.sos_press = SF32UIPrefs().sos_press;
 #ifdef VESPER_TDECK
-  // settings the T-Deck hides (no motion sensor, LCD, one screen direction, no USB app link):
+  // settings the T-Deck hides (no motion sensor, LCD, one screen direction; PC link in debug builds):
   // off, so one set before can't stay on with no way to change it
   _ui_prefs.aod = 0;
   _ui_prefs.rotation = 0;
-  _ui_prefs.usb_app = 0;
+#ifdef TDECK_SHOT
+  _ui_prefs.usb_app = 0;  // (debug builds: the port is the debug tools')
+#endif
   _ui_prefs.lift_wake = 0;
   _ui_prefs.flip_quiet = 0;
   _ui_prefs.glass_light = 0;

@@ -3,6 +3,7 @@
 // SF32's, unchanged. The main loop asks the chip for news every 15 ms (TDeckBoard::loop) and
 // queues down / move / up messages in panel pixels, announcing each like the SF32's touch
 // interrupt does.
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include <Arduino.h>
 #include <Wire.h>
 #include "TDeckDevices.h"
@@ -76,7 +77,7 @@ static rt_err_t touch_open(rt_device_t) {
     if (attempt) gt_wake_pulse();  // (asleep since before the restart: woken, then asked again)
     if (gt_find()) {
 #ifdef TDECK_TOUCH_LOG
-      Serial.printf("touch: GT911 at 0x%02x%s\n", s_addr, attempt ? " (woken)" : "");
+      VCON_PRINTF("touch: GT911 at 0x%02x%s\n", s_addr, attempt ? " (woken)" : "");
 #endif
       s_asleep = false;
       gt_write(GT911_STATUS, 0);  // (anything left from before: taken)
@@ -84,7 +85,7 @@ static rt_err_t touch_open(rt_device_t) {
     }
   }
 #ifdef TDECK_TOUCH_LOG
-  Serial.println("touch: no GT911");
+  VCON_PRINTLN("touch: no GT911");
 #endif
   s_addr = 0;
   return RT_ERROR;
@@ -113,10 +114,10 @@ void tdeck_touch_poll() {
     if (s_woke_at && millis() - s_woke_at < 4000) {
       static uint8_t last_st = 0xFF;
       static bool last_rd = true;
-      if (!rd || st != last_st || rd != last_rd) Serial.printf("touch +%lu ms: %s st=0x%02x\n", millis() - s_woke_at, rd ? "read" : "READ FAILED", rd ? st : 0);
+      if (!rd || st != last_st || rd != last_rd) VCON_PRINTF("touch +%lu ms: %s st=0x%02x\n", millis() - s_woke_at, rd ? "read" : "READ FAILED", rd ? st : 0);
       last_st = rd ? st : 0xFE;
       last_rd = rd;
-    } else if (!rd && millis() - last_fail > 1000) { last_fail = millis(); Serial.println("touch: READ FAILED"); }
+    } else if (!rd && millis() - last_fail > 1000) { last_fail = millis(); VCON_PRINTLN("touch: READ FAILED"); }
   }
 #endif
   if (!rd || !(st & 0x80)) return;  // nothing new
@@ -130,7 +131,7 @@ void tdeck_touch_poll() {
       x = x < 0 ? 0 : x >= LCD_HOR_RES_MAX ? LCD_HOR_RES_MAX - 1 : x;
       y = y < 0 ? 0 : y >= LCD_VER_RES_MAX ? LCD_VER_RES_MAX - 1 : y;
 #ifdef TDECK_TOUCH_LOG
-      Serial.printf("touch raw %d,%d -> %d,%d\n", rx, ry, x, y);
+      VCON_PRINTF("touch raw %d,%d -> %d,%d\n", rx, ry, x, y);
 #endif
       if (!s_down || x != s_x || y != s_y) push(s_down ? TOUCH_EVENT_MOVE : TOUCH_EVENT_DOWN, x, y);
       s_down = true;
@@ -161,7 +162,7 @@ extern "C" uint32_t cst922_i2c_write(uint16_t reg, uint8_t*, uint16_t) {
       gt_wake_pulse();
       if (!gt_find()) s_addr = was;  // (polled at the old address still; reads fail quietly)
 #ifdef TDECK_TOUCH_LOG
-      Serial.println("touch: no answer after the wake: pulsed again");
+      VCON_PRINTLN("touch: no answer after the wake: pulsed again");
 #endif
     }
     if (s_addr) gt_write(GT911_STATUS, 0);
@@ -178,7 +179,7 @@ extern "C" uint32_t cst922_i2c_write(uint16_t reg, uint8_t*, uint16_t) {
   if (Wire.endTransmission() != 0) { pinMode(PIN_TP_INT, INPUT); return RT_ERROR; }
   s_asleep = true;
 #ifdef TDECK_TOUCH_LOG
-  Serial.println("touch: sleep");
+  VCON_PRINTLN("touch: sleep");
 #endif
   if (s_down) { s_down = false; push(TOUCH_EVENT_UP, s_x, s_y); }  // (a touch cut off by the sleep: lifted)
   return RT_EOK;
@@ -191,7 +192,7 @@ extern "C" void BSP_TP_Reset(uint8_t high1_low0) {
     digitalWrite(PIN_TP_INT, LOW);
 #ifdef TDECK_TOUCH_LOG
     s_woke_at = millis();
-    Serial.println("touch: wake");
+    VCON_PRINTLN("touch: wake");
 #endif
   }
 }

@@ -1,3 +1,4 @@
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "SF32TouchInput.h"
 #ifdef VESPER_TDECK
 #include "TDeckBoard.h"  // (the T-Deck's board; its "touch" device is the GT911: src/tdeck/TDeckTouch.cpp)
@@ -69,7 +70,7 @@ void SF32TouchInput::update() {
 #endif
   if (_dev) setLowPower(!display.isOn() && !_tap_wake);
 #ifdef TDECK_TOUCH_LOG
-  { static int was = -1; int on = display.isOn(); if (on != was) { Serial.printf("touch: screen %s (dev %d, tap wake %d, low %d)\n", on ? "on" : "off", _dev != NULL, _tap_wake, _low_power); was = on; } }
+  { static int was = -1; int on = display.isOn(); if (on != was) { VCON_PRINTF("touch: screen %s (dev %d, tap wake %d, low %d)\n", on ? "on" : "off", _dev != NULL, _tap_wake, _low_power); was = on; } }
 #endif
 #if defined(SF32_REMOTE_TOUCH) || defined(VESPER_TDECK)  // (T-Deck: remote access over Wi-Fi, TDeckNetRemote)
   uint32_t rc = sf32_remote_touch;

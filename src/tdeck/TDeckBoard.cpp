@@ -1,4 +1,5 @@
 // Based on MeshCore's variants/lilygo_tdeck/TDeckBoard.cpp (MIT, see TDeckBoard.h).
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckBoard.h"
 #include <esp_heap_caps.h>
 #ifdef VESPER_PM
@@ -103,7 +104,7 @@ static bool storageOnUsb() { return board.isExternalPowered(); }
 // up here. Without it a T-Deck stopped by the check (a first install over another firmware, say)
 // looked dead.
 static void storageNote(const char* title, const char* line) {
-  Serial.printf("%s: %s\n", title, line);
+  VCON_PRINTF("%s: %s\n", title, line);
   static bool up = false, tried = false;
   if (!tried) { tried = true; up = display.begin(); if (up) display.turnOn(); }
   if (!up) return;
@@ -133,7 +134,7 @@ void TDeckBoard::begin() {
     pm.min_freq_mhz = 80;  // (the APB clock stays 80 MHz: the buses' rates don't change)
     pm.light_sleep_enable = false;
     esp_err_t e = esp_pm_configure(&pm);
-    Serial.printf("PM configured: %d\n", (int)e);
+    VCON_PRINTF("PM configured: %d\n", (int)e);
     _cpu_low = true;  // (no lock held yet: the first setCpuLow(false) takes it)
   }
 #endif
@@ -250,7 +251,7 @@ void TDeckBoard::loop() {
   }
   otaConfirmLoop(*this);
 #ifdef TDECK_CRASH_TEST  // (a test build: crashes 10 s in, so an update to it should roll back)
-  if (millis() > 10000) { Serial.println("CRASH TEST: abort"); Serial.flush(); abort(); }
+  if (millis() > 10000) { VCON_PRINTLN("CRASH TEST: abort"); Serial.flush(); abort(); }
 #endif
   if (millis() - _batt_check_at >= BATT_CHECK_MS) checkBattery(false);
   {  // internal RAM running short (Wi-Fi drops packets under ~10 KB: 2026-11-30): once per start, in
@@ -472,15 +473,15 @@ static char s_pins_asleep[2600];
 static unsigned long s_pins_asleep_at = 0;
 extern "C" void tdeck_pins_print(bool asleep) {
   if (asleep) {
-    if (!s_pins_asleep_at) { Serial.println("PINS asleep: none yet"); return; }
-    Serial.printf("PINS as light sleep switched on, %lu s ago\n%s", (millis() - s_pins_asleep_at) / 1000,
+    if (!s_pins_asleep_at) { VCON_PRINTLN("PINS asleep: none yet"); return; }
+    VCON_PRINTF("PINS as light sleep switched on, %lu s ago\n%s", (millis() - s_pins_asleep_at) / 1000,
                   s_pins_asleep);
   } else {
     static char now[2600];
     pins_dump(now, sizeof(now));
-    Serial.printf("PINS now\n%s", now);
+    VCON_PRINTF("PINS now\n%s", now);
   }
-  Serial.println("END");
+  VCON_PRINTLN("END");
 }
 #endif
 
@@ -621,7 +622,7 @@ static void watch_task(void*) {
     if (g_loops != seen) { seen = g_loops; same_since = millis(); continue; }
     unsigned long s = (millis() - same_since) / 1000;
 #ifdef TDECK_SHOT
-    if (s >= 3) Serial.printf("WATCH main loop stuck %lu s at: %s\n", s, (const char*)g_where);
+    if (s >= 3) VCON_PRINTF("WATCH main loop stuck %lu s at: %s\n", s, (const char*)g_where);
 #endif
 #ifdef VESPER_PM
     if (s >= FREEZE_S) { s_froze_by = 1; Serial.flush(); abort(); }
@@ -648,27 +649,27 @@ extern "C" void tdeck_mem_report(const char* when, bool startup) {
   static const char* const RST[] = {"unknown", "power-on", "external pin", "software", "crash (panic)", "interrupt watchdog",
                                      "task watchdog", "other watchdog", "deep sleep", "brownout", "SDIO", "USB", "JTAG"};
   int rr = (int)esp_reset_reason();
-  Serial.printf("MEM %s (%lu s up; the last restart: %s)\n", when, millis() / 1000, rr >= 0 && rr < (int)(sizeof(RST) / sizeof(RST[0])) ? RST[rr] : "?");
-  Serial.printf("MEM internal: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", in_free / 1024, in_big / 1024,
+  VCON_PRINTF("MEM %s (%lu s up; the last restart: %s)\n", when, millis() / 1000, rr >= 0 && rr < (int)(sizeof(RST) / sizeof(RST[0])) ? RST[rr] : "?");
+  VCON_PRINTF("MEM internal: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", in_free / 1024, in_big / 1024,
                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024, (unsigned)heap_caps_get_total_size(MALLOC_CAP_INTERNAL) / 1024);
-  Serial.printf("MEM DMA-capable: free %u KB, largest block %u KB\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA) / 1024,
+  VCON_PRINTF("MEM DMA-capable: free %u KB, largest block %u KB\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA) / 1024,
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA) / 1024);
-  Serial.printf("MEM PSRAM: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", ps_free / 1024,
+  VCON_PRINTF("MEM PSRAM: free %u KB, largest block %u KB, lowest ever %u KB (of %u KB)\n", ps_free / 1024,
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024, (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024,
                 (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024);
   TaskHandle_t panel = tdeck_panel_task();
-  Serial.printf("MEM stacks never used: main loop %u B, panel sender %u B\n", (unsigned)uxTaskGetStackHighWaterMark(NULL),
+  VCON_PRINTF("MEM stacks never used: main loop %u B, panel sender %u B\n", (unsigned)uxTaskGetStackHighWaterMark(NULL),
                 panel ? (unsigned)uxTaskGetStackHighWaterMark(panel) : 0);
   { extern volatile unsigned long vesper_ble_sent, vesper_ble_dropped, vesper_ble_burst_n, vesper_ble_burst_ms;  // (the generated SerialBLEInterface.cpp)
-    Serial.printf("MEM Bluetooth frames to the phone: %lu sent, %lu dropped (queue full); the last burst %lu frames in %lu ms\n",
+    VCON_PRINTF("MEM Bluetooth frames to the phone: %lu sent, %lu dropped (queue full); the last burst %lu frames in %lu ms\n",
                   vesper_ble_sent, vesper_ble_dropped, vesper_ble_burst_n, vesper_ble_burst_ms); }
-  Serial.printf("MEM CPU now %lu MHz; %lu speed changes so far, the longest %lu us\n", (unsigned long)getCpuFrequencyMhz(), tdeck_cpu_switches, tdeck_cpu_switch_max_us);
+  VCON_PRINTF("MEM CPU now %lu MHz; %lu speed changes so far, the longest %lu us\n", (unsigned long)getCpuFrequencyMhz(), tdeck_cpu_switches, tdeck_cpu_switch_max_us);
   if (startup) { s_mem_boot[0] = in_free; s_mem_boot[1] = in_big; s_mem_boot[2] = ps_free; }
-  else if (s_mem_boot[0]) Serial.printf("MEM at start-up (30 s): internal free %u KB, largest %u KB, PSRAM free %u KB\n", s_mem_boot[0] / 1024, s_mem_boot[1] / 1024, s_mem_boot[2] / 1024);
-  Serial.println("END");
+  else if (s_mem_boot[0]) VCON_PRINTF("MEM at start-up (30 s): internal free %u KB, largest %u KB, PSRAM free %u KB\n", s_mem_boot[0] / 1024, s_mem_boot[1] / 1024, s_mem_boot[2] / 1024);
+  VCON_PRINTLN("END");
 }
 extern "C" void tdeck_heap_log(const char* stage) {
-  Serial.printf("HEAPLOG %-14s internal free %6u largest %6u lowest %6u\n", stage,
+  VCON_PRINTF("HEAPLOG %-14s internal free %6u largest %6u lowest %6u\n", stage,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
 }
@@ -713,7 +714,7 @@ static bool logTrim(const char* line) {  // the newest LOG_MAX - 1 lines and `li
 
 void TDeckBoard::logEvent(const char* text, const char* extra) {
 #ifdef TDECK_SHOT
-  Serial.printf("EVENT %s%s%s\n", text, extra && *extra ? ": " : "", extra ? extra : "");  // (debug: the event log on USB too)
+  VCON_PRINTF("EVENT %s%s%s\n", text, extra && *extra ? ": " : "", extra ? extra : "");  // (debug: the event log on USB too)
 #endif
   uint32_t t = (_rtc && _rtc->timeKnown()) ? _rtc->getCurrentTime() : 0;
   char clean[48];

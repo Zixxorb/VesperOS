@@ -1,3 +1,4 @@
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckKeys.h"
 #include <Arduino.h>
 #include <Wire.h>
@@ -113,7 +114,7 @@ static char keyboardKey() {
     return 0;
   }
 #ifdef TDECK_TOUCH_LOG
-  if (k) Serial.printf("keyboard 0x%02x\n", (uint8_t)k);
+  if (k) VCON_PRINTF("keyboard 0x%02x\n", (uint8_t)k);
 #endif
   switch (k) {
     case '\r': case '\n': return KEY_ENTER;
@@ -140,7 +141,7 @@ char tdeckTakeKey() {
   char k = ballKey();
   if (!k) k = keyboardKey();
 #ifdef TDECK_TOUCH_LOG
-  if (k) Serial.printf("key 0x%02x\n", (uint8_t)k);
+  if (k) VCON_PRINTF("key 0x%02x\n", (uint8_t)k);
 #endif
   return k;
 }

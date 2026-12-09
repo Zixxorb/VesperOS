@@ -368,7 +368,7 @@ class ConversationScreen : public UIScreen {
   void rebuild(SF32Display& d) {
 #ifdef TDECK_SHOT
     unsigned long t0 = millis();
-    struct Done { unsigned long t0; ~Done() { Serial.printf("CONVTIME rebuild %lu ms\n", millis() - t0); } } done{t0};
+    struct Done { unsigned long t0; ~Done() { VCON_PRINTF("CONVTIME rebuild %lu ms\n", millis() - t0); } } done{t0};
 #endif
     _dirty = false;
     _nlines = 0;
@@ -508,7 +508,7 @@ public:
     else { d.setColor(UIColor::primary_txt); d.setCursor(8, 109); d.print(s); }
     if (rem[0]) { d.setColor(left < 10 ? UIColor::warning_txt : UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(120), 109, rem); }
 #ifdef TDECK_SHOT
-    if (g_conv_open_at) { Serial.printf("CONVTIME drawn %lu ms after the tap\n", millis() - g_conv_open_at); g_conv_open_at = 0; }
+    if (g_conv_open_at) { VCON_PRINTF("CONVTIME drawn %lu ms after the tap\n", millis() - g_conv_open_at); g_conv_open_at = 0; }
 #endif
     return 500;
   }
@@ -652,7 +652,7 @@ void UITask::openConversation(int ci, bool from_home) {
   if (ci < 0 || !s_convs || !s_convs[ci].used) return;
 #ifdef TDECK_SHOT
   g_conv_open_at = millis();
-  Serial.printf("CONVTIME open (unread %d, %d records)\n", s_convs[ci].unread, s_convs[ci].count);
+  VCON_PRINTF("CONVTIME open (unread %d, %d records)\n", s_convs[ci].unread, s_convs[ci].count);
 #endif
   _conv_from_home = from_home;
   if (!conv_screen) conv_screen = new ConversationScreen(this);

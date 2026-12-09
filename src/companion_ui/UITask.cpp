@@ -31,6 +31,7 @@
 // gestures (down: power menu, up: page menu, right: back), Settings (brightness, timeout,
 // always-on, night dim, theme, clock & time zone, motion, alerts, sound, Bluetooth, logs,
 // power), Bot page (auto-reply), radio editor, About, battery warnings, burn-in care, message chimes.
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "UITask.h"
 #include "SF32Display.h"
 #include "SF32TouchInput.h"
@@ -745,7 +746,7 @@ extern "C" volatile const char* g_where;
 extern "C" volatile uint32_t g_loops;
 #endif
 #ifdef TDECK_SHOT  // debug: what holds the main loop up (a step over 300 ms, the gap between passes)
-  #define STALL_T(name, call) { g_where = name; unsigned long _t = millis(); call; unsigned long _d = millis() - _t; if (_d > 50) Serial.printf("STALL %s %lu ms\n", name, _d); g_where = "ui"; }
+  #define STALL_T(name, call) { g_where = name; unsigned long _t = millis(); call; unsigned long _d = millis() - _t; if (_d > 50) VCON_PRINTF("STALL %s %lu ms\n", name, _d); g_where = "ui"; }
 #elif defined(TDECK_WATCH)
   #define STALL_T(name, call) { g_where = name; call; g_where = "ui"; }
 #else
@@ -772,7 +773,7 @@ void UITask::loop() {
   }
 #endif
 #ifdef TDECK_SHOT
-  { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 150) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
+  { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 150) VCON_PRINTF("STALL between passes %lu ms\n", now - last); last = now; }
 #endif
 #ifdef TDECK_WATCH
   g_loops++;
@@ -1404,15 +1405,15 @@ void UITask::loop() {
         last = ft0; n++;
         if (!since) since = millis();
         if (millis() - since >= 2000) {
-          if (sf32_frame_log) Serial.printf("FRAMET %d render %lu rest %lu gap %lu us | a frame: ui (not drawing) %lu, outside ui %lu us, %lu passes\n", n, acc[0] / n, acc[1] / n, acc[2] / n,
+          if (sf32_frame_log) VCON_PRINTF("FRAMET %d render %lu rest %lu gap %lu us | a frame: ui (not drawing) %lu, outside ui %lu us, %lu passes\n", n, acc[0] / n, acc[1] / n, acc[2] / n,
                         (s_ui_in - s_render_us) / n, s_ui_out / n, s_ui_passes / n);
           s_ui_in = s_ui_out = s_render_us = s_ui_passes = 0;
 #ifdef VESPER_TDECK
-          if (sf32_frame_log) Serial.printf("FRAMEB board %lu: touch %lu keys %lu serial %lu wait %lu us\n", tdeck_prof[4] / n, tdeck_prof[0] / n, tdeck_prof[1] / n, tdeck_prof[2] / n, tdeck_prof[3] / n);
+          if (sf32_frame_log) VCON_PRINTF("FRAMEB board %lu: touch %lu keys %lu serial %lu wait %lu us\n", tdeck_prof[4] / n, tdeck_prof[0] / n, tdeck_prof[1] / n, tdeck_prof[2] / n, tdeck_prof[3] / n);
           for (int q = 0; q < 5; q++) tdeck_prof[q] = 0;
-          if (sf32_frame_log && sf32_diff_frames) Serial.printf("FRAMED %lu frames compared: %lu us, %lu of 240 rows sent\n", sf32_diff_frames, sf32_diff_us / sf32_diff_frames, sf32_diff_rows / sf32_diff_frames);
+          if (sf32_frame_log && sf32_diff_frames) VCON_PRINTF("FRAMED %lu frames compared: %lu us, %lu of 240 rows sent\n", sf32_diff_frames, sf32_diff_us / sf32_diff_frames, sf32_diff_rows / sf32_diff_frames);
           sf32_diff_us = sf32_diff_rows = sf32_diff_frames = 0;
-          if (sf32_frame_log) Serial.printf("FRAMEP a frame: clear %lu text %lu end %lu rects %lu us\n", sf32_prim_us[4] / n, sf32_prim_us[5] / n, sf32_prim_us[6] / n, sf32_prim_us[7] / n);
+          if (sf32_frame_log) VCON_PRINTF("FRAMEP a frame: clear %lu text %lu end %lu rects %lu us\n", sf32_prim_us[4] / n, sf32_prim_us[5] / n, sf32_prim_us[6] / n, sf32_prim_us[7] / n);
           for (int q = 4; q < 8; q++) sf32_prim_us[q] = 0;
 #endif
           n = 0; since = millis(); acc[0] = acc[1] = acc[2] = 0;

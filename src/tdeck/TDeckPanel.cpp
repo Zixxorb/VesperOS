@@ -3,6 +3,7 @@
 // Every send is synchronous, from the main loop only, so it never collides with the radio
 // (RadioLib uses the same bus from the same loop). Backlight: an AW9364 on GPIO42, 16 levels
 // set by counting pulses.
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include <Arduino.h>
 #include <SPI.h>
 #include "compat/rtdevice.h"
@@ -118,13 +119,13 @@ void tdeck_panel_log_start() {
 }
 void tdeck_panel_log_dump() {  // "PLOG n", then a line per op, then "END"
   s_plog_on = false;
-  Serial.printf("PLOG %d\n", s_plog_n);
+  VCON_PRINTF("PLOG %d\n", s_plog_n);
   for (int i = 0; i < s_plog_n; i++) {
     const PanelOp& o = s_plog[i];
-    Serial.printf("%c %lu %lu %u %u %u %u %lx %u\n", o.op, (unsigned long)o.t0, (unsigned long)o.t1, o.x0, o.y0, o.x1, o.y1,
+    VCON_PRINTF("%c %lu %lu %u %u %u %u %lx %u\n", o.op, (unsigned long)o.t0, (unsigned long)o.t1, o.x0, o.y0, o.x1, o.y1,
                   (unsigned long)o.ptr, o.v);
   }
-  Serial.println("END");
+  VCON_PRINTLN("END");
 }
 #define PLOG(op, x0, y0, x1, y1, ptr, v, t0) plog(op, x0, y0, x1, y1, ptr, v, t0)
 #else
@@ -235,14 +236,14 @@ extern "C" void tdeck_panel_verify(uint32_t hz, int rounds) {
     if (s_pv_off < 0) {  // (calibrating: the offset where the read matches)
       int best = 1 << 30;
       for (int off = 0; off <= 31; off++) { int b = pv_bad(bits, off, pat, N); if (b < best) { best = b; s_pv_off = off; } }
-      Serial.printf("PVERIFY calibrated: offset %d, %d of %d differ\n", s_pv_off, best, N);
+      VCON_PRINTF("PVERIFY calibrated: offset %d, %d of %d differ\n", s_pv_off, best, N);
     }
     bad_total += pv_bad(bits, s_pv_off, pat, N);
     tdeck_panel_touched = true;
     px += N;
   }
-  Serial.printf("PVERIFY %lu Hz: %d of %d pixels differ\n", (unsigned long)hz, bad_total, px);
-  Serial.println("END");
+  VCON_PRINTF("PVERIFY %lu Hz: %d of %d pixels differ\n", (unsigned long)hz, bad_total, px);
+  VCON_PRINTLN("END");
 }
 extern "C" void tdeck_panel_set_hz(uint32_t hz) { s_spi_hz = hz; }
 // debug: does the panel hold the frame the UI thinks is on it? (remote.py pcompare) Rows read
@@ -252,8 +253,8 @@ extern "C" void tdeck_panel_compare() {
   PanelLock lock;
   const int N = 48, NB = 32 + N * 24;
   static uint8_t bits[32 + 48 * 24];
-  if (s_pv_off < 0) { Serial.println("PCOMPARE: run pverify 40000000 1 first (calibrates the read)"); Serial.println("END"); return; }
-  if (s_scroll) { Serial.println("PCOMPARE: the panel is scrolled (a slide): try again"); Serial.println("END"); return; }
+  if (s_pv_off < 0) { VCON_PRINTLN("PCOMPARE: run pverify 40000000 1 first (calibrates the read)"); VCON_PRINTLN("END"); return; }
+  if (s_scroll) { VCON_PRINTLN("PCOMPARE: the panel is scrolled (a slide): try again"); VCON_PRINTLN("END"); return; }
   const int ROWS[] = {12, 60, 120, 180, 228}, XS[] = {0, TFT_W - N};
   int bad = 0, px = 0;
   for (int ry : ROWS) for (int x0 : XS) {
@@ -284,12 +285,12 @@ extern "C" void tdeck_panel_compare() {
     spiAttachMOSI(tdeck_spi.bus(), P_LORA_MOSI);
     tdeck_spi.endTransaction();
     int b = pv_bad(bits, s_pv_off, want, N);
-    if (b) Serial.printf("PCOMPARE row %d x %d: %d of %d differ\n", ry, x0, b, N);
+    if (b) VCON_PRINTF("PCOMPARE row %d x %d: %d of %d differ\n", ry, x0, b, N);
     bad += b;
     px += N;
   }
-  Serial.printf("PCOMPARE %d of %d pixels differ\n", bad, px);
-  Serial.println("END");
+  VCON_PRINTF("PCOMPARE %d of %d pixels differ\n", bad, px);
+  VCON_PRINTLN("END");
 }  // (debug: try a clock for everything)
 #endif
 // The line being refreshed: 1..~325, held at 1 in the gap between frames (~1.4 ms; a frame is
@@ -345,11 +346,11 @@ void tdeck_panel_scroll_test(int n) {
 }
 void tdeck_panel_madctl(uint8_t m) { s_madctl = m; command(0x36, &s_madctl, 1); tdeck_panel_touched = true; }  // remote.py madctl 0x60/0x70
 void tdeck_panel_scan_test() {
-  Serial.printf("SCAN id04 %06lx st09 %06lx madctl0b %06lx\n", (unsigned long)read_reg_raw(0x04), (unsigned long)read_reg_raw(0x09), (unsigned long)read_reg_raw(0x0B));  // remote.py scantest: 60 readings with their times
+  VCON_PRINTF("SCAN id04 %06lx st09 %06lx madctl0b %06lx\n", (unsigned long)read_reg_raw(0x04), (unsigned long)read_reg_raw(0x09), (unsigned long)read_reg_raw(0x0B));  // remote.py scantest: 60 readings with their times
   uint32_t t[60], v[60];
   for (int i = 0; i < 60; i++) { t[i] = micros(); v[i] = read_scan_raw(); delayMicroseconds(400); }
-  for (int i = 0; i < 60; i++) Serial.printf("SCAN %lu %06lx\n", (unsigned long)(t[i] - t[0]), (unsigned long)v[i]);
-  Serial.println("END");
+  for (int i = 0; i < 60; i++) VCON_PRINTF("SCAN %lu %06lx\n", (unsigned long)(t[i] - t[0]), (unsigned long)v[i]);
+  VCON_PRINTLN("END");
 }
 #endif
 extern "C" void tdeck_panel_reveal(bool on) { s_reveal = on; }
@@ -525,7 +526,7 @@ extern "C" void tdeck_panel_prep_wait() {
   for (int waited = 0; xSemaphoreTake(s_prep_done, pdMS_TO_TICKS(500)) != pdTRUE; ) {
     waited += 500;
 #ifdef TDECK_SHOT
-    Serial.printf("panel: still waiting for the cleared buffer, %d ms\n", waited);
+    VCON_PRINTF("panel: still waiting for the cleared buffer, %d ms\n", waited);
 #endif
   }
 }

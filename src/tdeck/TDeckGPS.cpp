@@ -1,4 +1,5 @@
 // The T-Deck Plus's GPS (u-blox MIA-M10Q): see TDeckGPS.h.
+#include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckGPS.h"
 #include <SPIFFS.h>  // (LittleFS: tdeck_platform.h)
 #include "target.h"
@@ -24,7 +25,7 @@ static void gpsNoSleep(bool hold) {
 #define FIX_KEEP_MS  (10UL * 60 * 1000)  // a fix this old still goes in adverts (none since: the last one)
 
 #ifdef TDECK_SHOT
-  #define GPS_LOG(...) Serial.printf(__VA_ARGS__)
+  #define GPS_LOG(...) VCON_PRINTF(__VA_ARGS__)
 #else
   #define GPS_LOG(...)
 #endif
@@ -309,9 +310,9 @@ void TDeckGPS::loop() {
         un++;
         if (un == 6) ulen = u[4] | (u[5] << 8);
         if (un >= 6 && un == 8 + ulen) {
-          Serial.printf("GPSUBX %02x %02x len %d:", u[2], u[3], ulen);
-          for (int i = 0; i < ulen && 6 + i < (int)sizeof(u) - 2; i++) Serial.printf(" %02x", u[6 + i]);
-          Serial.println();
+          VCON_PRINTF("GPSUBX %02x %02x len %d:", u[2], u[3], ulen);
+          for (int i = 0; i < ulen && 6 + i < (int)sizeof(u) - 2; i++) VCON_PRINTF(" %02x", u[6 + i]);
+          VCON_PRINTLN();
           un = 0;
         }
         if (un > 8 + 512) un = 0;
