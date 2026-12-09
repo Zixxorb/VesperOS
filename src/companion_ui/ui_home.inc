@@ -464,6 +464,36 @@ class HomeScreen : public UIScreen {
     d.drawTextCentered(UI_CX, 82, tmp);
   }
 
+  // The Magic circle and Elemental faces (ui_faces.inc): the circle, then the time in the middle,
+  // the date under it (Elemental: and the hour's element). Moving: ~12 frames a second.
+  int drawCircleFace(DisplayDriver& d, uint32_t now, bool elemental) {
+    unsigned long t0 = millis();
+    SF32Display& sd = (SF32Display&)d;
+    struct tm tm;
+    localTm(_task, now, tm);
+    const float cx = UI_CX, cy = 70, R = 46;
+    FaceTime ft = {tm.tm_hour, tm.tm_min, tm.tm_sec, (uint32_t)t0, g_face_motion == 1};
+    DisplayCanvas c{sd};
+    if (elemental) drawElemental(c, cx, cy, R, ft, THEME_ACCENT);
+    else drawMagicCircle(c, cx, cy, R, ft);
+    char hm[8], ampm[4], tmp[24];
+    formatTime(now, hm, ampm);
+    d.setTextSize(3);
+    d.setColor(UIColor::primary_txt);
+    d.drawTextCentered(UI_CX, 58, hm);
+    dateText(tmp, tm, true);
+    if (ampm[0]) { strcat(tmp, " "); strcat(tmp, ampm); }
+    d.setTextSize(1);
+    d.setColor(UIColor::secondary_txt);
+    d.drawTextCentered(UI_CX, 83, tmp);
+    if (elemental) {
+      int e = elementNow(tm.tm_hour);
+      d.setColor(ELEM_COL[e]);
+      d.drawTextCentered(UI_CX, 46, ELEM_NAME[e]);
+    }
+    return petDelay(t0, 80);
+  }
+
   // which pages are shown (Settings > Pages); the clock always is
   bool pageVisible(int p) const {
     if (page_order.retired & (1u << p)) return false;
@@ -604,6 +634,7 @@ public:
       else if (face == 3) drawInfoFace(display, now);
       else if (face == 4) drawColorFace(display, now);
       else if (face == 6) { int ms = drawStarlitFace(display, now); drawPageDots(display); return ms; }
+      else if (face == 7 || face == 8) { int ms = drawCircleFace(display, now, face == 8); drawPageDots(display); return ms; }
       else drawSunFace(display, now);
       drawPageDots(display);
       int to_minute = (int)(60 - now % 60) * 1000 + 50;

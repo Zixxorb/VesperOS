@@ -225,7 +225,7 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.theme >= NUM_THEMES) _ui_prefs.theme = 0;
   if (_ui_prefs.glass_theme >= NUM_THEMES) _ui_prefs.glass_theme = 0;
   _ui_prefs.glass = _ui_prefs.glass ? 1 : 0;
-  if (_ui_prefs.glass_bg >= 5) _ui_prefs.glass_bg = 0;
+  if (_ui_prefs.glass_bg >= 6) _ui_prefs.glass_bg = 0;
   _ui_prefs.batt_colors = _ui_prefs.batt_colors ? 1 : 0;
   _ui_prefs.batt_icon = _ui_prefs.batt_icon ? 1 : 0;
   _ui_prefs.tap_wake = _ui_prefs.tap_wake ? 1 : 0;

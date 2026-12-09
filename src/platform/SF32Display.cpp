@@ -450,6 +450,64 @@ static void glass_petals(const float unit[][3]) {
   }
 }
 
+// Arcane (Backdrop 5, made for the Magic theme): a dusk glow from the top, one faint circle of
+// light (two rings, small marks: no symbols), and sparkles: soft points, the larger ones with a
+// short four-way glint. Still, fixed, kept faint for the frosted panes' text (as Petals).
+static void glass_blend(int x, int y, const float* col, float a) {
+  if (x < 0 || y < 0 || x >= PANEL_W || y >= PANEL_H || a <= 0) return;
+  uint16_t p = s_wall[y * PANEL_W + x];
+  int c0[3] = {(p >> 11) << 3, ((p >> 5) & 0x3F) << 2, (p & 0x1F) << 3}, out[3];
+  if (a > 1) a = 1;
+  for (int k = 0; k < 3; k++) out[k] = (int)(c0[k] + (col[k] - c0[k]) * a);
+  s_wall[y * PANEL_W + x] = glass_pixel(x, y, out[0], out[1], out[2]);
+}
+static void glass_arcane(const float unit[][3]) {
+  const float sc = PANEL_W / 400.0f;
+  // the circle: centred a little low, two thin rings and 36 short marks between them
+  float cx = PANEL_W * 0.5f, cy = PANEL_H * 0.56f, r1 = PANEL_H * 0.40f, r2 = r1 - 9 * sc;
+  float ring[3];
+  for (int k = 0; k < 3; k++) ring[k] = unit[0][k] * 0.6f + 255 * 0.15f;
+  for (int y = 0; y < PANEL_H; y++) {
+    for (int x = 0; x < PANEL_W; x++) {
+      float dx = x - cx, dy = y - cy, d = sqrtf(dx * dx + dy * dy);
+      float a = 0;
+      float e1 = fabsf(d - r1), e2 = fabsf(d - r2);
+      if (e1 < 1.5f * sc) a = fmaxf(a, 0.16f * (1 - e1 / (1.5f * sc)));
+      if (e2 < 1.0f * sc) a = fmaxf(a, 0.12f * (1 - e2 / (1.0f * sc)));
+      if (d > r2 && d < r1) {  // the marks
+        float ang = atan2f(dy, dx), seg = 6.2831853f / 36;
+        float off = fabsf(fmodf(ang + 6.2831853f, seg) - seg / 2) * d;  // px from the mark's centre line
+        if (off < 1.0f * sc) a = fmaxf(a, 0.10f * (1 - off / (1.0f * sc)));
+      }
+      if (a > 0) glass_blend(x, y, ring, a);
+    }
+  }
+  // sparkles
+  uint32_t seed = 0xA7C4E5u;
+  auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0f; };
+  for (int n = 0; n < 70; n++) {
+    float x0 = rnd() * PANEL_W, y0 = rnd() * PANEL_H, depth = rnd();
+    const float* col = unit[n % 4 == 3 ? 1 : 0];  // mostly the theme's hue, some its neighbour (Magic: cyan-ish)
+    float c[3];
+    for (int k = 0; k < 3; k++) c[k] = col[k] * 0.5f + 255 * 0.5f;
+    float rad = (0.8f + 1.6f * depth) * sc, peak = 0.25f + 0.35f * depth;
+    int R = (int)(rad * 3) + 2;
+    for (int y = (int)y0 - R; y <= (int)y0 + R; y++)
+      for (int x = (int)x0 - R; x <= (int)x0 + R; x++) {
+        float dx = x - x0, dy = y - y0, d2 = (dx * dx + dy * dy) / (rad * rad);
+        glass_blend(x, y, c, peak * expf(-d2));
+      }
+    if (depth > 0.7f) {  // a glint: short soft rays left, right, up and down
+      int L = (int)(rad * 5);
+      for (int i = -L; i <= L; i++) {
+        float f = peak * 0.6f * (1 - fabsf((float)i) / (L + 1));
+        glass_blend((int)x0 + i, (int)y0, c, f);
+        glass_blend((int)x0, (int)y0 + i, c, f);
+      }
+    }
+  }
+}
+
 static void glass_build() {
 #ifdef VESPER_TDECK
   s_wall_gen++;
@@ -487,7 +545,10 @@ static void glass_build() {
         *w++ = UIColor::window_bkg;
         continue;
       }
-      if (s_glass_bg == 4) {  // Petals: a dark base with two soft glows (the petals go on after)
+      if (s_glass_bg == 5) {  // Arcane: dusk from the top (the circle and sparkles go on after)
+        float t = (float)y / PANEL_H, g = (1 - t) * (1 - t);
+        for (int k = 0; k < 3; k++) px[k] = base[k] * fade + unit[0][k] * 0.16f * g + unit[2][k] * 0.05f * t;
+      } else if (s_glass_bg == 4) {  // Petals: a dark base with two soft glows (the petals go on after)
         float gx = x - PANEL_W * 0.22f, gy = y - PANEL_H * 0.12f, hx = x - PANEL_W * 0.85f, hy = y - PANEL_H * 0.9f;
         float g1 = 1 / (1 + (gx * gx + gy * gy) / (PANEL_W * PANEL_W * 0.12f));
         float g2 = 1 / (1 + (hx * hx + hy * hy) / (PANEL_W * PANEL_W * 0.08f));
@@ -523,6 +584,7 @@ static void glass_build() {
   }
 
   if (s_glass_bg == 4) glass_petals(unit);
+  if (s_glass_bg == 5) glass_arcane(unit);
 
   // Frost: the wallpaper itself, blurred, with a veil of light over it. Averaged down to the
   // grid, blurred there (about 20 px across), then smoothed back up.

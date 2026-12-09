@@ -161,6 +161,7 @@ public:
 #include "ui_events.inc"  // the Starlit's random events: a roll you can see, the journal (both boards)
 #include "ui_meet.inc"  // Starlits meeting: a zero-hop hello between nearby Vesper boards
 
+#include "ui_faces.inc"  // the Magic circle and Elemental clock faces (drawn through a canvas: PC previews too)
 #include "ui_home.inc"  // HomeScreen: the pages (clock, status, heard, radio, bluetooth, advert, discover, power)
 
 class MsgPreviewScreen : public UIScreen {
@@ -391,6 +392,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   radio_driver.raw_tap = echoRawTap;    // SF32: heard repeats / resend
   channel_mutes.begin();                // SF32: muted channels
   spam_filter.begin();                  // Settings > Spam filter (ui_spam.inc)
+  faceMotionLoad();                     // Clock > Motion (ui_faces.inc)
   hash_sizes.begin();                   // SF32: read now, not first from a mesh hook with the screen off
   today_finds.begin();
   s_finds_ui = this;

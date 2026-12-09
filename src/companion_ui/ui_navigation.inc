@@ -202,8 +202,8 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Style", ACT_THEME_STYLE, _ui_prefs.glass ? "Glass" : "Normal");
     m->add("Color", ACT_THEME, THEMES[themeIndex()].name);  // each style keeps its own
     if (_ui_prefs.glass) {
-      static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None", "Petals"};
-      m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 5]);
+      static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None", "Petals", "Arcane"};
+      m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 6]);
 #ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
       m->add("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light ? "On" : "Off");  // a glint that follows the tilt
 #endif
@@ -387,6 +387,7 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_TIME) {
     m->begin("Clock");
     m->add("Face", ACT_CLOCK_FACE, CLOCK_FACE_NAMES[_ui_prefs.clock_face % NUM_CLOCK_FACES]);
+    if (_ui_prefs.clock_face % NUM_CLOCK_FACES >= 7) m->add("Motion", ACT_FACE_MOTION, g_face_motion ? "Full" : "Gentle");  // the circle faces' (ui_faces.inc)
     int tz = _node_prefs->tz_offset;
     if (tz == 0) strcpy(tmp, "UTC"); else sprintf(tmp, "UTC%+d", tz);
     m->add("Zone", ACT_SET_TZ, tmp);  // time zone (short: "Time zone" + "UTC+10" scrolls)
@@ -487,6 +488,7 @@ void UITask::menuAction(uint8_t action) {
     case ACT_CLOSE: closeMenu(); break;
     case ACT_MENU_BACK: goBack(); break;
     case ACT_SPAM_MENU: openMenu(MENU_SPAM); break;
+    case ACT_FACE_MOTION: g_face_motion = !g_face_motion; faceMotionSave(); openMenu(_menu_kind); break;
     case ACT_SPAM_HIDE: closeMenu(); spamHideSender(); break;  // the message view's menu
     case ACT_SCREEN_OFF: screenOff(); break;
 #ifdef SF32_UI_TEST  // scripted test builds (SF32_UI_DEMO): never power off / reboot by a stray tap
@@ -662,9 +664,9 @@ void UITask::menuAction(uint8_t action) {
     case ACT_THEME: openTheme(); break;
     case ACT_THEME_MENU: openMenu(MENU_THEME); break;
     case ACT_THEME_BG:
-      {  // Aurora, Dunes, Blend, Petals, None (Petals: 4, added 2026-12-09; None stays last)
-        static const uint8_t NEXT[5] = {1, 2, 4, 0, 3};
-        _ui_prefs.glass_bg = NEXT[_ui_prefs.glass_bg % 5];
+      {  // Aurora, Dunes, Blend, Petals, Arcane, None (Petals 4, Arcane 5: 2026-12-09; None stays last)
+        static const uint8_t NEXT[6] = {1, 2, 4, 0, 5, 3};
+        _ui_prefs.glass_bg = NEXT[_ui_prefs.glass_bg % 6];
       }
       applyStyle();
       saveUIPrefs();

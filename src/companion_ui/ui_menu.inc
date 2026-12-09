@@ -16,7 +16,7 @@ enum MenuAction : uint8_t {
   ACT_REGION_MENU, ACT_REGION_NONE_INFO, ACT_REGION_NONE, ACT_REGION_FIND, ACT_REGION_ADD, ACT_REGION_FORGET,
   ACT_EV_FREQ, ACT_EV_JOURNAL, ACT_EV_SEASONS, ACT_EV_FREE,
   ACT_NODES_CHECK, ACT_BOT_LIMITS,
-  ACT_SPAM_MENU, ACT_SPAM_HIDE,  // (149: the last before ACT_CHAN_MUTE; the spam menus' own rows: ui_spam_menu.inc)
+  ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION,  // (146; ACT_CHAN_MUTE is 150. The spam menus' own rows: ui_spam_menu.inc)
   ACT_CHAN_MUTE = 150,    // + row: Settings > Sound > Channels (UITask::_mute_rows: the channel)
   ACT_ORDER_ROW = 176,    // + row: Settings > Pages > Order
   ACT_PAGE_TOGGLE = 200,  // + page index: Settings > Pages
@@ -25,12 +25,12 @@ enum MenuAction : uint8_t {
   ACT_REGION_USE = 242,   // + known region: Settings > Mesh > Region (ui_regions.inc, REGION_MAX 12)
 };
 
-static_assert(ACT_SPAM_HIDE < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
+static_assert(ACT_FACE_MOTION < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
 static_assert(ACT_STORAGE_CLEAN < ACT_CHAN_MUTE && ACT_CHAN_MUTE + 24 <= ACT_ORDER_ROW && ACT_ORDER_ROW + 24 <= ACT_PAGE_TOGGLE && ACT_PAGE_TOGGLE + 20 <= ACT_WIFI_SAVED && ACT_WIFI_SAVED + 6 <= ACT_WIFI_FOUND && ACT_WIFI_FOUND + 16 <= 256, "menu action ranges overlap");
 #define WIFI_FOUND_ROWS 16
 
-#define NUM_CLOCK_FACES 7
-static const char* const CLOCK_FACE_NAMES[NUM_CLOCK_FACES] = {"Digital", "Analog", "Big", "Info", "Color", "Sun", "Starlit"};
+#define NUM_CLOCK_FACES 9  // (new ones at the end: the saved face is the index)
+static const char* const CLOCK_FACE_NAMES[NUM_CLOCK_FACES] = {"Digital", "Analog", "Big", "Info", "Color", "Sun", "Starlit", "Magic", "Elements"};
 
 // Drag scrolling for lists (logical px): the list follows the finger; a flick keeps it
 // gliding and slowing down. Lists draw into SF32Display's layer once and copy the visible
