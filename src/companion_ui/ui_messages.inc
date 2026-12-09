@@ -566,8 +566,13 @@ static void convDropEmpty(UIScreen* conv_screen) {  // a conversation opened and
 void UITask::openMessages() {
   convsLoad();
   convDropEmpty(conv_screen);
-  ((SF32Display*)_display)->setTransition(curr == conv_screen ? SF32Display::TRANSITION_RIGHT : SF32Display::TRANSITION_LEFT);
+  bool from_conv = curr == conv_screen;
+  UIScreen* ret = _menu_return;  // where Messages was first opened from (Home, a page)
+  ((SF32Display*)_display)->setTransition(from_conv ? SF32Display::TRANSITION_RIGHT : SF32Display::TRANSITION_LEFT);
   openMenu(MENU_MESSAGES);
+  // back from a conversation: Messages' own Back goes where Messages came from, not into the
+  // conversation again (openMenu took the conversation as its return screen: a loop)
+  if (from_conv) _menu_return = (ret && ret != conv_screen) ? ret : home;
 }
 
 void UITask::msgLeaveConv() {
