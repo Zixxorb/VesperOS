@@ -13,6 +13,18 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   (intermittent): suspects, a swipe down while the menu is still sliding open (is `curr` the page
   until the slide ends? then it falls through to quick settings) or a menu scrolled off its top.
   Go over it soon (the user asked).
+- **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
+  clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
+  the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock
+  (offset to ~1 ms; drift from two readings hours apart). Also log each GPS correction's size.
+  (2) T-Deck: keep NTP's fraction: TDeckWifi.cpp's `rtc_clock.setCurrentTime((uint32_t)t)` after
+  SNTP re-sets the clock with tv_usec = 0, dropping up to 1 s. GPS: set from RMC + the module's
+  typical output delay, and correct sub-second (now only at >= 2 s out). (3) SF32: take the time
+  from the user's own T-Deck's adverts (its key only, zero-hop only; ~1 s), which may also pull a
+  fast clock back (phone syncs can't: setCurrentTime never moves back once synced). (4) Compare the
+  sleep clock sources by measured drift: INT_RC (now) vs INT_8MD256. No GPS PPS: the L76K board's
+  J2 pin 1 is PPS, but the Plus main board doesn't route it to a GPIO per LilyGo/Meshtastic pin
+  lists; the user won't open the case to solder. Optional check: watch spare inputs for 1 Hz.
 - **Regions: built 2026-12-01 (both boards), Settings > Mesh > Region.** Checked: every send of
   ours goes through MeshCore's scoped path (messages, SOS, bot, requests; adverts as MeshCore's
   own); the page, Add by name (T-Deck), None, the list; a typed name's key = SHA-256("#name")[:16]
