@@ -43,7 +43,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   11. On the board (after the unplugged run; save data first): DM and #zixx, adverts, discovery,
       the phone app's contact sync, the desktop app over PC link, regions, prefs kept (time zone),
       tdeck_pm's data partition intact.
-  Could use (not planned): a custom Bluetooth name (1.19's ble_name); half-hour time zones.
+  12. (the user's picks) A custom Bluetooth name (1.19's ble_name: Settings > Bluetooth; the name
+      the phone sees when pairing) and half-hour time zones (+5:30, +9:30; tz_offset is a float now).
+  The user's decisions (2026-12-09): flash the waiting 1.18 features first and test them, then 1.19
+  on its own; v1.5.0 ships on 1.19 (after it's tested on the T-Deck).
 
 - **Swipe down opening quick settings: fixed 2026-12-09 (shared code, both boards).** Found: a
   conversation (T-Deck; opened from the Messages page's swipe-up menu) had no up/down swipe
