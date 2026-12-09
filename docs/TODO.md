@@ -11,6 +11,14 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   older, 8 lines), typing ignores them, and only the pages and the message view open menus from
   a swipe (any other screen ignores up/down rather than opening quick settings). Still to check on
   the board.
+- **Page menus reworked 2026-12-09 (the user's choices; checked by reading code and measuring
+  labels against both fonts, not yet seen on a screen).** Battery and Advert pages: their settings
+  rows inline (no "X menu" hop); Clock / Bot / Starlit link with "X settings"; Share QR -> Share
+  contact; Nodes: Battery check; Messages page (T-Deck): Mute channels (was 5 steps deep); Radio:
+  advert sends removed; Signal: Ping every; Activity page: Busy -> Airtime, "packets per hour,
+  since restart"; Power page hold: Reboot / Power off again (was opening quick settings). To do
+  after the tdeck-pm run: on the debug build, `wake`, then screenshot every page menu (careful
+  around quick settings: SOS) and send the user one contact sheet to judge by eye.
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock

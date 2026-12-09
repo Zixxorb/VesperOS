@@ -847,19 +847,19 @@ public:
       case HomePage::CLOCK:
         m.begin("Clock");
         if (_task->getUnreadCount() > 0) m.add("Messages", ACT_READ_MSGS);
-        m.add("Share QR", ACT_SHARE_QR);
-        m.add("Clock menu", ACT_TIME_MENU);  // = Settings > Clock (face, zone, format)
+        m.add("Share contact", ACT_SHARE_QR);  // (your contact's QR code)
+        m.add("Clock settings", ACT_TIME_MENU);  // = Settings > Clock (face, zone, format)
         break;
       case HomePage::FIRST:
         m.begin("Status");
         if (_task->getUnreadCount() > 0) m.add("Messages", ACT_READ_MSGS);
-        m.add("Share QR", ACT_SHARE_QR);
+        m.add("Share contact", ACT_SHARE_QR);
         m.add("Bluetooth", ACT_SET_BT, _task->isBluetoothEnabled() ? "On" : "Off");
         m.add("Pair phone", ACT_BT_PAIR);  // (this page shows the pairing PIN: pairing from here too)
         break;
       case HomePage::BATTERY:
         m.begin("Battery");
-        m.add("Battery menu", ACT_BATT_MENU);  // = Settings > Battery (short: longer rows scroll)
+        _task->addBatteryRows(m);  // Settings > Battery's rows, right here (short: no extra hop)
         break;
       case HomePage::BLUETOOTH:
         _task->buildBtMenu(m);  // (= Settings > Bluetooth)
@@ -869,7 +869,7 @@ public:
         m.begin(_page == HomePage::ADVERT ? "Advert" : "Heard");
         m.add("Send nearby", ACT_ADVERT);
         m.add("Send to mesh", ACT_ADVERT_MESH);
-        if (_page == HomePage::ADVERT) m.add("Advert menu", ACT_ADVERTS_MENU);  // = Settings > Adverts (hold, auto)
+        if (_page == HomePage::ADVERT) _task->addAdvertRows(m);  // Settings > Adverts' rows, right here
         break;
 #if UI_DISCOVER_SCREEN
       case HomePage::DISCOVERY:
@@ -881,7 +881,7 @@ public:
       case HomePage::BOT: {
         m.begin("Bot");
         m.add("Auto-reply", ACT_BOT_TOGGLE, _task->uiPrefs().bot_on ? "On" : "Off");  // the page's own toggle
-        m.add("Bot menu", ACT_BOT_MENU);  // = Settings > Bot (DMs, channels)
+        m.add("Bot settings", ACT_BOT_MENU);  // = Settings > Bot (DMs, channels)
         break;
       }
       case HomePage::SIGNAL: {
@@ -907,25 +907,20 @@ public:
         break;  // (advert sends: the Advert and Heard pages' menus)
       case HomePage::NODES:
         m.begin("Nodes");
-        m.add("Ask batteries", ACT_NODES_CHECK);  // each row asked once, 5 s apart (as tapping each). ("Check batteries" scrolled on the SF32)
-        break;
-      case HomePage::ACTIVITY:
-        m.begin("Activity");  // what the page's numbers are (rows that only show)
-        m.add("1 h, 24 h", ACT_INFO, "packets");
-        m.add("Busy", ACT_INFO, "radio in use");
-        m.add("Counted", ACT_INFO, "since start");
+        m.add("Battery check", ACT_NODES_CHECK);  // each row asked once, 5 s apart (as tapping each). ("Check batteries" scrolled on the SF32)
         break;
       case HomePage::GAMES:
         m.begin("Starlit");
         m.add("Play", ACT_PET_PLAY);
         m.add("Friends", ACT_PET_FRIENDS);  // the Starlits of the nodes heard
-        m.add("Starlit menu", ACT_GAMES_MENU);  // the same submenu as Settings > Starlit
+        m.add("Starlit settings", ACT_GAMES_MENU);  // the same submenu as Settings > Starlit
         break;
 #ifdef VESPER_TDECK
       case HomePage::MESSAGES:
         m.begin("Messages");
         m.add("New message", ACT_MSG_NEW);
         m.add("All conversations", ACT_MSGS);
+        m.add("Mute channels", ACT_MUTE_MENU);  // = Settings > Sound > Channels (was 5 steps deep)
         break;
       case HomePage::GPS_PAGE:
         _task->buildGpsMenu(m);  // (on / off, adverts)
@@ -1416,7 +1411,7 @@ public:
       themeCard(display, UI_C3(1), 27, UI_THIRD_W, 28);
       themeLabel(display, UI_C3(1) + 4, 30, "24 h");
       themeCard(display, UI_C3(2), 27, UI_THIRD_W, 28);
-      themeLabel(display, UI_C3(2) + 4, 30, "Busy");
+      themeLabel(display, UI_C3(2) + 4, 30, "Airtime");  // the share of time the radio is receiving or sending
       display.setTextSize(1);
       display.setColor(UIColor::primary_txt);
       sprintf(tmp, "%lu", (unsigned long)mesh_activity.lastHourPackets());
@@ -1435,7 +1430,7 @@ public:
       display.setCursor(UI_C3(2) + 4, 40);
       display.print(tmp);
       themeCard(display, 4, 58, UI_W - 8, 60);
-      themeLabel(display, 8, 61, "packets per hour");
+      themeLabel(display, 8, 61, "packets per hour, since restart");  // (counts are in RAM: they start over at boot)
       drawActivityGraph(display, 10, 73, UI_W - 20, 30);
       next_render = 30000;
     } else if (_page == HomePage::SIGNAL && signal_tester.finder) {

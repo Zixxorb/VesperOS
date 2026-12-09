@@ -264,11 +264,7 @@ void UITask::openMenu(MenuKind kind) {
     return;
   } else if (kind == MENU_ADVERTS) {
     m->begin("Adverts");  // like repeaters: nearby (zero hop) and to the whole mesh (flood)
-    advHoursLabel(tmp, ADV_NEARBY_HOURS[_ui_prefs.adv_nearby % NUM_ADV_NEARBY]);
-    m->add("Nearby", ACT_ADV_NEARBY, tmp);
-    advHoursLabel(tmp, ADV_MESH_HOURS[_ui_prefs.adv_mesh % NUM_ADV_MESH]);
-    m->add("Mesh", ACT_ADV_MESH, tmp);
-    m->add("Hold", ACT_ADV_PAGE_MODE, _ui_prefs.adv_page_mesh ? "Mesh" : "Nearby");  // the Advert page's icon hold
+    addAdvertRows(*m);
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -418,6 +414,18 @@ void UITask::openMenu(MenuKind kind) {
 }
 
 // Bluetooth: Settings > Bluetooth and the Bluetooth page's swipe-up menu (the same rows)
+// Settings > Adverts, also in the Advert page's own menu (swipe up). Labels that still read
+// right beside the page menu's "Send nearby" / "Send to mesh" (measured: "Auto nearby" runs 4 px
+// over on the SF32 only when it says "12 h")
+void UITask::addAdvertRows(MenuScreen& m) {
+  char tmp[8];
+  advHoursLabel(tmp, ADV_NEARBY_HOURS[_ui_prefs.adv_nearby % NUM_ADV_NEARBY]);
+  m.add("Auto nearby", ACT_ADV_NEARBY, tmp);  // sent by itself this often (Off: never)
+  advHoursLabel(tmp, ADV_MESH_HOURS[_ui_prefs.adv_mesh % NUM_ADV_MESH]);
+  m.add("Auto mesh", ACT_ADV_MESH, tmp);
+  m.add("Icon hold", ACT_ADV_PAGE_MODE, _ui_prefs.adv_page_mesh ? "Mesh" : "Nearby");  // what holding the Advert page's icon sends
+}
+
 void UITask::buildBtMenu(MenuScreen& m) {
   m.begin("Bluetooth");
   m.add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
