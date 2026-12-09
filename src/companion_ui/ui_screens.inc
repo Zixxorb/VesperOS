@@ -269,6 +269,7 @@ void UITask::openAbout() {
   setCurrScreen(about_screen);  // _menu_return still says where the menu was opened
 }
 void UITask::closeAbout() {
+  if (_about_to_settings) { _about_to_settings = false; closeToMenu(MENU_SETTINGS); return; }  // Settings > About
   UIScreen* back = _menu_return ? _menu_return : home;
   _menu_return = NULL;
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);

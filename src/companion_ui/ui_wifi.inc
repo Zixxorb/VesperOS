@@ -136,11 +136,11 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
       strftime(tmp, sizeof(tmp), "set %H:%M", &tmv);
     }
     m.add("Clock", ACT_INFO, tmp);
+    sprintf(tmp, "%d saved", tdeck_wifi::count());
+    m.add("Networks", ACT_WIFI_NETS, tmp);  // (first after the status: nothing works until one is added)
     m.add("Clock from Wi-Fi", ACT_WIFI_AUTO, tdeck_wifi::autoSync() ? "On" : "Off");
     m.add("Zone from Wi-Fi", ACT_WIFI_ZONE, tdeck_wifi::autoZone() ? "On" : "Off");  // zone + daylight saving (ip-api.com)
     m.add("Sync now", ACT_WIFI_SYNC, tdeck_wifi::busy() ? "..." : "");
-    sprintf(tmp, "%d saved", tdeck_wifi::count());
-    m.add("Networks", ACT_WIFI_NETS, tmp);
     // remote access over Wi-Fi (TDeckNetRemote): off unless switched on here; while on, how to reach it
     m.add("Remote access", ACT_WIFI_REMOTE, tdeck_remote::on() ? "On" : "Off");
     if (tdeck_remote::on()) {

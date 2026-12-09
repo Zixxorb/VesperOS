@@ -195,6 +195,7 @@ class UITask : public AbstractUITask {
   int _tz_return_kind = 0;
   void goBack();
   UIScreen* _menu_return_theme = NULL;
+  bool _about_to_settings = false;  // About opened from Settings: closing it goes back there
   UIScreen* radio_review = NULL;
   unsigned long _display_off_at = 0;
   void resumeOrReset();

@@ -25,6 +25,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   them); SF32 message view: mark all read needs a 1.2 s hold (was 0.7, beside tap = next). On the
   board: scripted rt swipes + shot on the debug build; open a known DM or #zixx explicitly, never
   step through conversations blind (#emergency).
+  Menu order (2026-12-09, the user's choices): Settings = Screen, Sound, Power, Clock (moved up
+  from Screen), Mesh, Bluetooth, Wi-Fi, GPS, Starlit, SD card, Storage, Logs, About (Back: here).
+  Sound = Volume, Alerts, Muted (was "Channels"), Theme, Direct, Channel, Events, Taps. Mesh:
+  Region before PC link. Wi-Fi: Networks right after the status row. Reboot menu titled
+  "Reboot / off". Default page order (T-Deck Plus): GPS after Radio (a saved order keeps its place).
+  Not done: rows that open a submenu look like toggles (no marker): judge on the screenshot sheet.
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock

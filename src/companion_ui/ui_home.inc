@@ -14,6 +14,7 @@ struct PageOrder {
   uint32_t retired = 0;  // pages no longer in the rotation (bit per HomePage: their menus moved to Settings)
 #ifdef VESPER_TDECK
   int after_status = -1;  // a page put after Status (not at the end) while the saved order doesn't have it
+  int after_radio = -1, radio_page = -1;  // the same, after Radio (the GPS page: not after Power)
 #endif
   void ensure(int count) {
     if (built_for == count) return;  // (once: it reads a file)
@@ -29,13 +30,18 @@ struct PageOrder {
     if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] < count && !have[f.o[i]]) { have[f.o[i]] = true; o[n++] = f.o[i]; }
     for (int p = 0; p < count && n < 24; p++) if (!have[p]) o[n++] = p;
 #ifdef VESPER_TDECK
-    bool saved = false;
-    if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] == after_status) saved = true;
-    int at = pos(after_status), to = pos(1) + 1;
-    if (after_status > 0 && after_status < count && !saved && at > to) {
-      memmove(o + to + 1, o + to, at - to);
-      o[to] = after_status;
-    }
+    auto place = [&](int page, int after) {  // a page the saved order doesn't have: just after `after`
+      if (page <= 0 || page >= count || after < 0) return;
+      bool saved = false;
+      if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] == page) saved = true;
+      int at = pos(page), to = pos(after) + 1;
+      if (!saved && at > to) {
+        memmove(o + to + 1, o + to, at - to);
+        o[to] = page;
+      }
+    };
+    place(after_status, 1);
+    place(after_radio, radio_page);  // (a saved order keeps the user's place for it)
 #endif
   }
   void save() {
@@ -976,6 +982,8 @@ public:
     page_order.retired = 1u << HomePage::BLUETOOTH;
 #ifdef VESPER_TDECK
     page_order.after_status = HomePage::MESSAGES;  // (a major page: near the front, not after Power)
+    page_order.after_radio = HomePage::GPS_PAGE;   // (with the radio pages, not after Power: the user's call, 2026-12-09)
+    page_order.radio_page = HomePage::RADIO;
 #endif
   }
 
