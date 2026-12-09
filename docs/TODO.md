@@ -327,7 +327,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Green / Sakura / Teal / Cyan accents was 1.1-1.9:1. Anime's accent lightened to FF70B8 (4.7:1
   on its cards). Petals made smaller and fainter, its glow softer: grey text on the frosted panes
   went from 2.0-3.3:1 to 3.8-5.3. Open (the user's call): ChattaMesh's accent on its cards is
-  3.6:1 (their mesh's own colours); Rainbow's blue pages: accent on card 3.2:1. Post-run sheet:
+  3.6:1: stays (the user, 2026-12-09: their mesh's colours). Rainbow's blue pages: fixed (less
+  saturated around 245: at least 5:1 on every page). Post-run sheet:
   Anime in Normal style (menus, a Done screen) to see the two-tone band under row labels.
 - **Two new themes (asked 2026-12-04): Sakura and Anime.** Sakura: cherry-blossom pinks on a soft
   dark background, petals in the Glass wallpaper. Anime: a bright, cel-shaded look (bold outlines,

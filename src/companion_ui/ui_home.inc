@@ -1037,7 +1037,10 @@ public:
         n++;
       }
       float hue = 330 + idx * 360.0f / (n ? n : 1);
-      UIColor::corp_blue = hsvColor(hue, 0.7f, 1.0f);   // THEME_ACCENT
+      // (blues and violets, around 245, less saturated: a full blue on its dark card read at 3.2:1;
+      // now at least 5:1 on every page)
+      float hd = fabsf(fmodf(hue - 245.0f + 540.0f, 360.0f) - 180.0f), blue = hd < 55 ? 1 - hd / 55 : 0;
+      UIColor::corp_blue = hsvColor(hue, 0.7f - 0.25f * blue, 1.0f);   // THEME_ACCENT
       UIColor::title_bkg = hsvColor(hue, 0.55f, 0.2f);  // THEME_CARD
       UIColor::popup_bkg = hsvColor(hue, 0.5f, 0.3f);
     }
