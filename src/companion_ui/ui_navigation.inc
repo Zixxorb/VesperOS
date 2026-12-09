@@ -58,19 +58,9 @@ void UITask::openMenu(MenuKind kind) {
   _menu_kind = kind;
   m->setHandle(_menu_depth == 0 && _menu_open_dir == SF32Display::TRANSITION_DOWN);  // came down from the top: swipe up to close
   char tmp[16];
-  if (kind == MENU_POWER) {
-    m->begin("Power");
-    m->add("Flashlight", ACT_FLASHLIGHT);
-    m->add("Screen off", ACT_SCREEN_OFF);
-    m->add("Low power", ACT_LOW_POWER, lowPower() ? "On" : "Off");
-    m->add("Reboot / off", ACT_POWER_OFF_MENU);  // a step away from a stray tap
-    // (Send SOS not right under Low power, a row tapped to toggle: a stray tap there started an SOS countdown)
-    m->add(_sos_state == SOS_ACTIVE ? "SOS active" : "Send SOS", ACT_SOS);  // (on: shows its screen)
-    m->add(_menu_depth > 0 ? "Back" : "Close", _menu_depth > 0 ? ACT_MENU_BACK : ACT_CLOSE);  // (button A users can leave too)
-    m->setSelected(keep_sel);
-    setCurrScreen(menu);
-    return;
-  } else if (kind == MENU_GAMES) {
+  // (MENU_POWER, the old swipe-down Power menu, is quick settings now: openMenu returns into
+  // openQuick before here. Its row builder went 2026-12-09: it couldn't be reached.)
+  if (kind == MENU_GAMES) {
     m->begin("Starlit");
     static const char* const EV_FREQ[4] = {"Off", "Rare", "Normal", "Often"};
     m->add("Events", ACT_EV_FREQ, EV_FREQ[starlit_events.freq() % 4]);  // random events: a roll every 20 / 10 / 5 min of screen time
@@ -413,7 +403,7 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Settings", ACT_SETTINGS);
     m->add("About", ACT_ABOUT);
   }
-  if (kind != MENU_POWER) m->add("Close", ACT_CLOSE);  // the power menu: swipe up closes it
+  m->add("Close", ACT_CLOSE);
   m->setSelected(keep_sel);
   setCurrScreen(menu);
 }
