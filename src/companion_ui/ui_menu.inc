@@ -30,7 +30,7 @@ static_assert(ACT_STORAGE_CLEAN < ACT_CHAN_MUTE && ACT_CHAN_MUTE + 24 <= ACT_ORD
 #define WIFI_FOUND_ROWS 16
 
 #define NUM_CLOCK_FACES 9  // (new ones at the end: the saved face is the index)
-static const char* const CLOCK_FACE_NAMES[NUM_CLOCK_FACES] = {"Digital", "Analog", "Big", "Info", "Color", "Sun", "Starlit", "Magic", "Elements"};
+static const char* const CLOCK_FACE_NAMES[NUM_CLOCK_FACES] = {"Digital", "Analog", "Big", "Info", "Color", "Sun", "Starlit", "Arcane", "Alchemy"};  // (the user's names, 2026-12-09)
 
 // Drag scrolling for lists (logical px): the list follows the finger; a flick keeps it
 // gliding and slowing down. Lists draw into SF32Display's layer once and copy the visible

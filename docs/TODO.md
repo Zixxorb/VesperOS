@@ -332,16 +332,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Anime in Normal style (menus, a Done screen) to see the two-tone band under row labels.
 - **Magic and Alchemy: built 2026-12-09 (both boards), not yet seen on a board.** Themes at the end
   of THEMES (Magic: violet / gold / cyan; Alchemy, elemental: gold on dark stone, fire, earth).
-  Faces 7 "Magic" (a spell circle: rings, invented marks, minute points, hour point, one faint
-  triangle) and 8 "Elements" (fire / water / earth / air triangles on a circle joined by one
+  Faces 7 "Arcane" (a spell circle: rings, invented marks, minute points, hour point, one faint
+  triangle) and 8 "Alchemy" (fire / water / earth / air triangles on a circle joined by one
   square; the circle turns once a day, the hour's element at the top and lit: 00-06 water,
   06-12 air, 12-18 fire, 18-24 earth; element colours fixed, line-work the theme's accent).
   Offered with every theme. Clock > Motion (shown with these faces; /vesper_motion): Gentle
   (slow turn, glow) / Full (counter-turning ring, sparks, a ripple each minute); ~12 fps, screen
   on only; low power uses Digital. Glass Backdrop "Arcane" (glass_bg 5): dusk glow, a faint
   circle, sparkles. Drawing shared with a PC harness (ui_faces.inc, FACE_PREVIEW) for previews.
-  No religious symbols: rings, dots, arcs, single plain polygons only. Names provisional
-  ("Magic", "Elements", "Motion"): asked the user.
+  No religious symbols: rings, dots, arcs, single plain polygons only. Face names (the user's):
+  "Arcane" (face 7) and "Alchemy" (face 8); Clock > Motion as built.
 - **Two new themes (asked 2026-12-04): Sakura and Anime.** Sakura: cherry-blossom pinks on a soft
   dark background, petals in the Glass wallpaper. Anime: a bright, cel-shaded look (bold outlines,
   flat shading, a vivid accent). Original art and colours, nothing taken from a particular show.
