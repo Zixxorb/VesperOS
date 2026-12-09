@@ -399,6 +399,7 @@ void UITask::openMenu(MenuKind kind) {
     if (_menu_return == msg_preview) {
       m->begin("Message");
       m->add("Mark all read", ACT_MSG_CLEAR);
+      m->add("Mute channels", ACT_MUTE_MENU);  // = Settings > Sound > Channels (the SF32 has no Messages page)
     } else {
       ((HomeScreen*)home)->buildContextMenu(*m);
     }
