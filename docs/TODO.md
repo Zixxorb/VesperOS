@@ -4,6 +4,47 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Soon: both boards
 
+- **MeshCore 1.19.0 (released 2026-12-03): the plan (2026-12-09), not started.** Downloaded to
+  `../MeshCore-1.19.0` (a git clone at `companion-v1.19.0`); `../MeshCore-main` (1.18, unchanged)
+  stays for a rollback. Last commit on 1.18: 73c9b13. 301 commits upstream; what matters to us:
+  - Moved / changed: `NodePrefs.h` -> `src/helpers/CompanionNodePrefs.h`, `AbstractUITask.h` ->
+    `src/helpers/ui/`; `MyMesh::Listener` -> `MeshEventListener`; the UI task is declared by
+    target.h / target.cpp now and `begin()` takes more (serial, mesh, BLE PIN, version);
+    `MyMesh` lost `getRecentlyHeard()` (we use it 3 times), `advert()`, `CTL_TYPE_NODE_DISCOVER_*`;
+    `tz_offset` int8 -> float. The repeater / room-server UIs moved (SF32 CI builds those).
+  - Comes with it (no work): received texts checked as UTF-8, a CLI reply overflow, app-sent
+    contact names terminated, empty (all-zero key) contact slots skipped, ACK no-retransmit order,
+    negative channel-text length, NaN radio settings refused, region wildcard filter fix.
+  - Safe: the phone protocol is unchanged (version code 14); contacts / channels files unchanged;
+    prefs.json is text (new keys added; 1.18 reads it back: rollback safe). tdeck-pm: no new
+    SPIFFS / format calls (VESPER_FS_REDIRECT covers it). T-Deck boosted RX gain already on (no
+    power change). Our AUTO_OFF default matches theirs.
+  Steps:
+  1. `lib/MeshCore` -> `../../MeshCore-1.19.0`; `ci/pins.sh` companion-v1.19.0.
+  2. gen_meshcore.py (dry run done: the contact-save, PSRAM, BLE task, RadioLib setFlag patches still
+     match): drop the two moved files from FILES and delete their stale copies from .gen_companion
+     and tdeck/.pio/gen (they'd shadow the new ones); the MyMesh.h anchor moved (savePrefs); put
+     1.18's getRecentlyHeard back (it needs MyMesh's private advert_paths).
+  3. Our UI: includes to the helpers paths; UITask to 1.19's constructor / begin (or keep main.cpp's
+     old lines by a patch if target.h -> UITask.h makes an include loop); MeshEventListener;
+     discover constants ours; tz_offset as float.
+  4. SF32: CommonGpsPrefs.cpp into lib/SConscript's list; repeater / room-server entries to
+     `src/helpers/ui/server` (CI).
+  5. SF32 radio: 1.19 drops packets whose LoRa header says "no CRC" (RadioLibWrapper only); give
+     SF32SX1262Radio::recvRaw the same check (RadioLib reads it from the header register).
+  6. Upstream fixes to our copy of their UI: message previews' hop count (`path_len` has the hash
+     size in its top bits: on the 2-byte-hash ChattaMesh a 2-hop message shows "(66)"; use
+     getPathHashCount; the hash_sizes notes keep path_len), snprintf for the preview's origin.
+  7. ui_regions.inc's "what's sent where" notes: re-check against 1.19's RegionMap change.
+  8. Build all six + CI's repeater / room server; fix what the compiler lists.
+  9. Docs: README badge and clone line, DEVELOPMENT.md, lib/README.md, RELEASE_NOTES, ini comments.
+  10. Later, on its own: RadioLib 7.8.1 (upstream's pin; ours already has what 1.19 calls). TDeckRadio's
+      light sleep leans on RadioLib internals: an unplugged run before and after.
+  11. On the board (after the unplugged run; save data first): DM and #zixx, adverts, discovery,
+      the phone app's contact sync, the desktop app over PC link, regions, prefs kept (time zone),
+      tdeck_pm's data partition intact.
+  Could use (not planned): a custom Bluetooth name (1.19's ble_name); half-hour time zones.
+
 - **Swipe down opening quick settings: fixed 2026-12-09 (shared code, both boards).** Found: a
   conversation (T-Deck; opened from the Messages page's swipe-up menu) had no up/down swipe
   handling, so a swipe down fell through ui_navigation.inc's chain to `openMenu(MENU_POWER)`,
