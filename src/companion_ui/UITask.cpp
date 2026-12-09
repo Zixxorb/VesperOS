@@ -740,10 +740,14 @@ extern "C" unsigned long tdeck_prof[5];
 #endif
 static unsigned long s_ui_in = 0, s_ui_out = 0, s_ui_exit = 0, s_ui_entry = 0, s_ui_passes = 0, s_render_us = 0;  // (debug: FRAMET)
 #endif
-#ifdef TDECK_SHOT  // debug: what holds the main loop up (a step over 300 ms, the gap between passes)
+#ifdef TDECK_WATCH  // the freeze detector (TDeckBoard.cpp): passes counted, where the loop is
 extern "C" volatile const char* g_where;
 extern "C" volatile uint32_t g_loops;
+#endif
+#ifdef TDECK_SHOT  // debug: what holds the main loop up (a step over 300 ms, the gap between passes)
   #define STALL_T(name, call) { g_where = name; unsigned long _t = millis(); call; unsigned long _d = millis() - _t; if (_d > 50) Serial.printf("STALL %s %lu ms\n", name, _d); g_where = "ui"; }
+#elif defined(TDECK_WATCH)
+  #define STALL_T(name, call) { g_where = name; call; g_where = "ui"; }
 #else
   #define STALL_T(name, call) call
 #endif
@@ -751,8 +755,12 @@ void UITask::loop() {
   char c = 0;
 #ifdef TDECK_SHOT
   { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 150) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
+#endif
+#ifdef TDECK_WATCH
   g_loops++;
   g_where = "ui";
+#endif
+#ifdef TDECK_SHOT
   s_ui_entry = micros();
 #ifdef VESPER_TDECK
   { static int glass_seen = -1; if (sf32_glass_force != glass_seen) { glass_seen = sf32_glass_force; applyStyle(); } }
@@ -782,11 +790,11 @@ void UITask::loop() {
   gpsLoop();           // T-Deck Plus: the GPS asleep in low power mode (ui_gps.inc)
   storageLoop();       // T-Deck: Settings > Storage's numbers, as they come in (ui_storage.inc)
 #endif
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "event";
 #endif
   eventLoop();         // SF32: phone and charger sounds (ui_sounds.inc)
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "echo";
 #endif
   echo_tracker.loop(RESEND_TRIES[_ui_prefs.resend % NUM_RESEND]);  // SF32: heard repeats, resend (low power too: SOS turns it on)
@@ -817,7 +825,7 @@ void UITask::loop() {
     _next_refresh = 0;
   }
 #endif
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "sos";
 #endif
   sosLoop();           // SF32
@@ -826,20 +834,20 @@ void UITask::loop() {
     _applied_brightness = -1;
     applyBrightness();
   }
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "batt";
 #endif
   if (batt_history.due()) batt_history.loop(getBattMilliVolts(), board.isExternalPowered());  // SF32
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "activity";
 #endif
   mesh_activity.loop();  // SF32: packet counts per hour (Activity page)
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "advert";
 #endif
   advertLoop();          // SF32: scheduled adverts (Settings > Auto advert)
   if (my_nodes.expire()) _next_refresh = 0;  // SF32: My Nodes: no reply
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "signal";
 #endif
   if (signal_tester.loop(_ui_prefs.sig_interval, (SF32Sound::Volume)_ui_prefs.sound) && curr == home) _next_refresh = 0;
@@ -1176,7 +1184,7 @@ void UITask::loop() {
 #endif
 
 #ifdef VESPER_TDECK  // the T-Deck's trackball rolling and keyboard (src/tdeck/TDeckKeys.cpp)
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "ble";
 #endif
   tdeck_ble.setPin(the_mesh.getBLEPin());  // (the pairing window's real PIN)
@@ -1248,7 +1256,7 @@ void UITask::loop() {
                  (_sos_state == SOS_ACTIVE || _sos_state == SOS_COUNTDOWN ? ST_SOS : 0);
       _display->startFrame();
       ((SF32Display *) _display)->setSquareLayout(true);  // SF32: all screens are full-panel
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "render";
 #endif
       int delay_millis = curr->render(*_display);
@@ -1421,7 +1429,7 @@ void UITask::loop() {
   }
 
 #ifdef PIN_VIBRATION
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "vibration";
 #endif
   vibration.loop();
@@ -1447,8 +1455,10 @@ void UITask::loop() {
     next_batt_chck = millis() + 8000;
   }
 #endif
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "after ui (MeshCore, sensors, board)";
+#endif
+#ifdef TDECK_SHOT
   s_ui_exit = micros();
   s_ui_in += s_ui_exit - s_ui_entry;
 #endif

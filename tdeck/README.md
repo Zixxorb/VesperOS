@@ -253,9 +253,17 @@ main loop while the screen is off:
   CPU stays powered while asleep (see below).
 - **A freeze detector**: if the main loop is stuck for a minute, or the whole chip for 90 seconds
   (the chip's RTC watchdog, which counts while asleep too), it restarts and the event log says
-  "Froze" and where the loop was.
-- `tdeck-pm/build.sh`, `tdeck-pm/flash.sh` (saves the data first, writes the app only). A debug
-  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync [N s]`, `pins [asleep]`).
+  "Froze" and where the loop was. In every tdeck-pm build, not only debug ones. Long jobs that
+  are moving (the Wi-Fi remote's file list: 70 s for 376 files) count as progress.
+- Pins nothing drives with the screen off (the unused mic codec's, MISO) are pulled when sleep
+  switches on, so none floats.
+- `tdeck-pm/build.sh -e tdeck_pm`, `tdeck-pm/flash.sh` (saves the data first, writes the app
+  only). `tdeck_pm_debug` (`ENV=tdeck_pm_debug ./flash.sh`) adds the debug tools (USB commands
+  `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync [N s]`, `pins [asleep]`);
+  `tdeck_pm_crashtest` crashes 10 s in (the rollback test).
+- **Updates** (tested 2026-12-08): over Wi-Fi from the normal firmware to tdeck-pm, confirmed
+  after its trial minute, identity, channels and settings unchanged; and from tdeck-pm to a
+  crashing build, rolled back by itself ("Update rolled back: it crashed").
 - **Status:** the first battery run (2026-12-05) used about half the charge per hour of the normal
   firmware for 6 hours (98 % to 87 %; the normal firmware took ~3 hours to reach the same
   voltage; the GPS found little to do, so a best case), and then **froze**. The likely cause: the

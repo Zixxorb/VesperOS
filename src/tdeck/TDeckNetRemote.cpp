@@ -39,8 +39,12 @@
 extern "C" uint16_t* volatile sf32_shown_fb;      // SF32Display.cpp: the frame on the panel
 extern "C" volatile uint32_t sf32_remote_touch;  // SF32TouchInput.cpp: taken (zeroed) by the UI
 
-#ifdef TDECK_SHOT
-extern "C" volatile const char* g_where;  // (debug: TDeckBoard.cpp's watcher)
+#ifdef TDECK_WATCH
+extern "C" volatile const char* g_where;  // (TDeckBoard.cpp's watcher)
+extern "C" void tdeck_alive();            // a long job moving on: not a stuck main loop
+#define ALIVE() tdeck_alive()
+#else
+#define ALIVE()
 #endif
 
 extern "C" void sf32_sd_routine(const char* text);  // ui_sdcard.inc: an event for the card's log only
@@ -84,7 +88,7 @@ uint32_t minutesLeft() {
 }
 
 static void dropClient() {
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "remote: dropping";
 #endif
 #ifdef TDECK_SHOT
@@ -148,6 +152,7 @@ static bool writeAll(const uint8_t* p, size_t n) {
 
 static bool sendFrame(const void* data, size_t n) {
   if (n > FRAME_MAX || !s_client.connected()) return false;
+  ALIVE();  // (2026-12-08: "ls" of 374 files held the loop over a minute: the freeze detector fired)
   uint8_t iv[12];
   nonce(iv, 1, s_tx_ctr++);
   ChaChaPoly c;
@@ -213,6 +218,7 @@ bool safePath(const char* in, char* out, size_t n) {
 
 // ---- a firmware update ----
 static void otaData(const uint8_t* d, size_t n) {
+  ALIVE();
   if (n > s_ota.left) n = s_ota.left;
   if (Update.write((uint8_t*)d, n) != n) { Update.abort(); s_ota.on = false; sendText("ERR write"); return; }
   s_ota.hash.update(d, n);
@@ -410,7 +416,7 @@ static void authIn() {
   sendText("OK Vesper T-Deck");
 }
 
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   #define CRUMB(x) g_where = x
 #else
   #define CRUMB(x)

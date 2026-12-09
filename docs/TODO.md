@@ -158,8 +158,15 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   switches on: pull-downs on the mic pins, a pull-up on MISO (as SD cards want); checked with
   `pins asleep`. (The test after it: USB stayed dead after sleep on USB until a replug, the PC
   saw the replug but the serial link didn't come back: the known USB flakiness, not the pins.)
-  **Next:** decide whether it replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
-  run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
+  2026-12-08, toward the default: tdeck_pm is now a normal build (debug tools in
+  tdeck_pm_debug; one sdkconfig for both) with the freeze detector in it (TDECK_WATCH). Updates
+  tested: normal firmware to tdeck_pm over Wi-Fi (confirmed, data unchanged); tdeck_pm_debug to
+  tdeck_pm_crashtest (rolled back). Found on the way: the detector killed a Wi-Fi backup (its
+  "ls" of 376 files holds the loop 70 s): frames sent/received now count as progress
+  (tdeck_alive). **Next:** a day unplugged on the normal tdeck_pm build (crossing a daily sync and
+  a backup); if clean, make it the default for v1.5.0: CI (ci/build-tdeck.sh) to build tdeck-pm,
+  with the normal build's bootloader and partition table in tdeck-full.bin, and its licence
+  notices (ESP-IDF built from source). (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:
   /sf32_ui 17 ms, /prefs.json 25 ms, /vm/index 32 ms, a conversation 45 ms). Anything that opens

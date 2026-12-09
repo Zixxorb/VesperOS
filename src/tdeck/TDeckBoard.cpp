@@ -209,24 +209,26 @@ static void waitForEvents(uint32_t ms) {
   }
 }
 
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
 extern "C" volatile const char* g_where;
+#endif
+#ifdef TDECK_SHOT
 extern "C" { unsigned long tdeck_prof[5] = {0, 0, 0, 0, 0}; }  // (debug: FRAMET: touch, keys, the remote's serial, the wait, the board in all)
 #endif
-#if defined(VESPER_PM) && defined(TDECK_SHOT)
+#if defined(VESPER_PM) && defined(TDECK_WATCH)
 static void froze_report(TDeckBoard* b);  // (the freeze detector, below)
 #endif
 void TDeckBoard::loop() {
 #ifdef TDECK_SHOT
   unsigned long pr0 = micros();
 #endif
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "board";
 #endif
   if (!_boot_done) {  // the filesystem is mounted by now (MeshCore's setup())
     _boot_done = true;
     if (_rtc) _rtc->afterSetup();
-#if defined(VESPER_PM) && defined(TDECK_SHOT)
+#if defined(VESPER_PM) && defined(TDECK_WATCH)
     froze_report(this);  // (the freeze detector's note, if it restarted the chip)
 #endif
     // why it started, when that wasn't a normal start: in the event log (Settings > Logs)
@@ -295,14 +297,16 @@ void TDeckBoard::loop() {
   }
   if (phase) return;  // (no pacing: the loop runs flat out, as before)
 #endif
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "board: the loop's wait";
 #endif
   if (sf32_ui_animating) delay(sf32_ui_wait_ms);  // mid-animation: back for its next frame
   else if (sf32_loop_event_ms) waitForEvents(sf32_loop_event_ms);
   else delay(sf32_loop_sleep_ms);  // 4 ms with the screen in use, else 25: the CPU idles meanwhile
-#ifdef TDECK_SHOT
+#ifdef TDECK_WATCH
   g_where = "MeshCore's loop, interfaces (after the board)";
+#endif
+#ifdef TDECK_SHOT
   tdeck_prof[3] += micros() - pr4; tdeck_prof[4] += micros() - pr0;
 #endif
 }
@@ -541,10 +545,14 @@ int TDeckBoard::chipTempC() {
 
 extern "C" __attribute__((weak)) void sf32_sd_event(const char* line) { (void)line; }  // (ui_sdcard.inc)
 
-#ifdef TDECK_SHOT
-// debug: where the main loop is stuck (breadcrumbs, a watcher task printing them when it is)
+#ifdef TDECK_WATCH
+// where the main loop is stuck (breadcrumbs; a watcher task: prints them in debug builds, and
+// with light sleep (tdeck-pm, any build) the freeze detector)
 extern "C" volatile const char* g_where = "start";
 extern "C" volatile uint32_t g_loops = 0;
+// a long job in the main loop still moving (the remote's file list, say): counts as a pass, so
+// the freeze detector (FREEZE_S) only fires on a loop that's really stuck
+extern "C" void tdeck_alive() { g_loops++; }
 #ifdef VESPER_PM
 // The freeze detector (tdeck-pm): 2026-12-05 the board froze on battery, asleep, with nothing in the
 // event log (the task watchdog doesn't watch the main loop, and its clock stops in light sleep).
@@ -612,7 +620,9 @@ static void watch_task(void*) {
 #endif
     if (g_loops != seen) { seen = g_loops; same_since = millis(); continue; }
     unsigned long s = (millis() - same_since) / 1000;
+#ifdef TDECK_SHOT
     if (s >= 3) Serial.printf("WATCH main loop stuck %lu s at: %s\n", s, (const char*)g_where);
+#endif
 #ifdef VESPER_PM
     if (s >= FREEZE_S) { s_froze_by = 1; Serial.flush(); abort(); }
 #endif
@@ -620,9 +630,11 @@ static void watch_task(void*) {
 }
 static TaskHandle_t s_watch = NULL;
 extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch", 2048, NULL, 1, &s_watch, 0); }
-#ifdef VESPER_PM
+#if defined(VESPER_PM) && defined(TDECK_SHOT)
 extern "C" void tdeck_watch_suspend() { if (s_watch) vTaskSuspend(s_watch); }  // (debug: freezetest chip)
 #endif
+#endif  // TDECK_WATCH
+#ifdef TDECK_SHOT
 // debug: free internal RAM at a moment (Wi-Fi needs ~40 KB of it; seen 2026-11-30: 6 KB left)
 // debug: the memory report (remote.py mem; once by itself 30 s after start-up, the figure the
 // release notes quote): internal RAM (what Wi-Fi and Bluetooth need), the DMA-capable part of it,
