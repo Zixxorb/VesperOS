@@ -12,6 +12,9 @@
 //   Words:   a word or phrase anywhere in the text (case ignored). Typed on the T-Deck.
 //   Repeats: the same text again on the same channel within 30 min, whoever sends it (what
 //            catches a sender who keeps renaming). Short texts ("ok", "test") never count.
+// Never hidden, whatever the rules: an SOS (text starting "SOS", or with "SOS!" in it, as Vesper's
+// own and most others' are), anything on a channel named like "emergency", and anything on the
+// channel Settings > SOS sends to (the caller says: `sos_chan`). A distress call must get through.
 // Rules live in /vesper_spam, loaded once at start, written only when they change.
 
 #include <ctype.h>
@@ -27,6 +30,12 @@
 #define SPAM_REPEAT_S   1800
 
 enum SpamWhy : uint8_t { SPAM_NO, SPAM_BLOCKED, SPAM_WORD, SPAM_REPEAT };
+
+static bool spamContains(const char* text, const char* word);
+static bool spamIsSos(const char* text) {
+  while (*text == ' ') text++;
+  return strncasecmp(text, "SOS", 3) == 0 || spamContains(text, "SOS!");
+}
 
 static bool spamLowerEq(char a, char b) { return tolower((unsigned char)a) == tolower((unsigned char)b); }
 
@@ -145,8 +154,8 @@ public:
   void clearHidden() { _hn = 0; }
 
   // a channel message: chan4 = the start of the channel's secret (as the mutes know it)
-  SpamWhy checkChannel(const uint8_t* chan4, const char* chan_name, const char* who, const char* body, uint32_t now) {
-    if (!_d.on) return SPAM_NO;
+  SpamWhy checkChannel(const uint8_t* chan4, const char* chan_name, const char* who, const char* body, uint32_t now, bool sos_chan = false) {
+    if (!_d.on || sos_chan || spamIsSos(body) || (chan_name && spamContains(chan_name, "emergency"))) return SPAM_NO;
     SpamWhy why = SPAM_NO;
     for (int i = 0; i < _d.n_blocks && !why; i++)
       if (!_d.blocks[i].is_key && who && who[0] && spamNameMatch(_d.blocks[i].name, who)) why = SPAM_BLOCKED;
@@ -157,7 +166,7 @@ public:
   }
   // a direct message (key: the sender's public key)
   SpamWhy checkDirect(const uint8_t* key, const char* name, const char* text, uint32_t now) {
-    if (!_d.on) return SPAM_NO;
+    if (!_d.on || spamIsSos(text)) return SPAM_NO;
     SpamWhy why = SPAM_NO;
     for (int i = 0; i < _d.n_blocks && !why; i++) {
       const Block& b = _d.blocks[i];

@@ -103,6 +103,11 @@ void TDeckGPS::saveDelay() {
 // RMC's time (whole seconds): learn the delay (fresh NTP) or set the clock from it
 void TDeckGPS::gpsTime(uint32_t epoch) {
   if (!_burst_mono) return;
+  {  // a gap (the module asleep, duty cycling): older errors don't count with the new ones
+    int64_t m = esp_timer_get_time();
+    if (_last_rmc_mono && m - _last_rmc_mono > 2500000) _err_i = 0;
+    _last_rmc_mono = m;
+  }
   int64_t since = esp_timer_get_time() - _burst_mono;   // this second's first byte, how long ago
   if (since < 0 || since > 900000) return;              // (stale: a burst we missed the start of)
   uint32_t synced = tdeck_wifi::lastSync();

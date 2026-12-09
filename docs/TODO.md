@@ -268,6 +268,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   key: blocks there are by name only (told the user). Rules: /vesper_spam (ui_spam.inc; menus
   ui_spam_menu.inc reuse list codes inside their own menus). Matching tested on the PC. Later:
   Hide sender in the T-Deck's conversation view; an on-board test with a fake channel only.
+  Never hidden (added the same day): SOS texts ("SOS..." / "SOS!"), channels named like
+  "emergency", and the channel Settings > SOS sends to.
 - **Spam filtering (asked 2026-12-05; idea from mcfl.neocities.org/blog/01-block-spam/).** That
   post: UK public-channel spam from one person under changing names; app-side filters (MeshCore
   Open: word filters, hide duplicates, long-press "spam" that hides similar ones and learns; block

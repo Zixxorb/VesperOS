@@ -471,12 +471,13 @@ static void themeEnvelope(DisplayDriver& display, int x, int y, const uint8_t* e
 }
 
 // The Anime theme's cel look (applyTheme sets these): flat two-tone shading on cards (a lighter
-// top band; not in Glass, whose panes are frosted) and bold ink outlines on cards and buttons.
+// top band) and bold ink outlines on cards and buttons. Normal style only: Glass has its own panes.
 static bool g_theme_ink = false;
 static ColorVal g_theme_ink_col = 0, g_theme_cel_hi = 0;
 static void themeInk(DisplayDriver& d, int x, int y, int w, int h, bool shade) {
-  if (!g_theme_ink || w < 6 || h < 4) return;
-  if (shade && !((SF32Display&)d).glassOn()) {
+  // (Glass: panes are frosted and rounded; a square outline would stick out at their corners)
+  if (!g_theme_ink || w < 6 || h < 4 || ((SF32Display&)d).glassOn()) return;
+  if (shade) {
     d.setColor(g_theme_cel_hi);
     d.fillRect(x + 1, y + 1, w - 2, (h - 2) * 2 / 5);
   }

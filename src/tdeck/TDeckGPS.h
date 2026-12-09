@@ -77,7 +77,7 @@ private:
   void gpsTime(uint32_t epoch);
   void loadDelay();
   void saveDelay();
-  int64_t _burst_mono = 0, _burst_wall = 0, _last_byte_mono = 0;
+  int64_t _burst_mono = 0, _burst_wall = 0, _last_byte_mono = 0, _last_rmc_mono = 0;
   int32_t _delay_us = 0, _delay_saved_us = 0, _clock_err_us = 0;
   uint32_t _delay_n = 0, _clock_fixes = 0, _err_i = 0;
   int64_t _errs[3] = {0, 0, 0};

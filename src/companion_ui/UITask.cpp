@@ -586,7 +586,10 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
     const char* body = text;
     const char* sep = strstr(text, ": ");
     if (sep && sep > text && sep - text < (int)sizeof(who)) { memcpy(who, text, sep - text); who[sep - text] = 0; body = sep + 2; }
-    if (spam_filter.checkChannel(channel_details.channel.secret, channel_details.name, who, body, rtc_clock.getCurrentTime())) return;
+    ChannelDetails sos;  // Settings > SOS's channel (0xFF: #emergency, caught by its name): never hidden
+    bool sos_chan = _ui_prefs.sos_chan != 0xFF && the_mesh.getChannel(_ui_prefs.sos_chan, sos) &&
+                    memcmp(sos.channel.secret, channel_details.channel.secret, 16) == 0;
+    if (spam_filter.checkChannel(channel_details.channel.secret, channel_details.name, who, body, rtc_clock.getCurrentTime(), sos_chan)) return;
   }
   uint8_t path_len = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
   // SF32: a muted channel (Settings > Sound > Channels): no sound, no wake, no banner, not unread
