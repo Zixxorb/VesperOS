@@ -202,8 +202,8 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Style", ACT_THEME_STYLE, _ui_prefs.glass ? "Glass" : "Normal");
     m->add("Color", ACT_THEME, THEMES[themeIndex()].name);  // each style keeps its own
     if (_ui_prefs.glass) {
-      static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None"};
-      m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 4]);
+      static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None", "Petals"};
+      m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 5]);
 #ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
       m->add("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light ? "On" : "Off");  // a glint that follows the tilt
 #endif
@@ -662,7 +662,10 @@ void UITask::menuAction(uint8_t action) {
     case ACT_THEME: openTheme(); break;
     case ACT_THEME_MENU: openMenu(MENU_THEME); break;
     case ACT_THEME_BG:
-      _ui_prefs.glass_bg = (_ui_prefs.glass_bg + 1) % 4;
+      {  // Aurora, Dunes, Blend, Petals, None (Petals: 4, added 2026-12-09; None stays last)
+        static const uint8_t NEXT[5] = {1, 2, 4, 0, 3};
+        _ui_prefs.glass_bg = NEXT[_ui_prefs.glass_bg % 5];
+      }
       applyStyle();
       saveUIPrefs();
       openMenu(_menu_kind);
@@ -1157,6 +1160,7 @@ void UITask::handleTouchMenus() {
   else if (curr == about_screen && ((AboutScreen*)about_screen)->scrolls()) ds = &((AboutScreen*)about_screen)->drag();
   else if (curr == logs_screen && !((LogScreen*)logs_screen)->inDetail()) ds = &((LogScreen*)logs_screen)->drag();
   else if (curr == friends_screen && ((FriendsScreen*)friends_screen)->scrolls()) ds = &((FriendsScreen*)friends_screen)->drag();
+  else if (curr == theme_screen && ((ThemeScreen*)theme_screen)->scrolls()) ds = &((ThemeScreen*)theme_screen)->drag();  // (more than 12 themes)
   if (ds) {
     if (touch_input.fingerDown() && touch_input.touchConsumed()) {
       // the touch that opened this menu: it doesn't drag the list as well
@@ -1193,7 +1197,9 @@ void UITask::handleTouchMenus() {
       bool came_down = curr == menu && _menu_open_dir == SF32Display::TRANSITION_DOWN;
       if (g == SF32TouchInput::Gesture::SwipeDown && ds->from_top && !came_down) {
         ds->vel = 0;
-        if (curr == menu) closeMenu(); else if (curr == logs_screen) closeLogs(); else closeAbout();
+        if (curr == menu) closeMenu(); else if (curr == logs_screen) closeLogs(); else if (curr == theme_screen) closeTheme();
+        else if (curr == friends_screen) { if (!((FriendsScreen*)friends_screen)->back()) closeFriends(); }  // (it went to closeAbout)
+        else closeAbout();
       }
       // the power menu came down from the top: pushing it up from its end closes it
       if (g == SF32TouchInput::Gesture::SwipeUp && ds->from_bottom && came_down) {

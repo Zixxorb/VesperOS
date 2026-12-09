@@ -405,6 +405,49 @@ static void frost_region(int x0, int y0, int x1, int y1) {
   }
 }
 
+// Petals (Backdrop 4, made for the Sakura theme): cherry-blossom petals scattered over a soft
+// glow, in the theme's colours made pastel; nearer ones larger and brighter. A fixed arrangement
+// (the same every time), drawn over the wallpaper once, anti-aliased. Still: no animation.
+static void glass_petals(const float unit[][3]) {
+  uint32_t seed = 0x5AC07Au;
+  auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0f; };
+  const float sc = PANEL_W / 400.0f;
+  for (int n = 0; n < 40; n++) {
+    float cx = rnd() * PANEL_W, cy = rnd() * PANEL_H, depth = rnd();
+    float len = (10 + 18 * depth) * sc, wid = len * (0.62f + 0.14f * rnd());
+    float ang = rnd() * 6.2832f, ca = cosf(ang), sa = sinf(ang);
+    const float* col = unit[n % 3 == 2 ? 2 : 0];  // mostly the theme's own hue, some its cooler neighbour (the warmer one looked like autumn leaves)
+    float alpha = 0.4f + 0.5f * depth, light = 0.62f + 0.38f * depth;
+    int r = (int)(len * 0.6f) + 2;
+    for (int y = (int)cy - r; y <= (int)cy + r; y++) {
+      if (y < 0 || y >= PANEL_H) continue;
+      for (int x = (int)cx - r; x <= (int)cx + r; x++) {
+        if (x < 0 || x >= PANEL_W) continue;
+        float dx = x - cx, dy = y - cy;
+        float u = (dx * ca + dy * sa) / len + 0.5f;         // 0: the stem end .. 1: the notched end
+        float v = (-dx * sa + dy * ca) / (wid * 0.5f);      // across: -1 .. 1 at the widest
+        if (u <= 0 || u >= 1) continue;
+        float hw = u < 0.65f ? powf(sinf(3.14159f * powf(u, 1.6f)), 0.6f)            // narrow to the stem
+                             : sqrtf(fmaxf(0.0f, 1 - (u - 0.65f) * (u - 0.65f) / (0.35f * 0.35f)));  // a round end
+        float px_per_v = wid * 0.5f;
+        float cov = fminf(1.0f, fmaxf(0.0f, (hw - fabsf(v)) * px_per_v + 0.5f));
+        if (u > 0.86f) cov *= fminf(1.0f, fmaxf(0.0f, (fabsf(v) - (u - 0.86f) * 2.4f) * px_per_v + 0.5f));  // the notch
+        if (cov <= 0) continue;
+        float shade = light * (0.82f + 0.18f * (1 - fabsf(v)));  // a little lighter down the middle
+        float a = alpha * cov;
+        uint16_t p = s_wall[y * PANEL_W + x];
+        int c0[3] = {(p >> 11) << 3, ((p >> 5) & 0x3F) << 2, (p & 0x1F) << 3};
+        int out[3];
+        for (int k = 0; k < 3; k++) {
+          float c = (col[k] * 0.55f + 255 * 0.45f) * shade;  // pastel
+          out[k] = (int)(c0[k] + (c - c0[k]) * a);
+        }
+        s_wall[y * PANEL_W + x] = glass_pixel(x, y, out[0], out[1], out[2]);
+      }
+    }
+  }
+}
+
 static void glass_build() {
 #ifdef VESPER_TDECK
   s_wall_gen++;
@@ -442,7 +485,12 @@ static void glass_build() {
         *w++ = UIColor::window_bkg;
         continue;
       }
-      if (s_glass_bg == 2) {  // Gradient: corner to corner, through the three colours, darkening
+      if (s_glass_bg == 4) {  // Petals: a dark base with two soft glows (the petals go on after)
+        float gx = x - PANEL_W * 0.22f, gy = y - PANEL_H * 0.12f, hx = x - PANEL_W * 0.85f, hy = y - PANEL_H * 0.9f;
+        float g1 = 1 / (1 + (gx * gx + gy * gy) / (PANEL_W * PANEL_W * 0.12f));
+        float g2 = 1 / (1 + (hx * hx + hy * hy) / (PANEL_W * PANEL_W * 0.08f));
+        for (int k = 0; k < 3; k++) px[k] = base[k] * fade + unit[0][k] * 0.20f * g1 + unit[1][k] * 0.10f * g2;
+      } else if (s_glass_bg == 2) {  // Gradient: corner to corner, through the three colours, darkening
         float t = (x + y) / 958.0f;
         const float* a = t < 0.5f ? unit[0] : unit[1], *b = t < 0.5f ? unit[1] : unit[2];
         float u = t < 0.5f ? t * 2 : t * 2 - 1, v = 0.52f - 0.40f * t;
@@ -471,6 +519,8 @@ static void glass_build() {
       *w++ = glass_pixel(x, y, (int)px[0], (int)px[1], (int)px[2]);
     }
   }
+
+  if (s_glass_bg == 4) glass_petals(unit);
 
   // Frost: the wallpaper itself, blurred, with a veil of light over it. Averaged down to the
   // grid, blurred there (about 20 px across), then smoothed back up.

@@ -28,6 +28,7 @@ static bool inBtn(const Btn& b, int x, int y) {
 static void drawBtn(DisplayDriver& d, const Btn& b, const char* label, int size, bool primary) {
   d.setColor(primary ? THEME_ACCENT : THEME_CARD);
   d.fillRect(b.x, b.y, b.w, b.h);
+  themeInk(d, b.x, b.y, b.w, b.h, !primary);  // (Anime: outlined)
   d.setTextSize(size);
   d.setColor(UIColor::primary_txt);
   d.drawTextCentered(b.x + b.w / 2, b.y + (b.h - 8 * size) / 2, label);

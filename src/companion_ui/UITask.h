@@ -84,7 +84,7 @@ struct SF32UIPrefs {
   uint8_t rotation = 0;        // 0 normal, 1 upside down, 2 auto (by how it's held), 3 turned right, 4 left
   uint8_t glass = 0;           // theme style: 0 normal, 1 glass
   uint8_t glass_theme = 0;     // THEMES[] index used by the glass style (`theme`: the normal style's)
-  uint8_t glass_bg = 0;        // glass background: 0 aurora, 1 dunes, 2 gradient, 3 none
+  uint8_t glass_bg = 0;        // glass background: 0 aurora, 1 dunes, 2 gradient, 3 none, 4 petals
   uint8_t batt_colors = 0;     // battery icon and % in red / yellow / green by charge
   uint8_t batt_icon = 1;       // battery icon beside the %: 0 = the % only
   uint8_t batt_graph = 3;      // Battery page graph: BATT_GRAPH_HOURS index (48 h)

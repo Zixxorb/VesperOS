@@ -313,6 +313,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   debug sdread / radiospi to test the bus. Next try: ESP-IDF's spi_master for the screen *and* the
   card (the bus shared by its own lock), or find what the S3's port keeps between a DMA block and
   the card's next transfer.
+- **Sakura and Anime: built 2026-12-09 (both boards), not yet seen on a board.** At the end of
+  THEMES (saved by index). Sakura: blossom pinks on plum. Anime: magenta on indigo with ink:
+  themeInk (ui_theme.inc) outlines cards and buttons and gives cards a lighter top band (not in
+  Glass). The Color grid scrolls (the user's pick): 4 rows in view, drag / trackball, the
+  current one scrolled into view. Glass Backdrop "Petals" (glass_bg 4; cycle Aurora, Dunes,
+  Blend, Petals, None): a still picture, previewed on the PC from the firmware's code. Also
+  fixed: a swipe down on a scrolling Friends list called closeAbout.
 - **Two new themes (asked 2026-12-04): Sakura and Anime.** Sakura: cherry-blossom pinks on a soft
   dark background, petals in the Glass wallpaper. Anime: a bright, cel-shaded look (bold outlines,
   flat shading, a vivid accent). Original art and colours, nothing taken from a particular show.

@@ -7,7 +7,9 @@
 // bg / text / text2 / warn / good: 0 = the usual (black background, light grey text, amber
 // highlights, teal-green "good");
 // grid: a shorter label for the Color grid when the name doesn't fit its swatch
-struct UITheme { const char* name; ColorVal accent, card; bool rainbow; ColorVal bg, text, text2, warn, good; const char* grid; };
+// ink: the cel look (ui_theme.inc's themeInk: ink outlines, two-tone cards). New themes go at the
+// end: the saved choice is the index.
+struct UITheme { const char* name; ColorVal accent, card; bool rainbow; ColorVal bg, text, text2, warn, good; const char* grid; bool ink; };
 static const UITheme THEMES[] = {
   {"MeshCore", RGB(0x4C, 0x8D, 0xFF), RGB(0x1F, 0x29, 0x37)},
   {"Cyan",     RGB(0x38, 0xBD, 0xF8), RGB(0x14, 0x2A, 0x3A)},
@@ -24,6 +26,15 @@ static const UITheme THEMES[] = {
   {"ChattaMesh", RGB(0x6E, 0x70, 0xE6), RGB(0x22, 0x27, 0x3A), false,
    RGB(0x1A, 0x1D, 0x2C), RGB(0xED, 0xEE, 0xF2), RGB(0x9D, 0xA4, 0xBA), RGB(0xF2, 0xC8, 0x61),
    RGB(0x4F, 0xB8, 0x60), "Chatta"},
+  // (asked 2026-12-04; original colours) Sakura: cherry-blossom pinks on a soft plum dark, leaf
+  // green for "good"; best with the Petals wallpaper in Glass
+  {"Sakura", RGB(0xFF, 0xA7, 0xC4), RGB(0x3A, 0x22, 0x31), false,
+   RGB(0x1E, 0x12, 0x1A), RGB(0xFF, 0xF0, 0xF5), RGB(0xC9, 0xA0, 0xB4), RGB(0xFF, 0xD0, 0x6E),
+   RGB(0x8E, 0xD8, 0xA0)},
+  // Anime: a bright cel look: vivid magenta on deep indigo, bold ink outlines, flat two-tone cards
+  {"Anime", RGB(0xFF, 0x3E, 0x96), RGB(0x2C, 0x2F, 0x72), false,
+   RGB(0x14, 0x16, 0x3C), RGB(0xFF, 0xFF, 0xFF), RGB(0xB4, 0xC0, 0xFF), RGB(0xFF, 0xD4, 0x00),
+   RGB(0x34, 0xF0, 0xB0), NULL, true},
 };
 static const int NUM_THEMES = sizeof(THEMES) / sizeof(THEMES[0]);
 
@@ -44,20 +55,37 @@ static void applyTheme(int i) {
   UIColor::warning_txt = THEMES[i].warn ? THEMES[i].warn : WARN;
   THEME_GOOD = THEMES[i].good ? THEMES[i].good : THEME_GOOD_DEFAULT;
   g_rainbow_theme = THEMES[i].rainbow;
+  g_theme_ink = THEMES[i].ink;
+  g_theme_ink_col = RGB(0x06, 0x06, 0x14);           // near-black ink
+  g_theme_cel_hi = lighten(THEMES[i].card, 28);      // the lit tone of the two
   setRingTheme(THEMES[i].rainbow, THEMES[i].accent, THEMES[i].warn, THEMES[i].good);
 }
 
-// A 3x3 grid of swatches; tapping one applies it right away (live preview).
+// A grid of swatches, 3 across, scrolling when there are more than 4 rows (the user's pick,
+// 2026-12-09: scroll down to more themes); tapping one applies it right away (live preview).
 class ThemeScreen : public UIScreen {
 public:
   ThemeScreen(UITask* task) : _task(task) {}
-  void open() { _sel = -1; }  // (no highlight until button A is used)
+  void open() {  // (no highlight until button A is used); the current theme in view
+    _sel = -1;
+    _ds = DragScroll();
+    _ds.max = maxScroll();
+    showCell(_task->themeIndex());
+  }
+  int maxScroll() const { int rows = (NUM_THEMES + 2) / 3, m = rows * ROW_H - 2 - VIEW_H; return m > 0 ? m : 0; }
+  bool scrolls() const { return maxScroll() > 0; }
+  DragScroll& drag() { _ds.max = maxScroll(); return _ds; }
 
   int render(DisplayDriver& d) override {
     themeHeader(d, "Color", _task->getBattMilliVolts());
     int cur = _task->themeIndex();
+    _ds.max = maxScroll();
+    bool moving = _ds.step();
+    SF32Display& sd = (SF32Display&)d;
+    sd.setClip(0, VIEW_Y, UI_W, VIEW_H);  // (the grid scrolls under the header and Done)
     for (int i = 0; i < NUM_THEMES; i++) {
       Btn c = cell(i);
+      if (c.y + c.h <= VIEW_Y || c.y >= VIEW_Y + VIEW_H) continue;
       d.setColor(THEMES[i].card);
       d.fillRect(c.x, c.y, c.w, c.h);
       d.setColor(THEMES[i].accent);
@@ -75,16 +103,27 @@ public:
         d.drawRect(c.x, c.y, c.w, c.h);
       }
     }
+    if (_sel >= 0 && _sel < NUM_THEMES) drawSelBar(d, cell(_sel));
+    sd.clearClip();
+    if (scrolls()) {  // the scroll bar, at the right edge
+      int thumb = VIEW_H * VIEW_H / (VIEW_H + maxScroll());
+      int ty = VIEW_Y + (int)((VIEW_H - thumb) * (_ds.pos / maxScroll()));
+      d.setColor(THEME_DIM);
+      d.fillRect(UI_RX(126), VIEW_Y, 1, VIEW_H);
+      d.setColor(THEME_ACCENT);
+      d.fillRect(UI_RX(126), ty, 1, thumb);
+    }
     drawBtn(d, B_DONE, "Done", 1, true);
-    if (_sel >= 0) drawSelBar(d, _sel < NUM_THEMES ? cell(_sel) : B_DONE);
-    return 2000;
+    if (_sel == NUM_THEMES) drawSelBar(d, B_DONE);
+    return moving || _ds.active ? 16 : 2000;
   }
 
   bool handleTap(int x, int y) {
+    if (inBtn(B_DONE, x, y)) { _task->closeTheme(); return true; }
+    if (y < VIEW_Y || y >= VIEW_Y + VIEW_H) return true;
     for (int i = 0; i < NUM_THEMES; i++) {
       if (inBtn(cell(i), x, y)) { _task->setTheme(i); return true; }
     }
-    if (inBtn(B_DONE, x, y)) _task->closeTheme();
     return true;
   }
 
@@ -92,8 +131,15 @@ public:
   // long press = choose it. (A click used to apply and save the next theme: a stray press changed it.)
   bool handleInput(char c) override {
     if (_sel < 0) _sel = _task->themeIndex();
-    if (c == KEY_NEXT || c == KEY_RIGHT) { _sel = (_sel + 1) % (NUM_THEMES + 1); return true; }
-    if (c == KEY_PREV || c == KEY_LEFT) { _sel = (_sel + NUM_THEMES) % (NUM_THEMES + 1); return true; }
+    if (c == KEY_NEXT || c == KEY_RIGHT) { _sel = (_sel + 1) % (NUM_THEMES + 1); showCell(_sel); return true; }
+    if (c == KEY_PREV || c == KEY_LEFT) { _sel = (_sel + NUM_THEMES) % (NUM_THEMES + 1); showCell(_sel); return true; }
+#ifdef VESPER_TDECK
+    if (c == KEY_DOWN || c == KEY_UP) {  // the trackball up / down: a row at a time
+      int n = _sel + (c == KEY_DOWN ? 3 : -3);
+      if (n >= 0 && n <= NUM_THEMES) { _sel = n < NUM_THEMES ? n : NUM_THEMES; showCell(_sel); }
+      return true;
+    }
+#endif
     if (c == KEY_ENTER) {
       if (_sel < NUM_THEMES) _task->setTheme(_sel);
       else _task->closeTheme();
@@ -103,10 +149,19 @@ public:
   }
 
 private:
-  static Btn cell(int i) { return Btn{UI_C3(i % 3), 27 + (i / 3) * 19, UI_THIRD_W, 17}; }  // 3 x 4
+  static const int VIEW_Y = 27, VIEW_H = 77, ROW_H = 19;  // 4 rows in view, Done below
+  Btn cell(int i) const { return Btn{UI_C3(i % 3), VIEW_Y + (i / 3) * ROW_H - (int)lroundf(_ds.pos), UI_THIRD_W, 17}; }
+  void showCell(int i) {  // scrolled so swatch i is in view (Done: always is)
+    if (i < 0 || i >= NUM_THEMES) return;
+    _ds.max = maxScroll();
+    int top = (i / 3) * ROW_H;
+    if (top < _ds.pos) _ds.set(top);
+    else if (top + ROW_H - 2 > _ds.pos + VIEW_H) _ds.set(top + ROW_H - 2 - VIEW_H);
+  }
   static constexpr Btn B_DONE = {4, 106, UI_W - 8, 15};
   UITask* _task;
   int _sel = -1;
+  DragScroll _ds;
 };
 
 void UITask::setTheme(int i) {
