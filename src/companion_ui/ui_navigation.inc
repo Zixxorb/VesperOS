@@ -1191,7 +1191,17 @@ void UITask::handleTouchMenus() {
     else if (curr == radio_field) closeRadioField();      // keeps the new value
     else if (curr == radio_review) closeRadioReview();    // back to editing
     else if (curr == radio_edit) leaveRadioEditor();      // asks if there are changes
-    else openMenu(g == SF32TouchInput::Gesture::SwipeDown ? MENU_POWER : MENU_PAGE);
+#ifdef VESPER_TDECK
+    else if (conv_screen && curr == conv_screen) {  // a conversation: the finger drags the history (down: older)
+      char k = g == SF32TouchInput::Gesture::SwipeDown ? KEY_UP : KEY_DOWN;
+      for (int i = 0; i < 4; i++) conv_screen->handleInput(k);  // (8 lines a swipe)
+    }
+    else if (text_screen && curr == text_screen) {}  // typing: a stray swipe doesn't cancel it (Back / swipe right do)
+#endif
+    // only the pages and the message view open the menus (up: its menu, Mark all read; down:
+    // quick settings): a screen not named above ignores up / down swipes, rather than opening
+    // quick settings over itself
+    else if (curr == home || curr == msg_preview) openMenu(g == SF32TouchInput::Gesture::SwipeDown ? MENU_POWER : MENU_PAGE);
     _auto_off = millis() + autoOffMillis();
     _next_refresh = 0;
   }
