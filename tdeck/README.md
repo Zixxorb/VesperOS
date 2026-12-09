@@ -255,12 +255,13 @@ main loop while the screen is off:
   (the chip's RTC watchdog, which counts while asleep too), it restarts and the event log says
   "Froze" and where the loop was.
 - `tdeck-pm/build.sh`, `tdeck-pm/flash.sh` (saves the data first, writes the app only). A debug
-  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync`).
+  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync [N s]`).
 - **Status:** the first battery run (2026-12-05) used about half the charge per hour of the normal
   firmware for 6 hours (98 % to 87 %; the normal firmware took ~3 hours to reach the same
   voltage; the GPS found little to do, so a best case), and then **froze**. The likely cause: the
   CPU powered down while asleep (Arduino's setting), which a test showed the chip can fail to
   come back from. It now stays powered. The second run (2026-12-06): **16.5 hours to 61 %, no
   freeze** (the normal firmware: 9 hours). After it, one crash: the daily Wi-Fi clock sync
-  starting while sleep was on (from its core dump); Wi-Fi now keeps the chip awake. Another run
-  through a daily sync decides whether this replaces the normal build.
+  starting while sleep was on (from its core dump); Wi-Fi now keeps the chip awake. A third run
+  (2026-12-07, ~20 hours) and a Wi-Fi sync on battery while asleep (2026-12-08) both went
+  through with no freeze or crash.

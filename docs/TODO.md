@@ -146,9 +146,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   switched off before it starts (tested: debug `wifisync` with sleeponusb, USB up through the
   sync, asleep after, no restart). Run 4 (2026-12-07 18:00 to 12-08 13:50, ~20 h): 99% to 52%,
   61% at ~16.5 h (as run 3), no freeze or crash; the midnight microSD backup ran on battery
-  (awake, 19 s) fine. It didn't reach the daily Wi-Fi sync (due ~17:56). **Next:** an unplugged
-  stretch across the daily sync, pin states while asleep; then decide whether it replaces the
-  normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
+  (awake, 19 s) fine. It didn't reach the daily Wi-Fi sync (due ~17:56). Run 5 (2026-12-08
+  14:08 to 20:37): a Wi-Fi sync on battery, asleep (debug `wifisync 420`, delayed so it fired
+  unplugged, screen off, GPS in its gap): synced at 14:14:33, no freeze or restart (6.7 h
+  uptime), 58% to 42% in 6.3 h. **Next:** pin states while asleep; then decide whether it
+  replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
   run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:

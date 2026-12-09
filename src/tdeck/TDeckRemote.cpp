@@ -77,7 +77,9 @@ static int s_sdr_left = 0, s_sdr_done = 0, s_sdr_bad = 0, s_sdr_fail = 0;
 static uint8_t s_sdr_pd = 0xFF;
 static uint32_t s_sdr_ref = 0;
 static unsigned long s_sdr_t0 = 0;
+static unsigned long s_wifisync_at = 0;  // debug wifisync N: a sync N s from now (unplugged, asleep)
 void tdeck_sdread_poll() {
+  if (s_wifisync_at && (long)(millis() - s_wifisync_at) >= 0) { s_wifisync_at = 0; tdeck_wifi::syncNow(); }
   if (s_sdr_left <= 0) return;
   static uint8_t sec[512];
   if (s_sdr_pd == 0xFF) {
@@ -405,7 +407,12 @@ void tdeck_shot_poll() {
       tdeck_sleep_on_usb = n > 0;
       Serial.printf("SLEEPONUSB %ld s\n", n);
     }
-    else if (strcmp(line, "wifisync") == 0) { tdeck_wifi::syncNow(); Serial.println("OK"); }  // a Wi-Fi clock sync now (with sleeponusb: never asleep with Wi-Fi on)
+    else if (strcmp(line, "wifisync") == 0) { tdeck_wifi::syncNow(); Serial.println("OK"); }
+    else if (strncmp(line, "wifisync ", 9) == 0) {  // wifisync N: the sync N s from now (unplug meanwhile: it starts asleep, on battery)
+      long n = atol(line + 9);
+      s_wifisync_at = n > 0 ? (millis() + (unsigned long)n * 1000UL) | 1 : 0;
+      Serial.printf("WIFISYNC in %ld s\n", n);
+    }  // a Wi-Fi clock sync now (with sleeponusb: never asleep with Wi-Fi on)
     else if (strcmp(line, "freezetest loop") == 0) {  // the freeze detector: the main loop stuck (restart after 60 s)
       Serial.println("OK: main loop stuck from now");
       g_where = "freezetest";
