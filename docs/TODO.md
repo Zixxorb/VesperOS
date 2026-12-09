@@ -154,7 +154,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   doesn't isolate pads, so all keep their running setup asleep: peripheral power on (GPIO10),
   every chip select high (radio, SD, screen), radio reset high, backlight and screen DC low, I2S
   out low, UART TX high. Floating inputs (input on, no pull, nothing drives them with the mic
-  idle): GPIO14, 47, 48 (mic codec), 38 (MISO, all selects high): pull-downs could save a little.
+  idle): GPIO14, 47, 48 (mic codec), 38 (MISO, all selects high). Now tied each time sleep
+  switches on: pull-downs on the mic pins, a pull-up on MISO (as SD cards want); checked with
+  `pins asleep`. (The test after it: USB stayed dead after sleep on USB until a replug, the PC
+  saw the replug but the serial link didn't come back: the known USB flakiness, not the pins.)
   **Next:** decide whether it replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
   run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)

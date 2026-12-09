@@ -10,6 +10,7 @@
 #include <soc/rtc.h>
 #include <soc/rtc_cntl_struct.h>
 #include <esp_attr.h>
+#include <driver/gpio.h>
 #include <soc/gpio_periph.h>  // (pins: the pads' registers)
 #include <soc/rtc_io_periph.h>
 #include <soc/io_mux_reg.h>
@@ -479,6 +480,16 @@ extern "C" void tdeck_pins_print(bool asleep) {
 }
 #endif
 
+// Inputs nothing drives with the screen off (`pins asleep`, 2026-12-08): a floating input can
+// leak. The mic codec's pins (unused: pull-downs) and the shared SPI bus's MISO (every chip
+// select high: a pull-up, as SD cards want). Set each time sleep switches on (SPI/SD restarts
+// may set the pads up again).
+static void tie_floating_pins() {
+  static const gpio_num_t down[] = {GPIO_NUM_14, GPIO_NUM_47, GPIO_NUM_48};
+  for (gpio_num_t g : down) { gpio_pullup_dis(g); gpio_pulldown_en(g); }
+  gpio_pulldown_dis((gpio_num_t)P_LORA_MISO); gpio_pullup_en((gpio_num_t)P_LORA_MISO);
+}
+
 void TDeckBoard::setLightSleep(bool allowed) {
   static int cur = -1;
   if (tdeck_sleep_on_usb && (long)(millis() - tdeck_sleep_on_usb_until) > 0) {  // the test's time is up:
@@ -490,6 +501,7 @@ void TDeckBoard::setLightSleep(bool allowed) {
   if ((int)want == cur) return;
   bool was = cur == 1;
   cur = want;
+  if (want) tie_floating_pins();
 #ifdef TDECK_SHOT
   if (was) sleep_stats_snapshot();
   if (want) { pins_dump(s_pins_asleep, sizeof(s_pins_asleep)); s_pins_asleep_at = millis() | 1; }
