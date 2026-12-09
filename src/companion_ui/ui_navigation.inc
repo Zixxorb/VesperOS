@@ -611,7 +611,9 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_BT_NAME: {  // Bluetooth > Name: T-Deck: typed (ui_wifi.inc's typing); SF32: shown (no keyboard)
 #ifdef VESPER_TDECK
-      openText(TEXT_BT_NAME, "Bluetooth name", "as phones see it; empty: default", sizeof(_node_prefs->ble_name) - 1, _node_prefs->ble_name);
+      // (20 at most: a name too long for the advert makes an ESP32 show as "ESP32", MeshCore issue
+      // 1769. Without "MeshCore-" the third-party MeshCore-Open app didn't list it: it matched names.)
+      openText(TEXT_BT_NAME, "Bluetooth name", "as phones see it; empty: default", 20, _node_prefs->ble_name);
 #else
       char nm[48];
       if (_node_prefs->ble_name[0]) snprintf(nm, sizeof(nm), "%s", _node_prefs->ble_name);

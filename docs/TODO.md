@@ -28,8 +28,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
      sync, the desktop app over PC link, regions, prefs kept (time zone), tdeck_pm's data
      partition intact; Bluetooth > Name (typed, restart, the phone sees it; empty: back to
      MeshCore-name; the MeshCore app itself still lists and connects to a renamed node, and a
-     paired phone reconnects without pairing again: if the app only lists "MeshCore-" names, the
-     row needs a warning); a half-hour zone (the picker, the clock, the Clock menu on both boards).
+     paired phone reconnects without pairing again. Known (MeshCore issue 1769): the third-party
+     MeshCore-Open app matched "MeshCore-" names (a later version searches by the service UUID);
+     too long a name makes an ESP32 advertise as "ESP32": typed names capped at 20); a half-hour zone (the picker, the clock, the Clock menu on both boards).
      The SF32, when it can be flashed: packets still arrive (the receive count climbs, a #zixx
      "test" gets its reply): its new CRC-flag read is untested, and a misread would drop them all.
   Checked (2026-12-09, no change needed): 1.19 calls board.setAdcMultiplier(0) at every start: the
