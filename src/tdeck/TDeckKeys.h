@@ -6,6 +6,9 @@
 // Backspace gives KEY_CANCEL: UITask goes back a screen. Any other key: TDECK_KEY_ACTIVITY (it
 // wakes the screen and keeps it on, nothing else).
 #define TDECK_KEY_ACTIVITY 0x7F
+// Backspace twice, quickly: TDECK_KEY_HOME (UITask goes all the way back to the Home clock).
+// (Backspaces while typing don't count: they delete.)
+#define TDECK_KEY_HOME     0x7E
 
 void tdeckKeysBegin();
 char tdeckTakeKey();  // 0: none

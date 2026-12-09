@@ -389,7 +389,7 @@ The UI is 170 x 128 UI px on the T-Deck (`SF32Display::W`; 128 x 128 on the SF32
 middle), `UI_RX(124)` (from the right edge), `UI_W - 8` (full width), `UI_HALF_W`/`UI_C2` and
 `UI_THIRD_W`/`UI_C3(k)` (cards side by side). On the SF32 they're the old numbers. Touch works. Trackball and keyboard (`TDeckKeys.cpp`): rolling
 left/right = previous/next, up/down = the swipe menus on the home pages and up/down elsewhere
-(one step per roll), the click = the SF32's button A; Enter selects, Backspace goes back, Space
+(one step per roll), the click = the SF32's button A; Enter selects, Backspace goes back (twice quickly: the Home clock), Space
 is next.
 
 ```sh

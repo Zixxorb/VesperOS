@@ -73,6 +73,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Backdrop / Tilt light outside Glass); Low power's rows folded into Settings > Power (its
   2-row menu gone; the quick tile's hold opens Power); Bot: Daily max / Repeat / Gap under
   "Limits"; Region scan results: "Found: 3 of 12" and "If None: works / partly / blocked".
+- **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
+  from a conversation's Messages list looped into the conversation; a conversation kept the
+  screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice
+  over a trackball hold, which chooses in menus). To try: #public > Back > Back = Home; a
+  conversation left alone goes dark; Backspace twice from a deep menu.
 - **T-Deck PC link: tried 2026-12-09, works** (desktop app on /dev/ttyACM0: contacts, channels, and the #zixx bot reply arrived; old messages don't, as on any MeshCore node: the phone had already collected them). Settings > Mesh > PC link (normal builds
   only: debug builds' tools use the port, so it's off and hidden there). TDeckStubs.cpp's
   SF32UsbInterface as the SF32's: connected once an app sends a frame; console text paused

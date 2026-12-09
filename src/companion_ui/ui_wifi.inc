@@ -273,9 +273,12 @@ void UITask::wifiLoop() {
   if (r_on && millis() - shown_at > 30000) { shown_at = millis(); changed = true; }  // ("off in N min")
   was_on = r_on;
   was_pc = r_pc;
-  bool typing = (curr == text_screen && text_screen) || (curr == conv_screen && conv_screen);  // (a conversation's typing line too)
+  // (a conversation's typing line too; screen off: keys only wake it, nothing typed)
+  bool typing = ((curr == text_screen && text_screen) || (curr == conv_screen && conv_screen)) && _display && _display->isOn();
   tdeckKeysText(typing);
-  if (typing && _display && _display->isOn()) _auto_off = millis() + autoOffMillis();  // (a pause while typing a long password mustn't close it)
+  // a pause while typing a long password mustn't close it: the text screen stays on. A
+  // conversation is read as much as typed in: it times out as any screen, each key starting again
+  if (curr == text_screen && text_screen && _display && _display->isOn()) _auto_off = millis() + autoOffMillis();
   if (typing) {
     char c;
     while (curr == text_screen && (c = tdeckTakeChar())) {
@@ -284,6 +287,7 @@ void UITask::wifiLoop() {
     }
     while (curr == conv_screen && conv_screen && (c = tdeckTakeChar())) {
       ((ConversationScreen*)conv_screen)->onChar(c);
+      _auto_off = millis() + autoOffMillis();
       _next_refresh = 0;
     }
   }

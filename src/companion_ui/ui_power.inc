@@ -359,6 +359,18 @@ extern "C" void sf32_before_poweroff(int reason) {
   delay(4000);
 }
 
+// T-Deck: Backspace twice: back, screen by screen (each closing as Back closes it: typing kept,
+// the radio editor left as it leaves), to the Home clock. An SOS screen that stays, stays.
+void UITask::goHome() {
+  for (int i = 0; i < 12 && curr != home; i++) {
+    UIScreen* was = curr;
+    if (curr == menu) { _menu_depth = 0; closeMenu(); }  // (a menu: out at once, not up level by level)
+    else goBack();
+    if (curr == was) break;
+  }
+  if (curr == home) { ((HomeScreen*)home)->showClock(); _next_refresh = 0; }
+}
+
 // SF32: back one level (swipe right)
 void UITask::goBack() {
   SF32Display* d = (SF32Display*)_display;

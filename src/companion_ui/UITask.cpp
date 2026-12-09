@@ -1269,6 +1269,8 @@ void UITask::loop() {
       checkDisplayOn(k);
     } else if (k == KEY_CANCEL) {  // Backspace: back a screen
       if (checkDisplayOn(k) && curr != home) goBack();
+    } else if (k == TDECK_KEY_HOME) {  // Backspace twice: the Home clock, from anywhere
+      if (checkDisplayOn(k)) goHome();
     } else if ((k == KEY_UP || k == KEY_DOWN) && curr == home) {  // rolled up / down: as a swipe there
       if (checkDisplayOn(k) && !_aod) openMenu(k == KEY_UP ? MENU_PAGE : MENU_POWER);
     } else if (k == KEY_UP || k == KEY_DOWN) {

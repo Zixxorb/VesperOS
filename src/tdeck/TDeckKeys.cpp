@@ -118,7 +118,12 @@ static char keyboardKey() {
 #endif
   switch (k) {
     case '\r': case '\n': return KEY_ENTER;
-    case 0x08: return KEY_CANCEL;              // Backspace: back
+    case 0x08: {                               // Backspace: back; twice quickly: Home
+      static unsigned long last_bs = 0;
+      bool twice = last_bs && millis() - last_bs < 500;
+      last_bs = twice ? 0 : (millis() | 1);    // (a third press: back again, not Home twice)
+      return twice ? TDECK_KEY_HOME : KEY_CANCEL;
+    }
     case ' ': return KEY_NEXT;
 #ifdef TDECK_SHOT  // debug firmware: number keys try the colour presets (TDeckColor.cpp)
     case '1': case '2': case '3': case '4': case '5': {
