@@ -485,6 +485,20 @@ static void themeInk(DisplayDriver& d, int x, int y, int w, int h, bool shade) {
   d.drawRect(x, y, w, h);
 }
 
+// Text or an icon on an accent-coloured fill (a primary button, a quick-settings tile that's on):
+// whichever of the background colour and the text colour stands out more against this accent.
+// (White text on Mono's, Green's or Sakura's light accents was close to unreadable; Rainbow's
+// accent changes per page, so it's worked out each time.)
+static float themeLum(ColorVal c) {
+  float r = ((c >> 11) & 0x1F) / 31.0f, g = ((c >> 5) & 0x3F) / 63.0f, b = (c & 0x1F) / 31.0f;
+  return 0.2126f * r * r + 0.7152f * g * g + 0.0722f * b * b;  // (gamma 2 is close enough here)
+}
+static ColorVal themeOnAccent() {
+  float a = themeLum(THEME_ACCENT), dk = themeLum(UIColor::window_bkg), lt = themeLum(UIColor::primary_txt);
+  float c_dark = (a + 0.05f) / (dk + 0.05f), c_light = (lt + 0.05f) / (a + 0.05f);
+  return c_dark >= c_light ? UIColor::window_bkg : UIColor::primary_txt;
+}
+
 static void themeCard(DisplayDriver& d, int x, int y, int w, int h) {
   d.setColor(THEME_CARD);
   d.fillRect(x, y, w, h);

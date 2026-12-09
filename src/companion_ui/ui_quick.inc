@@ -130,11 +130,11 @@ public:
       int x = tileX(i), y = tileY(i), w = tileW();
       d.setColor(on ? THEME_ACCENT : THEME_CARD);
       d.fillRounded(x, y, w, TILE_H, 7);
-      d.setColor(on ? UIColor::window_bkg : UIColor::primary_txt);
+      d.setColor(on ? themeOnAccent() : UIColor::primary_txt);
       quickIcon(d, t, x + w / 2.0f, y + 11.0f, 0.62f, on);
       const char* l = label(t, false);
       if (d.getTextWidth(l) > w - 4) l = label(t, true);
-      d.setColor(on ? UIColor::window_bkg : UIColor::secondary_txt);
+      d.setColor(on ? themeOnAccent() : UIColor::secondary_txt);
       d.drawTextCentered(x + w / 2, y + 21, l);
       if (_focus == i + 1) { d.setColor(UIColor::primary_txt); d.drawRect(x - 2, y - 2, w + 4, TILE_H + 4); }
     }

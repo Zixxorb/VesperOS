@@ -30,7 +30,7 @@ static void drawBtn(DisplayDriver& d, const Btn& b, const char* label, int size,
   d.fillRect(b.x, b.y, b.w, b.h);
   themeInk(d, b.x, b.y, b.w, b.h, !primary);  // (Anime: outlined)
   d.setTextSize(size);
-  d.setColor(UIColor::primary_txt);
+  d.setColor(primary ? themeOnAccent() : UIColor::primary_txt);
   d.drawTextCentered(b.x + b.w / 2, b.y + (b.h - 8 * size) / 2, label);
 }
 static void drawMinusPlus(DisplayDriver& d, const Btn& minus, const Btn& plus) {
