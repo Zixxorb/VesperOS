@@ -126,7 +126,7 @@ public:
     sprintf(tmp, "%lu checks", (unsigned long)_probes);
     d.setCursor(4, 117);
     d.print(_probes ? tmp : "listening...");
-    d.drawTextRightAlign(UI_RX(124), 117, "tap: clear");
+    d.drawTextRightAlign(UI_RX(124), 117, "hold: clear");  // (a tap only shows this hint)
     return 60;
   }
 

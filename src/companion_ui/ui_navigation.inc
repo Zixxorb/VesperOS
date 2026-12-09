@@ -1188,8 +1188,16 @@ void UITask::handleTouchMenus() {
         ds->vel = 0;
         closeMenu();
       }
-    } else if (curr == logs_screen) ((LogScreen*)logs_screen)->closeDetail();  // an entry's details: back to the list
-    else if (curr == sos_screen) leaveSos();  // sending: away from it (it carries on); counting down: stays
+    }
+    // Full-screen views (opened from a menu that came up from below) close with a swipe DOWN only,
+    // back the way they came; a swipe up does nothing there. (The user's rule, 2026-12-09: lists
+    // and conversations scroll, views close down, menus close back the way they came, swipe right
+    // is back everywhere.) (Before: any up or down swipe closed them.)
+    else if (curr == sos_screen) leaveSos();  // sending: away from it (it carries on); counting down: stays (unchanged)
+    else if (g != SF32TouchInput::Gesture::SwipeDown && (curr == logs_screen || curr == qr_screen || curr == scan_screen ||
+             curr == lora_screen || curr == friends_screen || curr == theme_screen || curr == about_screen || curr == tz_screen ||
+             curr == hour_screen || isRadioScreen())) {}
+    else if (curr == logs_screen) ((LogScreen*)logs_screen)->closeDetail();  // an entry's details: back to the list
     else if (curr == qr_screen) closeQr();
     else if (curr == scan_screen) closeScan();
     else if (curr == lora_screen) closeLora();
@@ -1255,8 +1263,24 @@ void UITask::handleTouchMenus() {
       return;
     }
   }
-  // the message view: hold anywhere = all read (while still held, with a pop: it took)
-  if (curr == msg_preview && !touch_input.touchConsumed() && touch_input.stillHeldMs() >= 700) {
+  // Band scan / LoRa networks: hold anywhere 1 s = clear (the scan's max hold, the list)
+  if ((curr == scan_screen || curr == lora_screen) && !touch_input.touchConsumed() && touch_input.stillHeldMs() >= 1000) {
+    touch_input.consumeTouch();
+    if (curr == scan_screen) ((ScanScreen*)scan_screen)->reset(); else ((LoraScreen*)lora_screen)->reset();
+    if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());
+    showAlert("Cleared", 1000);
+    _auto_off = millis() + autoOffMillis();
+    _next_refresh = 0;
+  }
+  // the message view: hold anywhere = all read on the SF32, 1.2 s so a slow tap (next message)
+  // can't do it; the T-Deck: its conversation, to reply (harmless: 0.7 s). (While still held,
+  // with a pop: it took.)
+#ifdef VESPER_TDECK
+#define MSG_HOLD_MS 700
+#else
+#define MSG_HOLD_MS 1200
+#endif
+  if (curr == msg_preview && !touch_input.touchConsumed() && touch_input.stillHeldMs() >= MSG_HOLD_MS) {
     touch_input.consumeTouch();
     msg_preview->handleInput(KEY_ENTER);
     if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());
@@ -1314,10 +1338,8 @@ void UITask::handleTouchMenus() {
   } else if (curr == friends_screen) {
     if (!((FriendsScreen*)friends_screen)->handleTap(x, y)) closeFriends();  // a friend: its card; a card: Battery, or back
     _next_refresh = 0;
-  } else if (curr == lora_screen) {
-    ((LoraScreen*)lora_screen)->reset();  // tap: clear the list
-  } else if (curr == scan_screen) {
-    ((ScanScreen*)scan_screen)->reset();  // tap: start over (clears the max hold)
+  } else if (curr == lora_screen || curr == scan_screen) {
+    showAlert("Hold to clear", 1200);  // (a tap cleared them: lost a scan to a "tap to leave")
   } else if (curr == qr_screen) {
     if (flashlightOn()) { ((QrScreen*)qr_screen)->toggleRed(); _auto_off = millis() + 5UL * 60 * 1000; }
     else closeQr();  // tap anywhere: back

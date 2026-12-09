@@ -19,6 +19,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   since restart"; Power page hold: Reboot / Power off again (was opening quick settings). To do
   after the tdeck-pm run: on the debug build, `wake`, then screenshot every page menu (careful
   around quick settings: SOS) and send the user one contact sheet to judge by eye.
+  Gestures (2026-12-09, the user's choices after an advisor review): full-screen views (QR, Band
+  scan, LoRa networks, About, Logs, Theme, zone/hour pickers, Friends, radio editor) close with a
+  swipe DOWN only (up did too); Band scan / LoRa: a tap only hints, a 1 s hold clears (a tap wiped
+  them); SF32 message view: mark all read needs a 1.2 s hold (was 0.7, beside tap = next). On the
+  board: scripted rt swipes + shot on the debug build; open a known DM or #zixx explicitly, never
+  step through conversations blind (#emergency).
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock
