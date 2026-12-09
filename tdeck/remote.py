@@ -3,6 +3,7 @@
 ENV=tdeck_debug ./flash.sh). Steps run in order:
   shot FILE.png          screenshot
   wake / wakehard        screen on (as a key press); wakehard also sets the panel up again
+  (the clock against the PC's: clockcheck.py)
   tap X Y                tap at panel pixel X,Y (320x240)
   up|down|left|right     swipe
   press                  button-like press (wakes the screen)

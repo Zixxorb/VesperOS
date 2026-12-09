@@ -49,6 +49,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   model can smooth the battery % between voltage readings. No guessed numbers before that.
   Also settled: no charge limit (TP4065B fixed 4.2 V, its CHRG pin only lights the LED), no
   rotation (180 only, declined), tap to wake stays (off by default; keyboard / trackball wake it).
+- **Clock accuracy: T-Deck part built 2026-12-09, not yet tried.** Debug `clock` (USB and Wi-Fi
+  remote) + tdeck/clockcheck.py (offset vs the PC's clock, quickest of 40 round trips; --every MIN
+  for drift; `wremote.py clock`). Kept NTP's fraction (TDeckDevices.cpp: writing the same second
+  is skipped). GPS: each second's burst start is timed; within 30 min of an NTP sync the
+  module's sentence delay is learned (running average, /vesper_gpsdly); after that, away from
+  NTP, the clock is set to RMC + delay to the microsecond when 3 seconds in a row are >= 20 ms
+  out (by the smallest). To test after the run: debug build, clockcheck.py right after a Wi-Fi
+  sync, then with GPS only over hours. Left: (3) the SF32 from the T-Deck's adverts (needs the
+  user's pick of source; don't hardcode a key in the public repo; limit backward steps, never
+  before our last advert's time), (4) sleep clock sources (measuring).
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock

@@ -3,6 +3,9 @@
 #include <rtthread.h>
 #include <rtdevice.h>
 #include <time.h>
+#ifdef VESPER_TDECK
+#include <sys/time.h>
+#endif
 
 // An unset RTC starts near 2000. Like MeshCore's VolatileRTCClock, start from
 // 15 May 2024 instead, so timestamps are at least plausible until the clock is synced.
@@ -77,9 +80,10 @@ uint32_t SF32RTCClock::getCurrentTime() {
 // that was before the first sync). Like MeshCore's own time commands, a synced clock
 // only moves forward; `clock reset` (reset()) is the explicit way back.
 #ifdef VESPER_TDECK
-void SF32RTCClock::setFromGps(uint32_t time) {
+void SF32RTCClock::setFromGps(uint32_t time, uint32_t usec) {
   if (time < SYNCED_TIME) return;
-  rtc_write(time);
+  struct timeval tv = {(time_t)time, (suseconds_t)usec};
+  settimeofday(&tv, NULL);
   if (_setup_done && _source != SRC_PHONE) setSource(SRC_PHONE);  // (known: as if from the phone)
 }
 #endif

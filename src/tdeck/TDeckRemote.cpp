@@ -160,6 +160,11 @@ void tdeck_shot_poll() {
     line[n] = 0;
     n = 0;
     if (strcmp(line, "shot") == 0) shot();
+    else if (strcmp(line, "clock") == 0) {  // the time to the microsecond (tdeck/clockcheck.py)
+      char c[200];
+      tdeck_clock_line(c, sizeof(c));
+      Serial.println(c);
+    }
     else if (strcmp(line, "wake") == 0 || strcmp(line, "wake hard") == 0) {  // the screen on (UITask.cpp)
       Serial.printf("WAKE screen was %s%s\n", display.isOn() ? "on" : "off", line[4] ? ", panel set up again" : "");
       vesper_wake_req = line[4] ? 2 : 1;

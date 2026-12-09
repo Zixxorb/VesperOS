@@ -25,8 +25,9 @@ public:
   // or CLI still replaces it (MeshCore only accepts later times from them).
   void setFromMesh(uint32_t time);
 #ifdef VESPER_TDECK
-  // From the T-Deck Plus's GPS: the time itself, so it may go backwards too (TDeckGPS.cpp)
-  void setFromGps(uint32_t time);
+  // From the T-Deck Plus's GPS: the time itself, to the microsecond, so it may go backwards too
+  // (TDeckGPS.cpp: by a fraction of a second, once it knows how late the module's sentences come)
+  void setFromGps(uint32_t time, uint32_t usec = 0);
 #endif
 
 private:

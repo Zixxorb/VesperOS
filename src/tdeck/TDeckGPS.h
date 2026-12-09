@@ -58,6 +58,12 @@ public:
   uint8_t satsHeard() const { return _heard; }    // received: a signal strength given (GSV)
   uint8_t bestSignal() const { return _best; }    // the strongest one's, dB-Hz (0: none)
   unsigned long clockSetAt() const { return _clock_set_at; }  // millis (0: not yet)
+  // the clock from the GPS (debug `clock`): the learned delay of the module's sentences (us; n
+  // samples, 8+ = in use), the clock's last error against the GPS (us, + = ahead) and corrections
+  int32_t sentenceDelayUs() const { return _delay_us; }
+  uint32_t sentenceDelaySamples() const { return _delay_n; }
+  int32_t clockErrUs() const { return _clock_err_us; }
+  uint32_t clockFixes() const { return _clock_fixes; }
   uint32_t bytesIn() const { return _bytes; }      // (debug: is it talking)
   uint32_t sentences() const { return _good; }
   uint32_t badSentences() const { return _bad; }
@@ -68,6 +74,14 @@ private:
   void wake();
   void sleepNow();
   void handle(char* s);
+  void gpsTime(uint32_t epoch);
+  void loadDelay();
+  void saveDelay();
+  int64_t _burst_mono = 0, _burst_wall = 0, _last_byte_mono = 0;
+  int32_t _delay_us = 0, _delay_saved_us = 0, _clock_err_us = 0;
+  uint32_t _delay_n = 0, _clock_fixes = 0, _err_i = 0;
+  int64_t _errs[3] = {0, 0, 0};
+  unsigned long _delay_saved_at = 0;
 #ifdef VESPER_PM
   bool dutyWindow(unsigned long now);
   bool _duty = false;
@@ -88,3 +102,5 @@ private:
 public:
   void ubxSend(uint8_t cls, uint8_t id, const uint8_t* payload, uint16_t n);  // (debug: gpsubx)
 };
+
+void tdeck_clock_line(char* out, int n);  // the debug `clock` answer (TDeckGPS.cpp)

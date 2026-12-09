@@ -291,6 +291,10 @@ static void command(const char* in) {
     for (size_t off = 0; p && off < n; off += FRAME_MAX)
       if (!sendFrame(p + off, n - off < FRAME_MAX ? n - off : FRAME_MAX)) return;
     sendText("END");
+  } else if (strcmp(line, "clock") == 0) {  // the time to the microsecond (tdeck/clockcheck.py)
+    char c[200];
+    tdeck_clock_line(c, sizeof(c));
+    sendText(c);
   } else if (strcmp(line, "wake") == 0 || strcmp(line, "wake hard") == 0) {  // the screen on (UITask.cpp)
     char h[48];
     snprintf(h, sizeof(h), "WAKE screen was %s%s", display.isOn() ? "on" : "off", line[4] ? ", panel set up again" : "");

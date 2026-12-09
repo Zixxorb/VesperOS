@@ -9,6 +9,11 @@ static rt_err_t rtc_control(rt_device_t, int cmd, void* arg) {
     gettimeofday(&tv, NULL);
     *(time_t*)arg = tv.tv_sec;
   } else if (cmd == RT_DEVICE_CTRL_RTC_SET_TIME) {
+    // the same second as now: left alone, so the clock keeps its fraction (an NTP sync sets the
+    // time to the microsecond; writing it back as whole seconds lost up to 1 s each time)
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    if (now.tv_sec == *(time_t*)arg) return RT_EOK;
     struct timeval tv = {*(time_t*)arg, 0};
     settimeofday(&tv, NULL);
   }
