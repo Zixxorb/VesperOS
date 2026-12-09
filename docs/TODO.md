@@ -27,7 +27,15 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   2. On the board (save data first): DM and #zixx, adverts, discovery, the phone app's contact
      sync, the desktop app over PC link, regions, prefs kept (time zone), tdeck_pm's data
      partition intact; Bluetooth > Name (typed, restart, the phone sees it; empty: back to
-     MeshCore-name); a half-hour zone (the picker, the clock, the Clock menu on both boards).
+     MeshCore-name; the MeshCore app itself still lists and connects to a renamed node, and a
+     paired phone reconnects without pairing again: if the app only lists "MeshCore-" names, the
+     row needs a warning); a half-hour zone (the picker, the clock, the Clock menu on both boards).
+     The SF32, when it can be flashed: packets still arrive (the receive count climbs, a #zixx
+     "test" gets its reply): its new CRC-flag read is untested, and a misread would drop them all.
+  Checked (2026-12-09, no change needed): 1.19 calls board.setAdcMultiplier(0) at every start: the
+  SF32 takes 0 as its default 1.0, the T-Deck has none (MeshCore's no-op); TDeckRadio::recvRaw goes
+  through MeshCore's, so its no-CRC drop applies there; 1.19's UTF-8 check on DM text touches none
+  of ours (meet: raw packets; node battery: requests; the bot: plain text).
   3. Later, on its own: RadioLib 7.8.1 (upstream's pin; ours already has what 1.19 calls).
      TDeckRadio's light sleep leans on RadioLib internals: an unplugged run before and after.
   4. v1.5.0 ships on 1.19 (the user's decision), after it's tested on the T-Deck: the draft notes
