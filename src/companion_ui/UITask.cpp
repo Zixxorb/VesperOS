@@ -51,6 +51,11 @@ extern "C" void sf32_button_wake_arm(void);  // SF32Board.cpp  // MeshCore's com
 #include <helpers/TxtDataHelpers.h>
 #include <MyMesh.h>
 #include "target.h"
+// node discovery's control packets (MyMesh.h had these up to MeshCore 1.18)
+#ifndef CTL_TYPE_NODE_DISCOVER_REQ
+  #define CTL_TYPE_NODE_DISCOVER_REQ      0x80
+  #define CTL_TYPE_NODE_DISCOVER_RESP     0x90
+#endif
 #include <time.h>
 extern volatile bool sf32_ui_animating;
 extern volatile uint8_t sf32_ui_wait_ms;
@@ -257,16 +262,16 @@ public:
     snprintf(text, text_len, "%s", body);
   }
 
-  void addPreview(uint8_t path_len, const char* from_name, const char* msg, bool chan = false) {
+  void addPreview(uint8_t path_count, const char* from_name, const char* msg, bool chan = false) {
     head = (head + 1) % MAX_UNREAD_MSGS;
     if (num_unread < MAX_UNREAD_MSGS) num_unread++;
 
     auto p = &unread[head];
     p->timestamp = _rtc->getCurrentTime();
-    if (path_len == 0xFF) {
-      sprintf(p->origin, "(D) %s:", from_name);
+    if (path_count == 0xFF) {
+      snprintf(p->origin, sizeof(p->origin), "(D) %s:", from_name);
     } else {
-      sprintf(p->origin, "(%d) %s:", (uint32_t) path_len, from_name);
+      snprintf(p->origin, sizeof(p->origin), "(%d) %s:", (int) path_count, from_name);
     }
     plainMentions(p->msg, sizeof(p->msg), msg);  // ("@[name]" as "@name")
     p->chan = chan;
@@ -334,9 +339,11 @@ public:
 
 static UITask* s_finds_ui = nullptr;  // SF32: for findsToday()
 
-void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs) {
+void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
+                   BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date) {
   _display = display;
   _sensors = sensors;
+  _interfaceManager = serial;
   _auto_off = millis() + autoOffMillis();
 
 #if defined(PIN_USER_BTN)
@@ -550,7 +557,9 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
   // Settings > Spam filter: hidden (listed there; no sound, banner, conversation or bot reply)
   if (spam_filter.checkDirect(from.id.pub_key, from.name, text, rtc_clock.getCurrentTime())) return;
 
-  uint8_t path_len = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
+  // hops, as the preview shows them (path_len's top bits are the path-hash size: on a 2-byte-hash
+  // mesh a 2-hop message showed "(66)"; MeshCore 1.19's fix to its UI, which ours came from)
+  uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   bool was_on = _display != NULL && _display->isOn();  // SF32: (a wake for this message stays brief)
 #ifdef VESPER_TDECK
   // kept in its conversation; if that's on screen it shows there (no banner, not unread)
@@ -561,7 +570,7 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
     return;
   }
 #endif
-  ((MsgPreviewScreen *) msg_preview)->addPreview(path_len, from.name, text);
+  ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, from.name, text);
   showNewMessage(true);  // SF32: direct
   botCheck(pkt, &from, NULL, text);  // SF32
   if (pkt->isRouteFlood()) {  // SF32: a flood message carries its sender's hash size too, and how far it came
@@ -593,7 +602,9 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
                     memcmp(sos.channel.secret, channel_details.channel.secret, 16) == 0;
     if (spam_filter.checkChannel(channel_details.channel.secret, channel_details.name, who, body, rtc_clock.getCurrentTime(), sos_chan)) return;
   }
-  uint8_t path_len = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
+  // hops, as the preview shows them (path_len's top bits are the path-hash size: on a 2-byte-hash
+  // mesh a 2-hop message showed "(66)"; MeshCore 1.19's fix to its UI, which ours came from)
+  uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   // SF32: a muted channel (Settings > Sound > Channels): no sound, no wake, no banner, not unread
   bool muted = channel_mutes.muted(channel_details.channel);
   bool was_on = _display != NULL && _display->isOn();  // (a wake for this message stays brief)
@@ -609,7 +620,7 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
   }
 #endif
   if (!muted) {
-    ((MsgPreviewScreen *) msg_preview)->addPreview(path_len, channel_details.name, text, true);
+    ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, channel_details.name, text, true);
     showNewMessage(false);  // SF32: channel
   }
   botCheck(pkt, NULL, &channel_details, text);  // SF32

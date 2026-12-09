@@ -71,19 +71,44 @@ static int lastSunday(int y, int m) {
 }
 static int64_t utcAt(int y, int m, int d, int h) { return daysFromCivil(y, m, d) * 86400 + h * 3600; }
 
-static bool dstActive(uint8_t rule, int std_offset_h, uint32_t utc) {
+static bool dstActive(uint8_t rule, int std_offset_m, uint32_t utc) {  // (the standard offset in minutes)
   if (rule == DST_OFF) return false;
-  time_t lt = (time_t)utc + std_offset_h * 3600;
+  time_t lt = (time_t)utc + std_offset_m * 60;
   struct tm tm;
   gmtime_r(&lt, &tm);
   int y = tm.tm_year + 1900;
   int64_t start, end;
   if (rule == DST_US) {  // 2nd Sunday of March 02:00 local -> 1st Sunday of November 02:00 local (DST)
-    start = utcAt(y, 3, nthSunday(y, 3, 2), 2) - std_offset_h * 3600;
-    end = utcAt(y, 11, nthSunday(y, 11, 1), 2) - (std_offset_h + 1) * 3600;
+    start = utcAt(y, 3, nthSunday(y, 3, 2), 2) - std_offset_m * 60;
+    end = utcAt(y, 11, nthSunday(y, 11, 1), 2) - (std_offset_m + 60) * 60;
   } else {               // EU: last Sunday of March -> last Sunday of October, 01:00 UTC
     start = utcAt(y, 3, lastSunday(y, 3), 1);
     end = utcAt(y, 10, lastSunday(y, 10), 1);
   }
   return (int64_t)utc >= start && (int64_t)utc < end;
+}
+
+// ---- Time zone offsets, in minutes. NodePrefs tz_offset is hours, a float since MeshCore 1.19 (a
+// whole number before): half-hour and 45-minute zones. The picker steps through the offsets places
+// use: every whole hour, and the :30 / :45 ones (Newfoundland, India, Nepal, Adelaide, Chatham...).
+static const int16_t TZ_STEPS[] = {
+  -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0,
+  60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630,
+  660, 720, 765, 780, 840};
+static int tzMins(float hours) { return (int)lroundf(hours * 60); }
+static int tzStep(int mins, int dir) {  // the next offset up (dir > 0) or down, wrapping round (+14 <-> -12)
+  const int n = sizeof(TZ_STEPS) / sizeof(TZ_STEPS[0]);
+  if (dir > 0) {
+    for (int i = 0; i < n; i++) if (TZ_STEPS[i] > mins) return TZ_STEPS[i];
+    return TZ_STEPS[0];
+  }
+  for (int i = n - 1; i >= 0; i--) if (TZ_STEPS[i] < mins) return TZ_STEPS[i];
+  return TZ_STEPS[n - 1];
+}
+// "UTC", "UTC+10", "UTC-3:30"; utc false: without "UTC" ("+5:30": where the full one won't fit)
+static void tzText(char* out, size_t n, int mins, bool utc = true) {
+  if (mins == 0) { snprintf(out, n, "UTC"); return; }
+  int a = mins < 0 ? -mins : mins;
+  if (a % 60) snprintf(out, n, "%s%c%d:%02d", utc ? "UTC" : "", mins < 0 ? '-' : '+', a / 60, a % 60);
+  else snprintf(out, n, "%s%c%d", utc ? "UTC" : "", mins < 0 ? '-' : '+', a / 60);
 }

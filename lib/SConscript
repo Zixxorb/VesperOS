@@ -37,6 +37,7 @@ MESHCORE_SRC = [
     'src/helpers/AdvertDataHelpers.cpp',
     'src/helpers/ClientACL.cpp',
     'src/helpers/CommonCLI.cpp',
+    'src/helpers/CommonGpsPrefs.cpp',  # (MeshCore 1.19: the GPS settings and commands, used by all three)
     'src/helpers/CommonRadioPrefs.cpp',
     'src/helpers/ConfigSerializer.cpp',
     'src/helpers/DynamicConfigSerializer.cpp',
@@ -61,6 +62,11 @@ objs += DefineGroup('MeshCore', [File(os.path.join('MeshCore', s)) for s in MESH
 # LittleFS branch, which our src/arduino/LittleFS.h maps onto the internal flash
 # volume. variant.h holds the board's defaults (LORA_*, ...), like a variant's build_flags.
 firmware = os.getenv('SF32_FIRMWARE', 'repeater')
+# The repeater and room server's screen: MeshCore 1.19's src/helpers/ui/server (it was each example's
+# own UITask up to 1.18), its ui_task made in src/platform/server_ui (target.h: SF32_SERVER_UI).
+server_ui = [File('MeshCore/src/helpers/ui/server/UITask.cpp'), File('MeshCore/src/helpers/ui/BaseUITask.cpp'),
+             File('../src/platform/server_ui/ServerUI.cpp')]  # (relative: the linker breaks on spaces)
+server_cpppath = [os.path.join(mc, 'src', 'helpers', 'ui', 'server'), os.path.join(cwd, '..', 'src', 'platform')]
 if os.getenv('SF32_SELFTEST') == '1':
     pass
 elif firmware == 'companion':
@@ -104,19 +110,19 @@ elif firmware == 'companion':
                         )
 elif firmware == 'room_server':
     objs += DefineGroup('RoomServer',
-                        [File('MeshCore/examples/simple_room_server/' + f) for f in ('main.cpp', 'MyMesh.cpp', 'UITask.cpp')],
+                        [File('MeshCore/examples/simple_room_server/' + f) for f in ('main.cpp', 'MyMesh.cpp')] + server_ui,
                         depend=[''],
-                        CPPPATH=[os.path.join(mc, 'examples', 'simple_room_server')],
+                        CPPPATH=[os.path.join(mc, 'examples', 'simple_room_server')] + server_cpppath,
                         CPPDEFINES=['SF32_ROOM_SERVER'],
                         LOCAL_CCFLAGS=' -include sf32_platform.h -include variant.h',
-                        LOCAL_CPPDEFINES=['RP2040_PLATFORM'])
+                        LOCAL_CPPDEFINES=['RP2040_PLATFORM', 'SF32_SERVER_UI'])
 elif firmware == 'repeater':
     objs += DefineGroup('Repeater',
-                        [File('MeshCore/examples/simple_repeater/' + f) for f in ('main.cpp', 'MyMesh.cpp', 'UITask.cpp')],
+                        [File('MeshCore/examples/simple_repeater/' + f) for f in ('main.cpp', 'MyMesh.cpp')] + server_ui,
                         depend=[''],
-                        CPPPATH=[os.path.join(mc, 'examples', 'simple_repeater')],
+                        CPPPATH=[os.path.join(mc, 'examples', 'simple_repeater')] + server_cpppath,
                         LOCAL_CCFLAGS=' -include sf32_platform.h -include variant.h',
-                        LOCAL_CPPDEFINES=['RP2040_PLATFORM'])
+                        LOCAL_CPPDEFINES=['RP2040_PLATFORM', 'SF32_SERVER_UI'])
 else:
     raise Exception('SF32_FIRMWARE must be "repeater", "room_server" or "companion"')
 

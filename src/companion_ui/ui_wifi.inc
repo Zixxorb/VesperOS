@@ -84,7 +84,7 @@ public:
   }
 };
 
-enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION, TEXT_SPAM_NAME, TEXT_SPAM_WORD };
+enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION, TEXT_SPAM_NAME, TEXT_SPAM_WORD, TEXT_BT_NAME };
 
 void UITask::openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start) {
   if (!text_screen) text_screen = new TextEntryScreen(this);
@@ -117,6 +117,14 @@ void UITask::textDone(bool ok) {
   }
   if (ok && t->purpose() == TEXT_REGION) regionTyped(s);  // Region > Add by name (ui_regions.inc)
   if (ok && (t->purpose() == TEXT_SPAM_NAME || t->purpose() == TEXT_SPAM_WORD)) spamTyped(t->purpose(), s);  // ui_spam_menu.inc
+  if (ok && t->purpose() == TEXT_BT_NAME) {  // Settings > Bluetooth > Name (MeshCore 1.19's ble_name)
+    if (!AdvertDataParser::isValidName(s)) { showAlert("Not allowed: [ ] \\ : , ? *", 2000); return; }  // (MeshCore's rule)
+    if (strcmp(s, _node_prefs->ble_name) != 0) {
+      StrHelper::strncpy(_node_prefs->ble_name, s, sizeof(_node_prefs->ble_name));
+      the_mesh.savePrefs();
+      showAlert(s[0] ? "Saved: used from the next start" : "Default: from the next start", 2000);
+    }
+  }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
   openMenu(_text_return_kind);
 }
@@ -238,21 +246,17 @@ void UITask::applyWifiZone() {
   if ((strcmp(cc, "US") == 0 || strcmp(cc, "CA") == 0) && !inList(NO_DST_US_CA, name)) rule = DST_US;
   else if ((strncmp(name, "Europe/", 7) == 0 && !inList(NO_DST_EUROPE, name)) || strcmp(name, "Atlantic/Canary") == 0 ||
            strcmp(name, "Atlantic/Madeira") == 0 || strcmp(name, "Atlantic/Faroe") == 0) rule = DST_EU;
-  char extra[64];
-  if (off % 3600 != 0) {  // (a half-hour zone: the clock settings can't hold it)
-    snprintf(extra, sizeof(extra), "%s: not whole hours, set by hand", name);
-    board.logEvent("Wi-Fi zone: skipped", extra);
-    return;
-  }
+  char extra[64], tz[12];
   uint32_t utc = rtc_clock.getCurrentTime();
-  int std_h = off / 3600;
-  if (rule != DST_OFF && dstActive(rule, std_h - 1, utc)) std_h -= 1;  // summer time now: the standard offset is an hour less
-  if (std_h == _node_prefs->tz_offset && rule == _ui_prefs.dst_rule) return;  // (as it was)
-  _node_prefs->tz_offset = (int8_t)std_h;
+  int std_m = off / 60;  // (half-hour zones too, since MeshCore 1.19)
+  if (rule != DST_OFF && dstActive(rule, std_m - 60, utc)) std_m -= 60;  // summer time now: the standard offset is an hour less
+  if (std_m == tzMins(_node_prefs->tz_offset) && rule == _ui_prefs.dst_rule) return;  // (as it was)
+  _node_prefs->tz_offset = std_m / 60.0f;
   the_mesh.savePrefs();
   _ui_prefs.dst_rule = rule;
   saveUIPrefs();
-  snprintf(extra, sizeof(extra), "%s: UTC%+d, DST %s", name, std_h, DST_NAMES[rule]);
+  tzText(tz, sizeof(tz), std_m);
+  snprintf(extra, sizeof(extra), "%s: %s, DST %s", name, tz, DST_NAMES[rule]);
   board.logEvent("Time zone from Wi-Fi", extra);
   _next_refresh = 0;
 }

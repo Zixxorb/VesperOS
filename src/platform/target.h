@@ -28,5 +28,12 @@ extern SensorManager sensors;  // no onboard environment sensors yet
   #endif
 #endif
 
+#if defined(DISPLAY_CLASS) && defined(SF32_SERVER_UI)
+  // the repeater and room server (MeshCore 1.19: its screen task, src/helpers/ui/server; made in
+  // server_ui/ServerUI.cpp). The companion's UI is our own (src/companion_ui), made in main.cpp.
+  #include <UITask.h>
+  extern UITask ui_task;
+#endif
+
 bool radio_init();
 mesh::LocalIdentity radio_new_identity();

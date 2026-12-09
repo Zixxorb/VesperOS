@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""MeshCore's companion_radio files (main.cpp, MyMesh.*, DataStore.*, NodePrefs.h,
-AbstractUITask.h), copied into a build folder with Vesper's few changes. Both boards' builds
+"""MeshCore's companion_radio files (main.cpp, MyMesh.*, DataStore.*), copied into a build folder
+with Vesper's few changes. Both boards' builds
 run it (tdeck/vesper.py, lib/SConscript): MeshCore's own files are never changed, and every
 change below must match MeshCore's text exactly once or the build stops rather than guess
 (a new MeshCore version: check them).
@@ -17,6 +17,10 @@ The changes:
   multi-second stalls from these rewrites); this is our own code.
 - MyMesh::vesperFlushContacts(): pending contact changes saved now (before a reboot or
   power-off from Vesper's own menus: MeshCore's own reboot command already does).
+- main.cpp: the UI task made there, as up to MeshCore 1.18 (1.19's variants declare it in their
+  target.h, which would pull our UI into every file that includes target.h).
+- MyMesh::getRecentlyHeard(): MeshCore 1.18's, put back (1.19 removed it; our Ping, Status and
+  Discovery pages list the recently heard from it, and it reads MyMesh's private advert_paths).
 - T-Deck only (psram_mesh): up to 6 contacts handed to the phone a loop pass (its BLE interface
   sends them from a task of its own: generate_ble).
 - T-Deck only (psram_mesh): the_mesh made in PSRAM (tdeck_platform.h maps the_mesh to
@@ -26,7 +30,10 @@ generate(src_dir, out_dir, psram_mesh) -> the folder's files, written only when 
 """
 import os
 
-FILES = ["AbstractUITask.h", "DataStore.cpp", "DataStore.h", "main.cpp", "MyMesh.cpp", "MyMesh.h", "NodePrefs.h"]
+FILES = ["DataStore.cpp", "DataStore.h", "main.cpp", "MyMesh.cpp", "MyMesh.h"]
+# Copied up to MeshCore 1.18, moved into src/helpers by 1.19: an old copy left in the build folder
+# (searched first) would hide the new one, so it's removed.
+STALE = ["AbstractUITask.h", "NodePrefs.h"]
 REFRESH_MS = 300000
 
 
@@ -57,15 +64,30 @@ def _patch_mymesh_cpp(t):
     t = _once(t, "  // from.sync_since change needs to be persisted\n  dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);",
               "  // from.sync_since change needs to be persisted\n  vesperContactsRefreshed(dirty_contacts_expiry);",
               "MyMesh.cpp signed message")
+    # MeshCore 1.18's getRecentlyHeard(), which 1.19 removed (see the notes at the top)
+    t += ("\n// Vesper (tools/gen_meshcore.py): MeshCore 1.18's, as it was (1.19 removed it)\n"
+          "static int vesper_sort_by_recent(const void *a, const void *b) {\n"
+          "  return ((AdvertPath *) b)->recv_timestamp - ((AdvertPath *) a)->recv_timestamp;\n"
+          "}\n\n"
+          "int MyMesh::getRecentlyHeard(AdvertPath dest[], int max_num) {\n"
+          "  if (max_num > ADVERT_PATH_TABLE_SIZE) max_num = ADVERT_PATH_TABLE_SIZE;\n"
+          "  qsort(advert_paths, ADVERT_PATH_TABLE_SIZE, sizeof(advert_paths[0]), vesper_sort_by_recent);\n\n"
+          "  for (int i = 0; i < max_num; i++) {\n"
+          "    dest[i] = advert_paths[i];\n"
+          "  }\n"
+          "  return max_num;\n"
+          "}\n")
     return t
 
 
 def _patch_mymesh_h(t):
-    return _once(t, "public:\n  void savePrefs() {",
-                 "public:\n"
+    return _once(t, "  void enterCLIRescue() override;\n  void savePrefs() override {",
+                 "  void enterCLIRescue() override;\n"
                  "  // Vesper (tools/gen_meshcore.py): pending contact changes saved now (a reboot, a power-off)\n"
                  "  void vesperFlushContacts() { if (dirty_contacts_expiry) { saveContacts(); dirty_contacts_expiry = 0; } }\n"
-                 "  void savePrefs() {", "MyMesh.h public section")
+                 "  // Vesper: MeshCore 1.18's, put back (MyMesh.cpp's end)\n"
+                 "  int getRecentlyHeard(AdvertPath dest[], int max_num);\n"
+                 "  void savePrefs() override {", "MyMesh.h public section")
 
 
 def _patch_mymesh_contacts_burst(t):
@@ -76,6 +98,15 @@ def _patch_mymesh_contacts_burst(t):
                  "  } else for (int vesper_k = 0; vesper_k < 6 && _iter_started && !_serial->isWriteBusy(); vesper_k++) {"
                  "  // (Vesper: several contacts a pass, while the send queue has room)",
                  "MyMesh.cpp contacts iterator")
+
+
+def _patch_main_ui(t):
+    return _once(t, "/* GLOBAL OBJECTS */\n",
+                 "/* GLOBAL OBJECTS */\n"
+                 "#ifdef DISPLAY_CLASS  // (Vesper, tools/gen_meshcore.py: here, as up to MeshCore 1.18)\n"
+                 "  #include \"UITask.h\"\n"
+                 "  UITask ui_task(&board, &display);\n"
+                 "#endif\n", "main.cpp global objects")
 
 
 def _patch_main_psram(t):
@@ -196,6 +227,9 @@ def generate_radiolib(src_file, out_dir):
 
 def generate(src_dir, out_dir, psram_mesh=False, ble_task=False):
     os.makedirs(out_dir, exist_ok=True)
+    for name in STALE:
+        if os.path.exists(os.path.join(out_dir, name)):
+            os.remove(os.path.join(out_dir, name))
     for name in FILES:
         src = os.path.join(src_dir, name)
         t = open(src).read()
@@ -205,8 +239,10 @@ def generate(src_dir, out_dir, psram_mesh=False, ble_task=False):
                 t = _patch_mymesh_contacts_burst(t)
         elif name == "MyMesh.h":
             t = _patch_mymesh_h(t)
-        elif name == "main.cpp" and psram_mesh:
-            t = _patch_main_psram(t)
+        elif name == "main.cpp":
+            t = _patch_main_ui(t)
+            if psram_mesh:
+                t = _patch_main_psram(t)
         if name.endswith(".cpp"):
             t = '#line 1 "%s"\n' % src + t if name not in ("MyMesh.cpp", "main.cpp") else t  # (errors in unchanged files: MeshCore's lines)
         out = os.path.join(out_dir, name)

@@ -27,6 +27,7 @@
 #define RX_GAIN_POWER_SAVING       0x94
 #define REG_RX_GAIN_RETENTION_0    0x029F  // retain RX gain setting across warm sleep
 #define REG_RANDOM_NUMBER_0        0x0819
+#define REG_FREQ_ERROR_RX_CRC      0x076B  // bit 4: the last received LoRa header had its CRC flag set
 
 static const float kBandwidthsKhz[] = {7.8f, 10.4f, 15.6f, 20.8f, 31.25f, 41.7f, 62.5f, 125.0f, 250.0f, 500.0f};
 static const uint32_t kBandwidthsHz[] = {7810, 10420, 15630, 20830, 31250, 41670, 62500, 125000, 250000, 500000};
@@ -252,12 +253,23 @@ bool SF32SX1262Radio::isInRecvMode() const {
   return (_state & ~STATE_INT_READY) == STATE_RX;
 }
 
+// MeshCore 1.19 (RadioLibWrapper::recvRaw): a packet whose LoRa header says it was sent without a
+// CRC is dropped, its payload never checked (ours always send one). The flag as RadioLib's
+// getLoRaRxHeaderInfo() reads it; a failed read counts as "had one", as there.
+bool SF32SX1262Radio::lastRxHadCRC() {
+  if (_radio.implicit_header) return true;
+  uint8_t r = 0;
+  if (Module_readRegister(&_module, REG_FREQ_ERROR_RX_CRC, &r, 1) != RADIOLIB_ERR_NONE) return true;
+  return (r & 0x10) != 0;
+}
+
 int SF32SX1262Radio::recvRaw(uint8_t* bytes, int sz) {
   int len = 0;
   if (_state & STATE_INT_READY) {
     size_t n = (size_t)sz;
     int16_t err = SX126x_readData(&_radio, bytes, &n);
-    if (err == RADIOLIB_ERR_NONE) {
+    bool no_crc = err == RADIOLIB_ERR_NONE && !lastRxHadCRC();  // (MeshCore 1.19: its payload was never checked)
+    if (err == RADIOLIB_ERR_NONE && !no_crc) {
       len = (int)n;
       if (len > 0) {
         readPacketStatus();
@@ -265,7 +277,7 @@ int SF32SX1262Radio::recvRaw(uint8_t* bytes, int sz) {
         if (raw_tap) raw_tap(false, bytes, len);
       }
     } else {
-      // CRC mismatch, damaged header, oversize: counted like RadioLibWrapper does.
+      // CRC mismatch, damaged header, oversize, sent without a CRC: counted like RadioLibWrapper does.
       n_recv_errors++;
     }
     _state = STATE_IDLE;  // need another startReceive()

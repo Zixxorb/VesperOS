@@ -8,6 +8,7 @@
 #include <helpers/MultiSerialInterface.h>
 #include <Arduino.h>
 #include <helpers/sensors/LPPDataHelpers.h>
+#include <helpers/BaseChatMesh.h>  // (begin() takes the mesh as one, MeshCore 1.19)
 
 #ifndef LED_STATE_ON
   #define LED_STATE_ON 1
@@ -20,8 +21,8 @@
   #include <helpers/ui/GenericVibration.h>
 #endif
 
-#include <AbstractUITask.h>
-#include <NodePrefs.h>
+#include <helpers/ui/AbstractUITask.h>  // (MeshCore 1.19: moved from companion_radio)
+#include <helpers/CompanionNodePrefs.h>
 
 #ifdef UI_NO_DISCOVER_SCREEN
   #error "UI_NO_DISCOVER_SCREEN is obsolete - use -D UI_DISCOVER_SCREEN=0 instead"
@@ -249,12 +250,15 @@ class UITask : public AbstractUITask {
 
 public:
 
-  UITask(mesh::MainBoard* board, MultiSerialInterface* serial) : AbstractUITask(board, serial), _display(NULL), _sensors(NULL) {
+  // (MeshCore 1.19's shape: the interfaces come with begin(); the mesh, PIN and version are ours to
+  // take from the_mesh and MyMesh.h, so begin() doesn't keep them)
+  UITask(mesh::MainBoard* board, DisplayDriver* display = NULL) : AbstractUITask(board), _display(display), _sensors(NULL) {
     next_batt_chck = _next_refresh = 0;
     ui_started_at = 0;
     curr = NULL;
   }
-  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs);
+  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
+             BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
 
   void gotoHomeScreen() { setCurrScreen(home); }
   void showAlert(const char* text, int duration_millis);
@@ -461,7 +465,7 @@ public:
   bool getGPSState();
   void toggleGPS();
 
-  // MyMesh::Listener
+  // MeshEventListener (MeshCore 1.19; was MyMesh::Listener)
   void onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t txt_type, uint32_t sender_timestamp, const char* text) override;
   void onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) override;
   void onQueueSizeChanged(int offline_queue_size) override;

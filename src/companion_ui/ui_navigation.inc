@@ -388,8 +388,10 @@ void UITask::openMenu(MenuKind kind) {
     m->begin("Clock");
     m->add("Face", ACT_CLOCK_FACE, CLOCK_FACE_NAMES[_ui_prefs.clock_face % NUM_CLOCK_FACES]);
     if (_ui_prefs.clock_face % NUM_CLOCK_FACES >= 7) m->add("Motion", ACT_FACE_MOTION, g_face_motion ? "Full" : "Gentle");  // the circle faces' (ui_faces.inc)
-    int tz = _node_prefs->tz_offset;
-    if (tz == 0) strcpy(tmp, "UTC"); else sprintf(tmp, "UTC%+d", tz);
+    int tz = tzMins(_node_prefs->tz_offset);
+    tzText(tmp, sizeof(tmp), tz);
+    _display->setTextSize(2);  // (a half-hour zone on the SF32: "+5:30", or every value here would shrink)
+    if (10 + _display->getTextWidth("Zone") + 6 + _display->getTextWidth(tmp) > UI_RX(119)) tzText(tmp, sizeof(tmp), tz, false);
     m->add("Zone", ACT_SET_TZ, tmp);  // time zone (short: "Time zone" + "UTC+10" scrolls)
     m->add("DST", ACT_SET_DST, DST_NAMES[_ui_prefs.dst_rule]);  // daylight saving
     m->add("Format", ACT_SET_CLOCK, _ui_prefs.clock24 ? "24 h" : "12 h");  // (short: "24 hour" makes every value small)
@@ -437,6 +439,12 @@ void UITask::buildBtMenu(MenuScreen& m) {
   m.add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
   m.add("Pair phone", ACT_BT_PAIR);  // opens pairing for 2 min: the Status page shows the PIN
   m.add("Forget phones", ACT_BT_FORGET);
+  // the name phones see (MeshCore 1.19's ble_name; empty: "MeshCore-" + the node's name), used
+  // from the next start. Shown if it fits beside "Name" (else every value here would shrink).
+  const char* bn = _node_prefs->ble_name;
+  _display->setTextSize(2);
+  bool fits = strlen(bn) < 16 && 10 + _display->getTextWidth("Name") + 6 + _display->getTextWidth(bn) <= UI_RX(119);  // (a value holds 15)
+  m.add("Name", ACT_BT_NAME, !bn[0] ? "Default" : fits ? bn : "Custom");
 }
 
 void UITask::closeMenu() {
@@ -601,6 +609,17 @@ void UITask::menuAction(uint8_t action) {
       saveUIPrefs();
       openMenu(_menu_kind);
       break;
+    case ACT_BT_NAME: {  // Bluetooth > Name: T-Deck: typed (ui_wifi.inc's typing); SF32: shown (no keyboard)
+#ifdef VESPER_TDECK
+      openText(TEXT_BT_NAME, "Bluetooth name", "as phones see it; empty: default", sizeof(_node_prefs->ble_name) - 1, _node_prefs->ble_name);
+#else
+      char nm[48];
+      if (_node_prefs->ble_name[0]) snprintf(nm, sizeof(nm), "%s", _node_prefs->ble_name);
+      else snprintf(nm, sizeof(nm), "%s%s", BLE_NAME_PREFIX, _node_prefs->node_name);
+      showAlert(nm, 2500);
+#endif
+      break;
+    }
     case ACT_BT_FORGET:  // a second tap within 3 s: every paired phone must pair again
       if (_confirm_act == ACT_BT_FORGET && millis() - _confirm_at < 3000) {
         _confirm_act = 0;

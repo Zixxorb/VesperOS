@@ -34,6 +34,7 @@ idf_component_register(SRCS
   "../../lib/MeshCore/src/helpers/BaseChatMesh.cpp"
   "../../lib/MeshCore/src/helpers/ClientACL.cpp"
   "../../lib/MeshCore/src/helpers/CommonCLI.cpp"
+  "../../lib/MeshCore/src/helpers/CommonGpsPrefs.cpp"  # (MeshCore 1.19)
   "../../lib/MeshCore/src/helpers/CommonRadioPrefs.cpp"
   "../../lib/MeshCore/src/helpers/ConfigSerializer.cpp"
   "../../lib/MeshCore/src/helpers/DynamicConfigSerializer.cpp"

@@ -12,7 +12,7 @@ Companion (phone app over Bluetooth, with its own touch UI) · Repeater · Room 
 [![Release](https://img.shields.io/github/v/release/Zixxorb/VesperOS?label=Vesper&color=7c6cf0)](https://github.com/Zixxorb/VesperOS/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/Zixxorb/VesperOS/build.yml?branch=main&label=build)](https://github.com/Zixxorb/VesperOS/actions/workflows/build.yml)
 [![Downloads](https://img.shields.io/github/downloads/Zixxorb/VesperOS/total?color=14b8a6)](https://github.com/Zixxorb/VesperOS/releases)
-![MeshCore](https://img.shields.io/badge/MeshCore-v1.18-1f2937)
+![MeshCore](https://img.shields.io/badge/MeshCore-v1.19-1f2937)
 ![Boards](https://img.shields.io/badge/boards-T--Display--SF32%20%7C%20T--Deck%20%2F%20Plus-3b82f6)
 ![Radio](https://img.shields.io/badge/radio-SX1262%20915%20MHz-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -209,7 +209,7 @@ You need [PlatformIO](https://platformio.org/) and git. Fetch MeshCore (the test
 then build and flash from `tdeck/`:
 
 ```sh
-git clone --depth 1 --branch companion-v1.18.0 https://github.com/meshcore-dev/MeshCore lib/MeshCore
+git clone --depth 1 --branch companion-v1.19.0 https://github.com/meshcore-dev/MeshCore lib/MeshCore
 cd tdeck && ./build.sh && ./flash.sh   # flash.sh saves the data partition first
 ```
 
@@ -227,7 +227,7 @@ You need Linux or macOS with bash or zsh, git, and the board on USB.
 2. Clone the upstream [SiFli SDK](https://github.com/OpenSiFli/SiFli-SDK) too: LilyGo's
    download lacks `rtos/env/packages`.
 3. Run setup. It fetches MeshCore into `lib/MeshCore` (the tested version,
-   `companion-v1.18.0`; pick another with `MESHCORE_REF=<tag>`), applies the SDK fixes in
+   `companion-v1.19.0`; pick another with `MESHCORE_REF=<tag>`), applies the SDK fixes in
    `sdk-patches/`, and links the SDK at `~/sifli-lilygo-sdk` (its build breaks on paths
    with spaces):
    ```sh

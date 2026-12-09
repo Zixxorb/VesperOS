@@ -7,12 +7,16 @@
 // TransportKeyStore::getAutoKeyFor; repeaters work it out the same way: RegionMap). Private "$"
 // regions have keys that aren't derived from the name: not offered here.
 //
-// What's sent where (checked against MeshCore 1.18, 2026-12-01): every message, ACK, request and
-// reply goes through MyMesh::sendFloodScoped: the app's temporary scope if it set one this session
-// (memory only: not shown here), else the node's default region (NodePrefs default_scope_name /
-// _key: saved, the app's "default scope" and this page set the same thing), else unscoped. So
+// What's sent where (checked against MeshCore 1.18, 2026-12-01; unchanged in 1.19, 2026-12-09):
+// every message, ACK, request and reply goes through MyMesh::sendFloodScoped: the app's temporary
+// scope if it set one this session (memory only: not shown here), else the node's default region
+// (NodePrefs default_scope_name / _key: saved, the app's "default scope" and this page set the
+// same thing), else unscoped. So
 // this device's own sends (messages, SOS, the bot, node requests) follow it; adverts do too
 // (ui_adverts.inc, as MeshCore's own).
+// Repeaters on 1.19: one set to refuse unscoped floods (its "*" denied) now really drops them
+// (1.18's passed them on anyway: RegionMap::findMatch), so with Region None such a repeater
+// won't pass this device's floods on; with a region it allows, it will.
 //
 // Find nearby: one zero-hop discovery to repeaters (full keys), then each one that answered is
 // asked for its regions (MeshCore's anonymous REGIONS request, direct: repeaters ignore it

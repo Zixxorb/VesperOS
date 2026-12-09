@@ -89,6 +89,7 @@ private:
   void updateTiming();
   float packetScoreInt(float snr, int sf, int packet_len) const;
 
+  bool lastRxHadCRC();  // (MeshCore 1.19: a packet sent without a CRC is dropped)
   Module_t _module;
   SX1262_t _radio;
   mesh::MainBoard* _board;

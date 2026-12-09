@@ -2,8 +2,8 @@
 // Time zone offset, screen resume, the UI settings file (/sf32_ui).
 
 int32_t UITask::localOffsetSecs(uint32_t utc) const {
-  int std_h = _node_prefs->tz_offset;
-  return (std_h + (dstActive(_ui_prefs.dst_rule, std_h, utc) ? 1 : 0)) * 3600;
+  int std_m = tzMins(_node_prefs->tz_offset);
+  return std_m * 60 + (dstActive(_ui_prefs.dst_rule, std_m, utc) ? 3600 : 0);
 }
 
 void UITask::resumeOrReset() {

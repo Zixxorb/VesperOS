@@ -591,8 +591,8 @@ public:
 
   int render(DisplayDriver& d) override {
     char tmp[32], tz[12];
-    int off = _prefs->tz_offset;
-    if (off == 0) strcpy(tz, "UTC"); else sprintf(tz, "UTC%+d", off);
+    int off = tzMins(_prefs->tz_offset);  // (minutes: half-hour zones too)
+    tzText(tz, sizeof(tz), off);
     themeHeader(d, "Time zone", _task->getBattMilliVolts());
     themeCard(d, 4, 27, UI_W - 8, 40);
     uint32_t now = rtc_clock.getCurrentTime();
@@ -609,8 +609,10 @@ public:
       d.drawTextRightAlign(UI_RX(119), 31, tmp);
     }
     d.setTextSize(3);
+    bool big = d.getTextWidth(tz) <= UI_W - 18;  // (the SF32: "UTC+12:45" is too wide at 3)
+    if (!big) d.setTextSize(2);
     d.setColor(UIColor::primary_txt);
-    d.setCursor(9, 41);
+    d.setCursor(9, big ? 41 : 45);
     d.print(tz);
     drawMinusPlus(d, B_MINUS, B_PLUS);
     drawBtn(d, B_DONE, "Done", 1, true);
@@ -618,11 +620,8 @@ public:
     return 5000;
   }
 
-  void bump(int delta) {
-    int tz = _prefs->tz_offset + delta;
-    if (tz > 14) tz = -12;
-    if (tz < -12) tz = 14;
-    _prefs->tz_offset = (int8_t)tz;
+  void bump(int delta) {  // the next zone's offset (whole hours and the :30 / :45 ones: TZ_STEPS)
+    _prefs->tz_offset = tzStep(tzMins(_prefs->tz_offset), delta) / 60.0f;
     the_mesh.savePrefs();  // right away: the screen may time out before Done
   }
   void open() { _sel = -1; }

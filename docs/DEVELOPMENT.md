@@ -62,7 +62,7 @@ SF32_LOG_LEVEL=LOG_LVL_INFO ./build.sh companion   # keep log output (debugging)
 
 - **Automatic builds**: `ci/build-all.sh` builds all three firmwares on a clean machine:
   it fetches pinned versions of LilyGo's SDK, the upstream SDK's `rtos/env/packages` and
-  MeshCore (`MESHCORE_REF`, default `companion-v1.18.0`) into `.ci/`, installs the SDK's
+  MeshCore (`MESHCORE_REF`, default `companion-v1.19.0`) into `.ci/`, installs the SDK's
   toolchain (needs `uv`), runs `setup.sh` and `build.sh`, and leaves
   `dist/<firmware>.zip` (bootloader.bin, main.bin, ftab.bin, main.elf and the license
   notices) next to a copy of the flasher. GitHub Actions (`.github/workflows/build.yml`)
