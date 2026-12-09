@@ -713,7 +713,8 @@ public:
   }
   void iconAction() {
 #ifndef UI_NO_HIBERNATE
-    if (_page == HomePage::SHUTDOWN) { _task->openMenu(UITask::MENU_POWER); return; }  // powering off takes a 2nd tap
+    if (_page == HomePage::SHUTDOWN) { _task->openMenu(UITask::MENU_POWER_OFF); return; }  // Reboot / Power off: a 2nd tap does it
+    // (was MENU_POWER, the old swipe-down power menu: since quick settings took that name it opened quick settings)
 #endif
     handleInput(KEY_ENTER);
   }
@@ -854,6 +855,7 @@ public:
         if (_task->getUnreadCount() > 0) m.add("Messages", ACT_READ_MSGS);
         m.add("Share QR", ACT_SHARE_QR);
         m.add("Bluetooth", ACT_SET_BT, _task->isBluetoothEnabled() ? "On" : "Off");
+        m.add("Pair phone", ACT_BT_PAIR);  // (this page shows the pairing PIN: pairing from here too)
         break;
       case HomePage::BATTERY:
         m.begin("Battery");
@@ -924,7 +926,7 @@ public:
 #ifndef UI_NO_HIBERNATE
       case HomePage::SHUTDOWN:
         m.begin("Power");
-        m.add("Reboot / off", ACT_POWER_OFF_MENU);  // as in the swipe-down Power menu
+        m.add("Reboot / off", ACT_POWER_OFF_MENU);  // as Settings > Power and quick settings' power button
         break;
 #endif
       default:
@@ -1705,7 +1707,7 @@ public:
     }
 #ifndef UI_NO_HIBERNATE
     if (c == KEY_ENTER && _page == HomePage::SHUTDOWN) {
-      _task->openMenu(UITask::MENU_POWER);  // the button's long press as the icon's hold: the Power menu
+      _task->openMenu(UITask::MENU_POWER_OFF);  // the button's long press as the icon's hold: Reboot / Power off
       return true;
     }
 #endif
