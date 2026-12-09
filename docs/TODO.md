@@ -4,15 +4,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Soon: both boards
 
-- **Bug (the user, 2026-12-05, T-Deck): swiping down in a menu opened with a swipe up opens quick
-  settings** instead of closing the menu back to the pages. Where to look: ui_navigation.inc's
-  gesture routing. A list menu closes on a swipe down only when it's scrolled to the top
-  (`ds->from_top`); and any screen not named in that if/else chain falls through to
-  `openMenu(SwipeDown ? MENU_POWER : ...)`, which is quick settings now. Check which screen it was,
-  and make a swipe down there go back (shared code: the SF32 too). Not seen again the same day
-  (intermittent): suspects, a swipe down while the menu is still sliding open (is `curr` the page
-  until the slide ends? then it falls through to quick settings) or a menu scrolled off its top.
-  Go over it soon (the user asked).
+- **Swipe down opening quick settings: fixed 2026-12-09 (shared code, both boards).** Found: a
+  conversation (T-Deck; opened from the Messages page's swipe-up menu) had no up/down swipe
+  handling, so a swipe down fell through ui_navigation.inc's chain to `openMenu(MENU_POWER)`,
+  quick settings; the typing screen the same. Now a conversation's swipes scroll its history (down:
+  older, 8 lines), typing ignores them, and only the pages and the message view open menus from
+  a swipe (any other screen ignores up/down rather than opening quick settings). Still to check on
+  the board.
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock
@@ -45,16 +43,14 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## T-Deck
 
-- **USB remote can't leave quick settings (seen 2026-12-05, tdeck-pm debug build).** With the
-  quick settings panel open, `key 8` (Backspace), remote.py `key back` (sends Esc, 27: not Back on
-  the T-Deck: fix the tool to send 8) and `vdrag` swipes up didn't close it, and a `tap` on Screen
-  off did nothing; `press` (rt 6) only moved the focus ring. The user closed it by hand
-  (Backspace works on the real keyboard). Also: remote.py `left` (rt 4) and `key right` didn't
-  change pages on the clock, while a `drag` did. **Likely cause:** the screen had timed out between
-  steps: SF32TouchInput drops remote taps, drags and swipes while the screen is off (only `press`
-  wakes it), a key first only wakes it, and `shot` returns the last frame drawn, so it looked
-  stuck. Fix: `shot` says when the screen is off, and remote touches wake it as a real one does
-  (TDeckRemote / SF32TouchInput). (SOS sits on that panel: don't test by pressing blind.)
+- **Remote input with the screen off: fixed 2026-12-09 (both boards' shared touch code).** The
+  2026-12-05 "can't leave quick settings" was the screen timing out between steps: remote taps,
+  swipes and drags were dropped while it was off, and `shot` sent the last frame drawn, so it looked
+  stuck. Now a remote tap / swipe / finger down on a dark screen wakes it (as a real touch does, the
+  touch itself not acted on), and `shot` adds " off" to its SHOT line when the screen is off
+  (remote.py / wremote.py print a note). (remote.py `key back` sending 27 was right all along:
+  injected keys are UI codes, and 27 is KEY_CANCEL, what Backspace maps to; 8 would do nothing.)
+  Still to check on the board (debug build). (SOS sits on quick settings: don't test by pressing blind.)
 - **Wi-Fi remote on the debug build.** Normal firmware: backup and `ota` pass (2026-11-30, after
   the internal-RAM fix). The debug build, remote access switched on over USB ~10 s after a restart:
   the connection is accepted, but nothing the T-Deck sends arrives, and the main loop sticks in

@@ -110,7 +110,10 @@ class Session:
 def shot(sess, out):
     from PIL import Image
     sess.send("shot")
-    w, h, n = map(int, sess.text().split()[1:4])
+    head = sess.text().split()
+    w, h, n = map(int, head[1:4])
+    if "off" in head[4:]:
+        print("note: the screen is off: this is the last frame shown, not what's there now")
     data = b""
     while len(data) < n:
         data += sess.frame()

@@ -76,7 +76,13 @@ void SF32TouchInput::update() {
   if (rc) {
     sf32_remote_touch = 0;
     int kind = rc >> 24;
-    if (kind == 1 && display.isOn() && _direct) {
+    if (!display.isOn() && kind >= 1 && kind <= 7 && kind != 6) {
+      // a tap, swipe or finger down on a dark screen: like a real touch, it only wakes it (as a
+      // press). (Before, these were dropped with the screen off, so remote steps after a
+      // timeout did nothing and the screenshot, the last frame shown, looked stuck.)
+      _press_from = millis();
+      _press_until = _press_from + 60;
+    } else if (kind == 1 && display.isOn() && _direct) {
       _tap_pending = true;
       _tap_x = (rc >> 12) & 0xFFF;
       _tap_y = rc & 0xFFF;

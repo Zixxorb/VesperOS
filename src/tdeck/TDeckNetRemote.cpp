@@ -10,7 +10,7 @@
 //   keys mean a recorded session can't be read later, even by someone who works out the key.
 //
 // Commands (one per frame, text), answers in frames:
-//   shot                 "SHOT w h n", the shown frame (RGB565 LE) in frames, "END"
+//   shot                 "SHOT w h n" (+ " off": screen off), the shown frame (RGB565 LE) in frames, "END"
 //   rt HEX               a touch (SF32TouchInput's remote touch codes), queued: "OK"
 //   key HEX              a key (KEY_ENTER, KEY_UP, ... as the trackball/keyboard give): "OK"
 //   type TEXT            characters into an open text field: "OK"
@@ -280,7 +280,8 @@ static void command(const char* in) {
   if (strcmp(line, "shot") == 0) {
     char h[40];
     size_t n = (size_t)LCD_HOR_RES_MAX * LCD_VER_RES_MAX * 2;
-    snprintf(h, sizeof(h), "SHOT %d %d %u", LCD_HOR_RES_MAX, LCD_VER_RES_MAX, (unsigned)n);
+    snprintf(h, sizeof(h), "SHOT %d %d %u%s", LCD_HOR_RES_MAX, LCD_VER_RES_MAX, (unsigned)n,
+             display.isOn() ? "" : " off");  // (" off": the screen is off: the last frame shown)
     sendText(h);
     const uint8_t* p = (const uint8_t*)sf32_shown_fb;
     for (size_t off = 0; p && off < n; off += FRAME_MAX)

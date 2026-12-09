@@ -55,7 +55,10 @@ def rt(v, wait=0.0):
 def shot(out):
     s.reset_input_buffer()
     s.write(b"shot\n")
-    w, h = map(int, answer("SHOT ").split()[1:3])
+    head = answer("SHOT ").split()
+    w, h = map(int, head[1:3])
+    if "off" in head[3:]:
+        print("note: the screen is off: this is the last frame shown, not what's there now")
     data = s.read(w * h * 2)
     if len(data) != w * h * 2:
         sys.exit(f"short read: {len(data)} of {w * h * 2} bytes")
