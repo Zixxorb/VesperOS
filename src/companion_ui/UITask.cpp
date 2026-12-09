@@ -865,6 +865,7 @@ void UITask::loop() {
 #endif
   advertLoop();          // SF32: scheduled adverts (Settings > Auto advert)
   if (my_nodes.expire()) _next_refresh = 0;  // SF32: My Nodes: no reply
+  if (my_nodes.tick()) _next_refresh = 0;    // SF32: My Nodes: "Check batteries", the next one
 #ifdef TDECK_WATCH
   g_where = "signal";
 #endif

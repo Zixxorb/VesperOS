@@ -867,6 +867,14 @@ void UITask::menuAction(uint8_t action) {
       }
       break;
     case ACT_PET_FRIENDS: openFriends(); break;
+    case ACT_NODES_CHECK: {  // the Nodes page: each row's battery, asked in turn
+      int n = my_nodes.checkAll();
+      closeMenu();
+      if (!n) showAlert("No starred nodes", 1500);
+      else showAlert(n == 1 ? "Asking 1 node" : n == 2 ? "Asking 2 nodes" : n == 3 ? "Asking 3 nodes" : "Asking 4 nodes", 1500);
+      _next_refresh = 0;
+      break;
+    }
     case ACT_PET_PLAY:
       closeMenu();
       pet.play();

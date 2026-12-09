@@ -27,6 +27,8 @@ struct NodeReading {
 class MyNodes {
   NodeReading _r[NODES_MAX] = {};
   unsigned long _last_ask = 0;
+  uint8_t _queue[NODES_MAX][6];  // "Check batteries": the rows still to ask, one per NODES_ASK_GAP_MS
+  int _queued = 0;
 
 public:
   // the starred contacts, in contact order (up to NODES_MAX); returns how many there are in all
@@ -73,6 +75,24 @@ public:
     unsigned long wait = est + 2000 > NODES_REPLY_MS ? est + 2000 : NODES_REPLY_MS;
     r->deadline = millis() + (wait > NODES_REPLY_MAX ? NODES_REPLY_MAX : wait);
     return true;
+  }
+
+  // Nodes page menu, "Check batteries": every row on the page asked in turn (one request each,
+  // NODES_ASK_GAP_MS apart, as single taps would be: the mesh isn't flooded). Returns how many.
+  int checkAll() {
+    ContactInfo fav[NODES_MAX];
+    int total = favourites(fav, NODES_MAX), shown = total <= NODES_MAX ? total : NODES_MAX - 1;  // (as drawn)
+    _queued = 0;
+    for (int i = 0; i < shown; i++) memcpy(_queue[_queued++], fav[i].id.pub_key, 6);
+    return _queued;
+  }
+  // (the UI loop) the next one, when its turn comes; true when one went out
+  bool tick() {
+    if (!_queued || (_last_ask && millis() - _last_ask < NODES_ASK_GAP_MS)) return false;
+    ContactInfo* c = the_mesh.lookupContactByPubKey(_queue[0], 6);
+    bool sent = c && ask(*c);
+    memmove(_queue[0], _queue[1], (size_t)(--_queued) * 6);  // (tried once either way: no retrying)
+    return sent;
   }
 
   // a reply (onUnhandledResponse): true if it was ours

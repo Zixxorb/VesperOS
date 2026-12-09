@@ -893,7 +893,7 @@ public:
           m.add(signal_tester.running ? "Stop test" : "Start test", ACT_SIG_TOGGLE);
           m.add("Finder", ACT_SIG_FINDER);  // warmer / colder to one repeater
         }
-        m.add("Every", ACT_SIG_INTERVAL, iv);
+        m.add("Ping every", ACT_SIG_INTERVAL, iv);
         m.add("Target", ACT_SIG_LOCK, signal_tester.locked ? signal_tester.lock_name : "Best");
         m.add("Clear results", ACT_SIG_CLEAR);
         break;
@@ -904,8 +904,16 @@ public:
         m.add("RX gain", ACT_RX_GAIN, _task->rxBoost() ? "Boost" : "Normal");  // low power mode: Normal while on
         m.add("Band scan", ACT_BAND_SCAN);
         m.add("LoRa networks", ACT_LORA_NETS);  // which LoRa networks are on the air (CAD)
-        m.add("Send nearby", ACT_ADVERT);
-        m.add("Send to mesh", ACT_ADVERT_MESH);
+        break;  // (advert sends: the Advert and Heard pages' menus)
+      case HomePage::NODES:
+        m.begin("Nodes");
+        m.add("Ask batteries", ACT_NODES_CHECK);  // each row asked once, 5 s apart (as tapping each). ("Check batteries" scrolled on the SF32)
+        break;
+      case HomePage::ACTIVITY:
+        m.begin("Activity");  // what the page's numbers are (rows that only show)
+        m.add("1 h, 24 h", ACT_INFO, "packets");
+        m.add("Busy", ACT_INFO, "radio in use");
+        m.add("Counted", ACT_INFO, "since start");
         break;
       case HomePage::GAMES:
         m.begin("Starlit");
