@@ -149,8 +149,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   (awake, 19 s) fine. It didn't reach the daily Wi-Fi sync (due ~17:56). Run 5 (2026-12-08
   14:08 to 20:37): a Wi-Fi sync on battery, asleep (debug `wifisync 420`, delayed so it fired
   unplugged, screen off, GPS in its gap): synced at 14:14:33, no freeze or restart (6.7 h
-  uptime), 58% to 42% in 6.3 h. **Next:** pin states while asleep; then decide whether it
-  replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
+  uptime), 58% to 42% in 6.3 h. Pin states asleep (2026-12-08, debug `pins` / `pins asleep`,
+  the pads read as light sleep switches on, screen off): no pad has SLP_SEL set and this build
+  doesn't isolate pads, so all keep their running setup asleep: peripheral power on (GPIO10),
+  every chip select high (radio, SD, screen), radio reset high, backlight and screen DC low, I2S
+  out low, UART TX high. Floating inputs (input on, no pull, nothing drives them with the mic
+  idle): GPIO14, 47, 48 (mic codec), 38 (MISO, all selects high): pull-downs could save a little.
+  **Next:** decide whether it replaces the normal build. **Blocks tdeck-pm from becoming the default** until a freeze-free
   run. (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)
 - **Storage: every LittleFS file open costs 15-45 ms on the T-Deck** (measured 2026-11-30:

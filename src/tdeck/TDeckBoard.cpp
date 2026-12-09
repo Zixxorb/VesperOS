@@ -10,6 +10,11 @@
 #include <soc/rtc.h>
 #include <soc/rtc_cntl_struct.h>
 #include <esp_attr.h>
+#include <soc/gpio_periph.h>  // (pins: the pads' registers)
+#include <soc/rtc_io_periph.h>
+#include <soc/io_mux_reg.h>
+#include <soc/gpio_reg.h>
+#include <soc/rtc_cntl_reg.h>
 #endif
 #include "TDeckContacts.h"
 #include "TDeckStorage.h"
@@ -415,6 +420,63 @@ static void sleep_stats_snapshot() {  // the SLEEP row of ESP-IDF's mode table (
   if (n >= sizeof(tdeck_sleep_stats)) n = sizeof(tdeck_sleep_stats) - 1;
   memcpy(tdeck_sleep_stats, p, n); tdeck_sleep_stats[n] = 0;
 }
+
+// `pins`: every pad's setup (debug). Taken again each time light sleep switches on, so `pins asleep`
+// shows the pads as the chip went to sleep with the screen off. (Light sleep keeps the pads as they
+// are unless a pad's SLP_SEL is set: then its separate sleep setup takes over.)
+static const char* pin_name(int n) {
+  switch (n) {
+    case 0: return "BTN"; case 1: return "BALL_L"; case 2: return "BALL_R"; case 3: return "BALL_U";
+    case 4: return "VBAT"; case 5: return "I2S_WS"; case 6: return "I2S_DO"; case 7: return "I2S_BCK";
+    case 8: return "SCL"; case 9: return "LORA_CS"; case 10: return "PWR_ON"; case 11: return "TFT_DC";
+    case 12: return "TFT_CS"; case 13: return "LORA_BSY"; case 14: return "MIC_DIN"; case 15: return "BALL_D";
+    case 16: return "TP_INT"; case 17: return "LORA_RST"; case 18: return "SDA"; case 19: return "USB_D-";
+    case 20: return "USB_D+"; case 21: return "MIC_WS"; case 38: return "MISO"; case 39: return "SD_CS";
+    case 40: return "SCLK"; case 41: return "MOSI"; case 42: return "TFT_BL"; case 43: return "GPS_TX";
+    case 44: return "GPS_RX"; case 45: return "LORA_IRQ"; case 46: return "KB_INT"; case 47: return "MIC_SCK";
+    case 48: return "MIC_MCK";
+    default: return (n >= 26 && n <= 37) ? "flash/ram" : "";
+  }
+}
+static int pins_dump(char* out, size_t cap) {
+  size_t k = snprintf(out, cap, "gpio name      fn  sig out oe in ie pu pd slp rtc hold\n");
+  for (int n = 0; n <= 48 && k < cap; n++) {
+    if (!GPIO_IS_VALID_GPIO(n)) continue;
+    uint32_t mux = REG_READ(GPIO_PIN_MUX_REG[n]);
+    uint32_t sig = REG_READ(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * n) & 0x1FF;
+    int out_ = n < 32 ? (REG_READ(GPIO_OUT_REG) >> n) & 1 : (REG_READ(GPIO_OUT1_REG) >> (n - 32)) & 1;
+    int oe = n < 32 ? (REG_READ(GPIO_ENABLE_REG) >> n) & 1 : (REG_READ(GPIO_ENABLE1_REG) >> (n - 32)) & 1;
+    int in = n < 32 ? (REG_READ(GPIO_IN_REG) >> n) & 1 : (REG_READ(GPIO_IN1_REG) >> (n - 32)) & 1;
+    int rtc = 0, hold = 0;
+    int ri = rtc_io_num_map[n];
+    if (ri >= 0) {
+      const rtc_io_desc_t& d = rtc_io_desc[ri];
+      rtc = d.mux && (REG_READ(d.reg) & d.mux) ? 1 : 0;
+      hold = d.hold && (REG_READ(RTC_CNTL_PAD_HOLD_REG) & d.hold) ? 1 : 0;
+    }
+    k += snprintf(out + k, cap - k, "%4d %-9s %2u %4u %3d %2d %2d %2d %2d %2d %3d %3d %4d\n", n, pin_name(n),
+                  (unsigned)((mux >> MCU_SEL_S) & MCU_SEL_V), (unsigned)sig, out_, oe, in,
+                  (mux & FUN_IE) ? 1 : 0, (mux & FUN_PU) ? 1 : 0, (mux & FUN_PD) ? 1 : 0,
+                  (mux & SLP_SEL) ? 1 : 0, rtc, hold);
+  }
+  if (k < cap) k += snprintf(out + k, cap - k, "digital pad hold reg 0x%08x\n",
+                             (unsigned)REG_READ(RTC_CNTL_DIG_PAD_HOLD_REG));
+  return (int)k;
+}
+static char s_pins_asleep[2600];
+static unsigned long s_pins_asleep_at = 0;
+extern "C" void tdeck_pins_print(bool asleep) {
+  if (asleep) {
+    if (!s_pins_asleep_at) { Serial.println("PINS asleep: none yet"); return; }
+    Serial.printf("PINS as light sleep switched on, %lu s ago\n%s", (millis() - s_pins_asleep_at) / 1000,
+                  s_pins_asleep);
+  } else {
+    static char now[2600];
+    pins_dump(now, sizeof(now));
+    Serial.printf("PINS now\n%s", now);
+  }
+  Serial.println("END");
+}
 #endif
 
 void TDeckBoard::setLightSleep(bool allowed) {
@@ -430,6 +492,7 @@ void TDeckBoard::setLightSleep(bool allowed) {
   cur = want;
 #ifdef TDECK_SHOT
   if (was) sleep_stats_snapshot();
+  if (want) { pins_dump(s_pins_asleep, sizeof(s_pins_asleep)); s_pins_asleep_at = millis() | 1; }
 #endif
   esp_pm_config_esp32s3_t pm = {};
   pm.max_freq_mhz = 240;

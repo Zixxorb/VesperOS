@@ -255,7 +255,7 @@ main loop while the screen is off:
   (the chip's RTC watchdog, which counts while asleep too), it restarts and the event log says
   "Froze" and where the loop was.
 - `tdeck-pm/build.sh`, `tdeck-pm/flash.sh` (saves the data first, writes the app only). A debug
-  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync [N s]`).
+  build (USB commands `pmlocks`, `sleeponusb N`, `freezetest loop|chip`, `wifisync [N s]`, `pins [asleep]`).
 - **Status:** the first battery run (2026-12-05) used about half the charge per hour of the normal
   firmware for 6 hours (98 % to 87 %; the normal firmware took ~3 hours to reach the same
   voltage; the GPS found little to do, so a best case), and then **froze**. The likely cause: the

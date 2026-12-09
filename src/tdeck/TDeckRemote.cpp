@@ -62,6 +62,7 @@ extern "C" char tdeck_sleep_stats[];  // TDeckBoard.cpp (pmlocks: the time aslee
 extern "C" volatile unsigned long tdeck_sleep_on_usb_until;
 extern "C" volatile const char* g_where;  // TDeckBoard.cpp (freezetest)
 extern "C" void tdeck_watch_suspend();  // TDeckBoard.cpp (freezetest chip)
+extern "C" void tdeck_pins_print(bool asleep);  // TDeckBoard.cpp (pins)
 #endif
 // debug radiospi N: the bus shared right? N reads of the radio's LoRa sync word (0x0740, two bytes:
 // it doesn't change), 40 a pass of the main loop (MeshCore's own thread, so nothing of its is
@@ -422,6 +423,8 @@ void tdeck_shot_poll() {
       tdeck_watch_suspend();
       Serial.println("OK: watcher stopped");
     }
+    else if (strcmp(line, "pins") == 0) tdeck_pins_print(false);  // every pad now
+    else if (strcmp(line, "pins asleep") == 0) tdeck_pins_print(true);  // as light sleep last switched on
     else if (strcmp(line, "pmlocks") == 0) {  // power management: who holds what, time in each mode (tdeck-pm)
       static char out[2048];
       FILE* f = fmemopen(out, sizeof(out) - 1, "w");
