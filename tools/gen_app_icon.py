@@ -25,5 +25,5 @@ def svg(width_frac, bg):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">{back}'
             f'<g transform="translate({tx:.2f} {ty:.2f}) scale({s:.4f})">{MARK}</g></svg>\n')
 
-open(f"{out}/icon.svg", "w").write(svg(0.62, BG))
-open(f"{out}/foreground.svg", "w").write(svg(0.44, None))  # inside the adaptive icon's safe circle
+open(f"{out}/icon.svg", "w").write(svg(0.54, BG))
+open(f"{out}/foreground.svg", "w").write(svg(0.36, None))  # inside the adaptive icon's safe circle
