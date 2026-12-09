@@ -134,6 +134,7 @@ menu shows its **Address**, a **Key** (new each time) and how long until it turn
 
 ```
 ./wremote.py 192.168.1.42 ABCD-EFGH-JKLM shot screen.png      # screenshot
+./wremote.py 192.168.1.42 ABCD-EFGH-JKLM wake                 # screen on (wakehard: panel set up again too)
 ./wremote.py 192.168.1.42 ABCD-EFGH-JKLM log                  # the event log
 ./wremote.py 192.168.1.42 ABCD-EFGH-JKLM ota .pio/build/tdeck_companion/firmware.bin
 ```

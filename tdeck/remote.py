@@ -2,6 +2,7 @@
 """Look at and drive the T-Deck's UI from the PC (debug firmware only: ./build.sh -e tdeck_debug,
 ENV=tdeck_debug ./flash.sh). Steps run in order:
   shot FILE.png          screenshot
+  wake / wakehard        screen on (as a key press); wakehard also sets the panel up again
   tap X Y                tap at panel pixel X,Y (320x240)
   up|down|left|right     swipe
   press                  button-like press (wakes the screen)
@@ -88,6 +89,8 @@ while i < len(args):
         time.sleep(1.2); i += 1
     elif a == "shot":
         shot(args[i + 1]); i += 2
+    elif a in ("wake", "wakehard"):
+        s.write(b"wake hard\n" if a == "wakehard" else b"wake\n"); print(answer("WAKE ")); time.sleep(0.6); i += 1
     elif a == "tap":
         x, y = int(args[i + 1]), int(args[i + 2]); i += 3
         rt((1 << 24) | (x << 12) | y, 0.4)

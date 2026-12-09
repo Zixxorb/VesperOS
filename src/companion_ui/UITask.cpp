@@ -751,8 +751,26 @@ extern "C" volatile uint32_t g_loops;
 #else
   #define STALL_T(name, call) call
 #endif
+#ifdef VESPER_TDECK
+// Remote "wake" (TDeckRemote over USB, TDeckNetRemote over Wi-Fi): 1 = as a key press on a dark
+// screen (on, out of always-on, the timer restarted); 2 = that, then the panel set up again from
+// scratch (tdeck_panel_rescue: a screen a normal wake doesn't bring back). Taken here, in the UI's
+// own loop, so the screen is only ever driven from one place.
+extern "C" volatile uint8_t vesper_wake_req = 0;
+extern "C" void tdeck_panel_rescue(uint8_t pct);
+#endif
+
 void UITask::loop() {
   char c = 0;
+#ifdef VESPER_TDECK
+  if (vesper_wake_req) {
+    uint8_t r = vesper_wake_req;
+    vesper_wake_req = 0;
+    checkDisplayOn(0);
+    if (r == 2) tdeck_panel_rescue(((SF32Display*)_display)->brightness());
+    _next_refresh = 0;
+  }
+#endif
 #ifdef TDECK_SHOT
   { static unsigned long last = 0; unsigned long now = millis(); if (last && now - last > 150) Serial.printf("STALL between passes %lu ms\n", now - last); last = now; }
 #endif

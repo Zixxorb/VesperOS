@@ -623,6 +623,26 @@ static rt_err_t lcd_open(rt_device_t dev) {
   return RT_EOK;
 }
 
+// Remote "wake hard" (TDeckRemote / TDeckNetRemote, via UITask): for a screen a normal wake
+// doesn't bring back. The panel set up from scratch (reset, out of sleep, on: lost settings or a
+// panel left asleep), the frame sent again, and the backlight chip reset (held low > 2.5 ms: its
+// step count starts again, in case it and s_level disagree) and set to pct.
+extern "C" void tdeck_panel_rescue(uint8_t pct) {
+  tx_idle();
+  digitalWrite(TFT_BL, LOW);
+  delay(3);
+  s_level = 0;
+  panel_setup();
+  command(0x29);  // display on
+  s_x0 = 0; s_y0 = 0; s_x1 = TFT_W - 1; s_y1 = TFT_H - 1;
+  rt_err_t (*done)(rt_device_t, void*) = s_done;
+  s_done = nullptr;
+  if (sf32_shown_fb) draw_rect((const char*)sf32_shown_fb, 0, 0, TFT_W - 1, TFT_H - 1);
+  s_done = done;
+  tdeck_panel_touched = true;  // (the next frame goes whole)
+  backlight(pct <= 0 ? BL_LEVELS : (uint8_t)((pct * BL_LEVELS + 99) / 100));  // (never left dark)
+}
+
 #ifdef TDECK_SHOT
 // debug firmware (remote.py tune N): set the panel up again with tuning groups N, and show
 // the frame again

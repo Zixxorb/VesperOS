@@ -51,6 +51,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   (remote.py / wremote.py print a note). (remote.py `key back` sending 27 was right all along:
   injected keys are UI codes, and 27 is KEY_CANCEL, what Backspace maps to; 8 would do nothing.)
   Still to check on the board (debug build). (SOS sits on quick settings: don't test by pressing blind.)
+  Also added 2026-12-09: a `wake` command (USB debug remote.py and the Wi-Fi remote, T-Deck):
+  the screen on as a key press; `wakehard` also resets the backlight chip and sets the panel up
+  from scratch (TDeckPanel.cpp tdeck_panel_rescue), for a screen a normal wake doesn't bring back.
+  Taken in the UI loop (vesper_wake_req). Not yet tried on the board.
 - **Wi-Fi remote on the debug build.** Normal firmware: backup and `ota` pass (2026-11-30, after
   the internal-RAM fix). The debug build, remote access switched on over USB ~10 s after a restart:
   the connection is accepted, but nothing the T-Deck sends arrives, and the main loop sticks in

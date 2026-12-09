@@ -11,6 +11,7 @@
 //
 // Commands (one per frame, text), answers in frames:
 //   shot                 "SHOT w h n" (+ " off": screen off), the shown frame (RGB565 LE) in frames, "END"
+//   wake [hard]          the screen on, as a key press ("hard": the panel set up again too): "WAKE ..."
 //   rt HEX               a touch (SF32TouchInput's remote touch codes), queued: "OK"
 //   key HEX              a key (KEY_ENTER, KEY_UP, ... as the trackball/keyboard give): "OK"
 //   type TEXT            characters into an open text field: "OK"
@@ -273,6 +274,8 @@ static void lsDir(const char* path) {  // "ls": every file, in every folder (nam
   }
 }
 
+extern "C" volatile uint8_t vesper_wake_req;  // UITask.cpp: "wake" (1) / "wake hard" (2)
+
 static void command(const char* in) {
   char line[256];  // (a copy: answers reuse the frame buffer)
   snprintf(line, sizeof(line), "%s", in);
@@ -287,6 +290,11 @@ static void command(const char* in) {
     for (size_t off = 0; p && off < n; off += FRAME_MAX)
       if (!sendFrame(p + off, n - off < FRAME_MAX ? n - off : FRAME_MAX)) return;
     sendText("END");
+  } else if (strcmp(line, "wake") == 0 || strcmp(line, "wake hard") == 0) {  // the screen on (UITask.cpp)
+    char h[48];
+    snprintf(h, sizeof(h), "WAKE screen was %s%s", display.isOn() ? "on" : "off", line[4] ? ", panel set up again" : "");
+    sendText(h);
+    vesper_wake_req = line[4] ? 2 : 1;
   } else if (strncmp(line, "rt ", 3) == 0) {
     if (s_touch_n < 32) s_touch_q[(s_touch_head + s_touch_n++) % 32] = strtoul(line + 3, NULL, 16);
     sendText("OK");

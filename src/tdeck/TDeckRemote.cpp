@@ -123,6 +123,8 @@ static int s_rt_head = 0, s_rt_n = 0;
 // (TDeckNetRemote.cpp), so debug tools never reach the T-Deck over Wi-Fi.
 extern "C" __attribute__((used)) const char tdeck_debug_build_mark[] = "VESPER-DEBUG-BUILD-MARK";
 
+extern "C" volatile uint8_t vesper_wake_req;  // UITask.cpp: "wake" (1) / "wake hard" (2)
+
 static void shot() {
   if (!sf32_shown_fb) return;
   // " off": the screen is off, so this is the last frame shown, not what's there now
@@ -158,6 +160,10 @@ void tdeck_shot_poll() {
     line[n] = 0;
     n = 0;
     if (strcmp(line, "shot") == 0) shot();
+    else if (strcmp(line, "wake") == 0 || strcmp(line, "wake hard") == 0) {  // the screen on (UITask.cpp)
+      Serial.printf("WAKE screen was %s%s\n", display.isOn() ? "on" : "off", line[4] ? ", panel set up again" : "");
+      vesper_wake_req = line[4] ? 2 : 1;
+    }
     else if (strncmp(line, "hwslide ", 8) == 0) {  // sideways slides by the panel's scrolling (1) or the old way (0)
       extern volatile bool tdeck_hw_slide;
       tdeck_hw_slide = atoi(line + 8) != 0;

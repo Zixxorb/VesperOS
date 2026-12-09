@@ -6,6 +6,7 @@ The T-Deck shows its Address and Key there; the key changes each time it's switc
 
 Steps, in order:
   shot FILE.png          screenshot
+  wake / wakehard        screen on (as a key press); wakehard also sets the panel up again
   tap X Y                tap at panel pixel X,Y (320x240)
   up|down|left|right     swipe;   press: a button press (wakes the screen)
   hold X Y MS            finger held still, then lifted;  drag X0 Y X1 MS;  vdrag X Y0 Y1 MS
@@ -198,6 +199,8 @@ def main():
             time.sleep(1.2); i += 1
         elif a == "shot":
             shot(sess, args[i + 1]); i += 2
+        elif a in ("wake", "wakehard"):
+            sess.send("wake hard" if a == "wakehard" else "wake"); print(sess.text()); time.sleep(0.6); i += 1
         elif a == "tap":
             x, y = int(args[i + 1]), int(args[i + 2]); i += 3
             rt(sess, (1 << 24) | (x << 12) | y, 0.4)
