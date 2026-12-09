@@ -31,6 +31,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Region before PC link. Wi-Fi: Networks right after the status row. Reboot menu titled
   "Reboot / off". Default page order (T-Deck Plus): GPS after Radio (a saved order keeps its place).
   Not done: rows that open a submenu look like toggles (no marker): judge on the screenshot sheet.
+  Submenus simplified (2026-12-09): Night's "Dim to" only while Dim is on (Theme already hid
+  Backdrop / Tilt light outside Glass); Low power's rows folded into Settings > Power (its
+  2-row menu gone; the quick tile's hold opens Power); Bot: Daily max / Repeat / Gap under
+  "Limits"; Region scan results: "Found: 3 of 12" and "If None: works / partly / blocked".
 - **Clock accuracy (asked 2026-12-09; after the tdeck-pm unplugged run).** The user wants the
   clocks as close to GPS time as possible. (1) A debug `clock` command (both boards): the time to
   the millisecond, plus a PC script that times the seconds rollover against the PC's NTP clock

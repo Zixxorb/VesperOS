@@ -93,16 +93,6 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
-  } else if (kind == MENU_LOW_POWER) {
-    m->begin("Low power");
-    m->add("Mode", ACT_LOW_POWER, lowPower() ? "On" : "Off");
-    int at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
-    if (at) sprintf(tmp, "%d%%", at); else strcpy(tmp, "Off");
-    m->add("Auto at", ACT_LP_AUTO, tmp);  // on by itself at this battery level (off again on USB)
-    m->add("Back", ACT_MENU_BACK);
-    m->setSelected(keep_sel);
-    setCurrScreen(menu);
-    return;
   } else if (kind == MENU_POWER_OFF) {
     m->begin("Reboot / off");  // (as the row that opens it; "Power" was Settings > Power's title too)
     m->add("Reboot", ACT_REBOOT);
@@ -117,6 +107,13 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Auto-reply", ACT_BOT_TOGGLE, _ui_prefs.bot_on ? "On" : "Off");
     m->add("To DMs", ACT_BOT_DM, _ui_prefs.bot_dm ? "On" : "Off");
     m->add("Channels", ACT_BOT_CHAN, CHAN_NAMES[_ui_prefs.bot_chan % 3]);
+    m->add("Limits", ACT_BOT_LIMITS);  // how often it may reply (rarely changed: a level down)
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_BOT_LIMITS) {
+    m->begin("Limits");
     sprintf(tmp, "%d", BOT_MAX_DAY[_ui_prefs.bot_max % 4]);
     m->add("Daily max", ACT_BOT_MAX, tmp);  // replies a day in all
     int rh = BOT_REPEAT_H[_ui_prefs.bot_repeat % 3];
@@ -167,7 +164,11 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_G_POWER) {
     m->begin("Power");
     m->add("Battery", ACT_BATT_MENU);
-    m->add("Low power", ACT_LP_MENU);  // low power mode: on now, or by itself at a battery level
+    // low power mode, right here (its own 2-row menu went 2026-12-09): on now, or by itself at a level
+    m->add("Low power", ACT_LOW_POWER, lowPower() ? "On" : "Off");
+    { int at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
+      if (at) sprintf(tmp, "%d%%", at); else strcpy(tmp, "Off");
+      m->add("Auto at", ACT_LP_AUTO, tmp); }  // on by itself at this battery level (off again on USB)
     if (board.sleepSupported()) m->add("Sleep", ACT_POWER_SAVE, _ui_prefs.power_save ? "On" : "Off");
     m->add("Reboot / off", ACT_POWER_OFF_MENU);
     m->add("Back", ACT_MENU_BACK);
@@ -277,8 +278,10 @@ void UITask::openMenu(MenuKind kind) {
     fmtHour(tmp, _ui_prefs.night_until, _ui_prefs.clock24);
     m->add("Until", ACT_NIGHT_UNTIL, tmp);
     m->add("Dim", ACT_NIGHT_TOGGLE, _ui_prefs.night_on ? "On" : "Off");
-    sprintf(tmp, "%d%%", NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS]);
-    m->add("Dim to", ACT_NIGHT_LEVEL, tmp);
+    if (_ui_prefs.night_on) {  // (only while it applies)
+      sprintf(tmp, "%d%%", NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS]);
+      m->add("Dim to", ACT_NIGHT_LEVEL, tmp);
+    }
     m->add("DND", ACT_NIGHT_DND, _ui_prefs.night_dnd ? "On" : "Off");  // do not disturb
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -507,6 +510,7 @@ void UITask::menuAction(uint8_t action) {
     case ACT_ORDER_RESET: page_order.reset(HomeScreen::pageCount()); _order_pick = -1; openMenu(MENU_PAGE_ORDER); break;
     case ACT_INFO: break;  // a row that only shows something
     case ACT_BOT_MENU: openMenu(MENU_BOT); break;
+    case ACT_BOT_LIMITS: openMenu(MENU_BOT_LIMITS); break;
     case ACT_BOT_MAX:
     case ACT_BOT_REPEAT:
     case ACT_BOT_GAP:
@@ -854,7 +858,7 @@ void UITask::menuAction(uint8_t action) {
       }
       openMenu(_menu_kind);
       break;
-    case ACT_LP_MENU: openMenu(MENU_LOW_POWER); break;
+    case ACT_LP_MENU: openMenu(MENU_G_POWER); break;  // (low power's rows are in Settings > Power now)
     case ACT_GAMES_MENU: openMenu(MENU_GAMES); break;
     case ACT_PET_SOUND:
       _ui_prefs.pet_sound = !_ui_prefs.pet_sound;

@@ -269,7 +269,7 @@ void UITask::quickHold(uint8_t t) {  // that setting's own page (Back: here agai
     case QT_LIGHT: openFlashlight(); return;
     case QT_BT: openMenu(MENU_BLUETOOTH); return;
     case QT_SOUND: case QT_QUIET: openMenu(MENU_SOUND); return;
-    case QT_LOWPOWER: openMenu(MENU_LOW_POWER); return;
+    case QT_LOWPOWER: openMenu(MENU_G_POWER); return;  // (low power's rows: Settings > Power)
     case QT_AOD: openMenu(MENU_DISPLAY); return;
 #ifdef VESPER_TDECK
     case QT_WIFI: openMenu(MENU_WIFI); return;

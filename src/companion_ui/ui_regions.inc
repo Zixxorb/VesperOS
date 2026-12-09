@@ -237,9 +237,10 @@ void UITask::buildRegionMenu(MenuScreen& m) {
   m.add("Find nearby", ACT_REGION_FIND, v);  // asks the repeaters within range
   if (s_rscan.state == 3 && s_rscan.answered) {  // what the search found out about them
     snprintf(v, sizeof(v), "%d of %d", s_rscan.answered, s_rscan.n_keys);
-    m.add("Answered", ACT_REGION_NONE_INFO, v);
-    // "*" in a repeater's list: it passes unscoped floods (what None sends) as well
-    m.add("Unscoped", ACT_REGION_NONE_INFO, s_rscan.star == s_rscan.answered ? "passed" : s_rscan.star ? "by some" : "not passed");
+    m.add("Found", ACT_REGION_NONE_INFO, v);  // repeaters that answered, of those asked
+    // "*" in a repeater's list: it passes unscoped floods (what None sends) as well. In plain words:
+    // with None, would messages get through these repeaters?
+    m.add("If None", ACT_REGION_NONE_INFO, s_rscan.star == s_rscan.answered ? "works" : s_rscan.star ? "partly" : "blocked");
   }
 #ifdef VESPER_TDECK
   m.add("Add by name", ACT_REGION_ADD);
