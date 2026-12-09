@@ -383,8 +383,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Two new themes (asked 2026-12-04): Sakura and Anime.** Sakura: cherry-blossom pinks on a soft
   dark background, petals in the Glass wallpaper. Anime: a bright, cel-shaded look (bold outlines,
   flat shading, a vivid accent). Original art and colours, nothing taken from a particular show.
-- **A Vesper phone app (Android / iOS)**, alongside the official MeshCore app: what Vesper can do
-  that the app can't show (its message history, Storage, the coverage log, settings).
+- **A Vesper phone app (Android / iOS): started 2026-12-09, v1 = Settings (built, not yet on a
+  board).** Flutter, in `app/` (see its README). The user's choices: Android first (the same code
+  builds for iPhone on a Mac), one app at a time on the board's link (disconnect the MeshCore app
+  first), Settings first. Board side: `src/companion_ui/ui_vesper_cli.inc`, "vesper ..." commands
+  on MeshCore's CLI (CMD_RUN_CLI_COMMAND, so no new MeshCore codes; local only, never a remote
+  admin); 40 settings in 6 groups (the app's tabs), each applied as the board's own menu row does.
+  The T-Deck's board now passes CLI commands to its hook (it had no handleCommand).
+  Needs: a flash with 1.19 (the code is on the 1.19 tree), then on the phone: pair, read, change
+  a setting of each kind (switch, list, brightness), see the board follow; an open menu updates.
+  Next tabs: message history, Storage, the coverage log (each its own command set, api=2).
 
 ## Ideas (from SquachWatch-CYD, GPL-3.0: ideas only, no code: Vesper is MIT)
 

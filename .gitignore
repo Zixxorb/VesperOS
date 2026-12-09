@@ -26,3 +26,6 @@ src/platform/sf32_build_date.c
 tdeck/.pio/
 tdeck/.tools-venv/
 lib/.gen_companion/
+
+# tdeck-pm (its build goes to ~/.cache; PlatformIO keeps its own files here)
+tdeck-pm/.pio/

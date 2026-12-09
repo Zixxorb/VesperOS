@@ -85,6 +85,7 @@ public:
   // Extra CLI commands that need other objects (radio, display); see target.cpp.
   typedef bool (*CommandHook)(const char* command, uint32_t sender_timestamp, char* reply);
   void setCommandHook(CommandHook hook) { _command_hook = hook; }
+  CommandHook commandHook() const { return _command_hook; }
 
 private:
   void checkBootLog();

@@ -378,6 +378,16 @@ private:
   uint8_t _snd_theme = 0, _snd_direct = 0, _snd_channel = 0, _snd_events = 1;
   void loadSoundPrefs();
   void saveSoundPrefs();
+  // the Vesper app's settings commands (ui_vesper_cli.inc)
+  bool vsShown(int id) const;
+  int vsCount(int id) const;
+  void vsOptLabel(int id, int k, char* out) const;
+  int vsGet(int id) const;
+  void vsSet(int id, int v);
+  void vesperCliBegin();
+public:
+  bool vesperCommand(const char* cmd, char* reply);  // "vesper <cmd>" from MeshCore's CLI (the app, USB)
+private:
   void eventLoop();
   UIScreen* _down_screen = NULL;  // the screen when the finger went down
   bool _was_down = false;

@@ -17,6 +17,8 @@ The changes:
   multi-second stalls from these rewrites); this is our own code.
 - MyMesh::vesperFlushContacts(): pending contact changes saved now (before a reboot or
   power-off from Vesper's own menus: MeshCore's own reboot command already does).
+- A remote admin's CLI command reaches the board's commands with a timestamp of at least 1 (0
+  means a local command: the app or the USB console).
 - main.cpp: the UI task made there, as up to MeshCore 1.18 (1.19's variants declare it in their
   target.h, which would pull our UI into every file that includes target.h).
 - MyMesh::getRecentlyHeard(): MeshCore 1.18's, put back (1.19 removed it; our Ping, Status and
@@ -64,6 +66,12 @@ def _patch_mymesh_cpp(t):
     t = _once(t, "  // from.sync_since change needs to be persisted\n  dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);",
               "  // from.sync_since change needs to be persisted\n  vesperContactsRefreshed(dirty_contacts_expiry);",
               "MyMesh.cpp signed message")
+    # a remote admin's CLI command (from a contact allowed remote CLI) never with timestamp 0: 0
+    # means "local" (the app, the USB console) to the board's own commands (the Vesper app's
+    # settings, the SF32's console tools), and a packet can carry any timestamp
+    t = _once(t, "    if (!handleCommand(text, sender_timestamp, reply)) {",
+              "    if (!handleCommand(text, sender_timestamp ? sender_timestamp : 1, reply)) {",
+              "MyMesh.cpp remote CLI")
     # MeshCore 1.18's getRecentlyHeard(), which 1.19 removed (see the notes at the top)
     t += ("\n// Vesper (tools/gen_meshcore.py): MeshCore 1.18's, as it was (1.19 removed it)\n"
           "static int vesper_sort_by_recent(const void *a, const void *b) {\n"

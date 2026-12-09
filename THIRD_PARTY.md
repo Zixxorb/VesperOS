@@ -39,3 +39,13 @@ file, `LICENSE` and `licenses/`.
 Copyright (c) Project Nayuki. MIT License (the full notice is at the top of
 `src/qrcodegen/qrcodegen.h`). https://www.nayuki.io/page/qr-code-generator-library
 Copied from the SiFli SDK's LVGL (`external/lvgl_v8/src/extra/libs/qrcode`).
+
+**The Vesper app** (`app/`, Flutter) uses, besides Flutter itself (BSD-3-Clause):
+
+| What | License |
+|---|---|
+| universal_ble (Navideck), Bluetooth LE for Android / iOS | BSD-3-Clause |
+| material_ui (The Flutter Authors), Material widgets | BSD-3-Clause |
+
+The app's About box (and any store build) must carry these packages' notices; Flutter's
+`showLicensePage` lists them all.

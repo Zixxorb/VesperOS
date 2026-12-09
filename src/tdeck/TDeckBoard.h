@@ -65,6 +65,11 @@ public:
   void setDisplay(DisplayDriver* d) { _display = d; }
   typedef bool (*CommandHook)(const char* command, uint32_t sender_timestamp, char* reply);
   void setCommandHook(CommandHook hook) { _command_hook = hook; }
+  CommandHook commandHook() const { return _command_hook; }
+  // MeshCore's CLI (USB console, the app's CMD_RUN_CLI_COMMAND, remote admins): the hook sees it first
+  bool handleCommand(const char* command, uint32_t sender_timestamp, char* reply) override {
+    return _command_hook && _command_hook(command, sender_timestamp, reply);
+  }
 
 private:
   bool _cpu_low = false, _boot_done = false;

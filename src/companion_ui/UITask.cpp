@@ -403,6 +403,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   hash_sizes.begin();                   // SF32: read now, not first from a mesh hook with the screen off
   today_finds.begin();
   s_finds_ui = this;
+  vesperCliBegin();                     // the Vesper app's commands (ui_vesper_cli.inc)
   setCurrScreen(splash);
 }
 
@@ -441,6 +442,8 @@ static uint32_t findsToday() {
 #include "ui_power.inc"  // battery warnings, burn-in care, motion, night dim, always-on display, back gesture
 
 #include "ui_bot.inc"  // Bot: auto-reply to messages sent with 1-byte path hashes
+
+#include "ui_vesper_cli.inc"  // the Vesper app: settings read and changed over MeshCore's CLI
 
 
 // SF32: a new message that alerts shows a small banner at the top for a few seconds (sender
