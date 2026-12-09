@@ -287,11 +287,29 @@ class LogScreen : public UIScreen {
 public:
   LogScreen(UITask* task) : _task(task) {}
   void reload() {
+    _hidden = false;
     _n = board.readLog(_times, _texts, LOG_SHOW, _snaps);
     _ds = DragScroll();
     _dirty = true;
     _detail = -1;
   }
+  // Spam filter > Hidden: the same list, of what the filter hid (newest first; ui_spam.inc)
+  void reloadHidden() {
+    _hidden = true;
+    _n = 0;
+    for (int k = 0; k < spam_filter.hiddenCount() && _n < LOG_SHOW; k++) {
+      const SpamFilter::Hidden* h = spam_filter.hidden(k);
+      if (!h) break;
+      _times[_n] = h->when;
+      snprintf(_texts[_n], sizeof(_texts[0]), "%s: %s", h->from[0] ? h->from : "?", h->text);
+      _snaps[_n][0] = 0;
+      _n++;
+    }
+    _ds = DragScroll();
+    _dirty = true;
+    _detail = -1;
+  }
+  bool hiddenList() const { return _hidden; }
   bool inDetail() const { return _detail >= 0; }
   void closeDetail() { _detail = -1; _dirty = true; }
 
@@ -325,6 +343,7 @@ public:
   // one entry: its text and the board as it was when it was logged
   void renderDetail(DisplayDriver& d) {
     int i = _detail;
+    if (_hidden) { renderHiddenDetail(d, i); return; }
     themeHeader(d, "Log entry", _task->getBattMilliVolts());
     char when[32], tmp[48];
     formatWhen(when, _times[i]);
@@ -394,9 +413,29 @@ public:
     }
   }
 
+  // a hidden message in full: when, who, where, why
+  void renderHiddenDetail(DisplayDriver& d, int i) {
+    const SpamFilter::Hidden* h = spam_filter.hidden(i);
+    themeHeader(d, "Hidden", _task->getBattMilliVolts());
+    if (!h) return;
+    char when[32], line[64];
+    formatWhen(when, h->when);
+    themeCard(d, 4, 27, UI_W - 8, 94);
+    themeLabel(d, 9, 30, when);
+    snprintf(line, sizeof(line), "%s %s%s", h->from[0] ? h->from : "?", h->chan ? "in " : "", h->chan ? h->where : "(direct)");
+    d.setTextSize(1);
+    d.setColor(UIColor::primary_txt);
+    d.drawTextEllipsized(9, 40, UI_W - 18, line);
+    snprintf(line, sizeof(line), "why: %s", spamWhyText(h->why));
+    themeLabel(d, 9, 50, line);
+    d.setColor(UIColor::primary_txt);
+    d.setCursor(9, 62);
+    d.printWordWrap(h->text, UI_W - 18);
+  }
+
   int render(DisplayDriver& d) override {
     if (_detail >= 0) { renderDetail(d); return 5000; }
-    if (!((SF32Display&)d).listFrame()) themeHeader(d, "Logs", _task->getBattMilliVolts());  // (a list frame: just the list)
+    if (!((SF32Display&)d).listFrame()) themeHeader(d, _hidden ? "Hidden" : "Logs", _task->getBattMilliVolts());  // (a list frame: just the list)
     _ds.max = maxScroll();
     bool moving = _ds.step();
     SF32Display& sd = (SF32Display&)d;
@@ -406,7 +445,7 @@ public:
       if (_n == 0) {
         d.setTextSize(1);
         d.setColor(UIColor::secondary_txt);
-        d.drawTextCentered(UI_CX, 10, "Nothing logged yet");
+        d.drawTextCentered(UI_CX, 10, _hidden ? "Nothing hidden yet" : "Nothing logged yet");
       }
       for (int i = 0; i < _n; i++) {
         int y = i * ENTRY_H;
@@ -460,7 +499,7 @@ private:
   char _snaps[LOG_SHOW][SF32Board::LOG_SNAP_LEN];
   int _n = 0, _detail = -1;
   DragScroll _ds;
-  bool _dirty = true;
+  bool _dirty = true, _hidden = false;
 };
 
 void UITask::openLogs() {
@@ -469,7 +508,15 @@ void UITask::openLogs() {
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
   setCurrScreen(logs_screen);
 }
-void UITask::closeLogs() { closeToMenu(MENU_SETTINGS); }  // Settings > Logs
+void UITask::closeLogs() {  // Settings > Logs (or Spam filter > Hidden)
+  closeToMenu(((LogScreen*)logs_screen)->hiddenList() ? MENU_SPAM : MENU_SETTINGS);
+}
+void UITask::openHidden() {
+  ((LogScreen*)logs_screen)->reloadHidden();
+  _menu_return_theme = _menu_return;  // where the menus were opened from
+  ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
+  setCurrScreen(logs_screen);
+}
 
 // ---- SF32: Settings > Clock > Time zone ----
 

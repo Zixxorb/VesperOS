@@ -132,6 +132,7 @@ void UITask::openMenu(MenuKind kind) {
     // the radios together; storage together; Logs (diagnostic) and About last, as phones do)
     m->add("Screen", ACT_G_SCREEN);   // theme, display, pages, night, motion
     m->add("Sound", ACT_SOUND_MENU);  // volume, alerts, muted, theme, chimes, events, taps
+    m->add("Spam filter", ACT_SPAM_MENU, spam_filter.on() ? "On" : "Off");  // blocked senders, words, repeats (ui_spam_menu.inc)
     m->add("Power", ACT_G_POWER);     // battery, low power, sleep, reboot / off
     m->add("Clock", ACT_TIME_MENU);   // face, zone, DST, format, mesh time (was under Screen)
     m->add("Mesh", ACT_G_MESH);       // region, PC link, adverts, resend, bot, SOS
@@ -333,6 +334,11 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_SPAM || kind == MENU_SPAM_BLOCKS || kind == MENU_SPAM_WORDS) {
+    buildSpamMenu(*m, kind);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
   } else if (kind == MENU_REGION) {
     buildRegionMenu(*m);
     m->add("Back", ACT_MENU_BACK);
@@ -397,6 +403,7 @@ void UITask::openMenu(MenuKind kind) {
       m->begin("Message");
       m->add("Mark all read", ACT_MSG_CLEAR);
       m->add("Mute channels", ACT_MUTE_MENU);  // = Settings > Sound > Channels (the SF32 has no Messages page)
+      if (((MsgPreviewScreen*)msg_preview)->unreadCount()) m->add("Hide sender", ACT_SPAM_HIDE);  // this message's: Settings > Spam filter
     } else {
       ((HomeScreen*)home)->buildContextMenu(*m);
     }
@@ -452,6 +459,7 @@ void UITask::screenOff() {
 
 void UITask::menuAction(uint8_t action) {
   HomeScreen* h = (HomeScreen*)home;
+  if (spamAction(action)) return;  // Settings > Spam filter's own rows (first: they reuse list codes)
   if (action >= ACT_CHAN_MUTE && action < ACT_CHAN_MUTE + _mute_n) {  // Settings > Sound > Channels
     ChannelDetails cd;
     if (the_mesh.getChannel(_mute_rows[action - ACT_CHAN_MUTE], cd) && cd.name[0]) channel_mutes.toggle(cd.channel);
@@ -478,6 +486,8 @@ void UITask::menuAction(uint8_t action) {
   switch (action) {
     case ACT_CLOSE: closeMenu(); break;
     case ACT_MENU_BACK: goBack(); break;
+    case ACT_SPAM_MENU: openMenu(MENU_SPAM); break;
+    case ACT_SPAM_HIDE: closeMenu(); spamHideSender(); break;  // the message view's menu
     case ACT_SCREEN_OFF: screenOff(); break;
 #ifdef SF32_UI_TEST  // scripted test builds (SF32_UI_DEMO): never power off / reboot by a stray tap
     case ACT_REBOOT: case ACT_POWER_OFF: showAlert("(test build: skipped)", 1500); break;

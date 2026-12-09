@@ -266,7 +266,7 @@ public:
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
                   MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
-                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS };  // (the last two: the T-Deck's messaging, ui_messages.inc)
+                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS };  // (the last two: the T-Deck's messaging, ui_messages.inc)
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -469,6 +469,11 @@ public:
   void onControlDataRecv(const mesh::Packet* pkt) override;
   // Settings > Mesh > Region (ui_regions.inc): MeshCore's flood scopes
   void buildRegionMenu(MenuScreen& m);
+  void buildSpamMenu(MenuScreen& m, uint8_t kind);  // Settings > Spam filter (ui_spam_menu.inc)
+  bool spamAction(uint8_t act);
+  void spamTyped(uint8_t purpose, const char* s);
+  void spamHideSender();
+  void openHidden();  // Spam filter > Hidden: the Logs screen, listing what was hidden
   bool regionAction(uint8_t act);
   void regionLoop();
 #ifdef VESPER_TDECK

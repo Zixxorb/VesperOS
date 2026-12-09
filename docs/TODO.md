@@ -258,6 +258,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Ideas (the user's)
 
+- **Spam filter: built 2026-12-09 (both boards), not yet tried on a board.** Settings > Spam filter
+  (the user's pick: top level, after Sound): Filter (off by default), Repeats (Hide: the same text
+  of 12+ chars again on the same channel within 30 min, whoever sends it), Blocked (names, '*'
+  wildcard; DM senders by key), Words (typed on the T-Deck; the row shows on the SF32 only if
+  some exist), Hidden (the Logs screen listing the last 20; tap for the whole message and why).
+  Message view menu: Hide sender (blocks, and turns the filter on). Hidden = no sound / wake /
+  banner / conversation / unread / bot reply; the phone still gets it. Channels carry no sender
+  key: blocks there are by name only (told the user). Rules: /vesper_spam (ui_spam.inc; menus
+  ui_spam_menu.inc reuse list codes inside their own menus). Matching tested on the PC. Later:
+  Hide sender in the T-Deck's conversation view; an on-board test with a fake channel only.
 - **Spam filtering (asked 2026-12-05; idea from mcfl.neocities.org/blog/01-block-spam/).** That
   post: UK public-channel spam from one person under changing names; app-side filters (MeshCore
   Open: word filters, hide duplicates, long-press "spam" that hides similar ones and learns; block

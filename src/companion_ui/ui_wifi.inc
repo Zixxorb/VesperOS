@@ -84,7 +84,7 @@ public:
   }
 };
 
-enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION };
+enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION, TEXT_SPAM_NAME, TEXT_SPAM_WORD };
 
 void UITask::openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start) {
   if (!text_screen) text_screen = new TextEntryScreen(this);
@@ -116,6 +116,7 @@ void UITask::textDone(bool ok) {
     return;
   }
   if (ok && t->purpose() == TEXT_REGION) regionTyped(s);  // Region > Add by name (ui_regions.inc)
+  if (ok && (t->purpose() == TEXT_SPAM_NAME || t->purpose() == TEXT_SPAM_WORD)) spamTyped(t->purpose(), s);  // ui_spam_menu.inc
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
   openMenu(_text_return_kind);
 }

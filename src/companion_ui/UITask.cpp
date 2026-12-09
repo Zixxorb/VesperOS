@@ -149,6 +149,7 @@ public:
 #include "ui_finds.inc"  // today's finds (Starlit page): counted from the mesh and the signal tools
 #include "ui_echo.inc"  // heard repeats of what we send, and resending (Settings > Resend)
 #include "ui_mute.inc"  // muted channels (Settings > Sound > Channels): no sound, wake or unread
+#include "ui_spam.inc"  // spam filter (Settings > Spam filter): blocked senders, words, repeats; what was hidden
 #include "ui_signal.inc"  // signal tester (Signal page)
 #include "ui_meshtime.inc"  // time from the mesh (adverts) while the clock is unknown
 #include "ui_activity.inc"  // mesh activity (Activity page): packets per hour, channel use
@@ -180,6 +181,25 @@ class MsgPreviewScreen : public UIScreen {
 public:
   MsgPreviewScreen(UITask* task, mesh::RTCClock* rtc) : _task(task), _rtc(rtc) { num_unread = 0; }
   int unreadCount() const { return num_unread; }  // SF32
+  // the message shown: its sender (a channel message: the name before ": "); Hide sender
+  bool currentSender(char* out, int n, bool* chan) {
+    if (num_unread == 0) return false;
+    const MsgEntry& e = unread[head];
+    *chan = e.chan;
+    if (e.chan) {
+      const char* sep = strstr(e.msg, ": ");
+      if (!sep || sep == e.msg || sep - e.msg >= n) return false;
+      memcpy(out, e.msg, sep - e.msg);
+      out[sep - e.msg] = 0;
+      return true;
+    }
+    const char* o = e.origin;  // "(D) Name:" -> "Name"
+    if (*o == '(') { const char* q = strchr(o, ')'); if (q) o = q + (q[1] == ' ' ? 2 : 1); }
+    snprintf(out, n, "%s", o);
+    int l = strlen(out);
+    if (l && out[l - 1] == ':') out[--l] = 0;
+    return l > 0;
+  }
   void clearUnread() { num_unread = 0; }           // SF32
 #ifdef VESPER_TDECK
   // the unread ones from one conversation taken out (read in the T-Deck's conversation view)
@@ -370,6 +390,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   batt_history.begin();                 // SF32
   radio_driver.raw_tap = echoRawTap;    // SF32: heard repeats / resend
   channel_mutes.begin();                // SF32: muted channels
+  spam_filter.begin();                  // Settings > Spam filter (ui_spam.inc)
   hash_sizes.begin();                   // SF32: read now, not first from a mesh hook with the screen off
   today_finds.begin();
   s_finds_ui = this;
@@ -395,6 +416,7 @@ static uint32_t findsToday() {
 #include "ui_storage.inc"  // T-Deck: Settings > Storage
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
 #include "ui_regions.inc"  // Settings > Mesh > Region: MeshCore's flood scopes (both boards)
+#include "ui_spam_menu.inc"  // Settings > Spam filter: its menus, Hide sender (the rules: ui_spam.inc)
 #include "ui_tidy.inc"  // T-Deck: the data partition tidied (old contact files)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
 #include "ui_sos.inc"  // Mesh SOS: countdown, send to a channel, repeat
@@ -523,6 +545,9 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
   // we only want to show text messages on display, not cli data
   if (!(txt_type == TXT_TYPE_PLAIN || txt_type == TXT_TYPE_SIGNED_PLAIN)) return;
 
+  // Settings > Spam filter: hidden (listed there; no sound, banner, conversation or bot reply)
+  if (spam_filter.checkDirect(from.id.pub_key, from.name, text, rtc_clock.getCurrentTime())) return;
+
   uint8_t path_len = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
   bool was_on = _display != NULL && _display->isOn();  // SF32: (a wake for this message stays brief)
 #ifdef VESPER_TDECK
@@ -556,6 +581,13 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 }
 
 void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) {
+  {  // Settings > Spam filter: hidden (listed there; no sound, banner, conversation or bot reply)
+    char who[SPAM_LEN] = "";
+    const char* body = text;
+    const char* sep = strstr(text, ": ");
+    if (sep && sep > text && sep - text < (int)sizeof(who)) { memcpy(who, text, sep - text); who[sep - text] = 0; body = sep + 2; }
+    if (spam_filter.checkChannel(channel_details.channel.secret, channel_details.name, who, body, rtc_clock.getCurrentTime())) return;
+  }
   uint8_t path_len = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
   // SF32: a muted channel (Settings > Sound > Channels): no sound, no wake, no banner, not unread
   bool muted = channel_mutes.muted(channel_details.channel);
