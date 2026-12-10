@@ -204,6 +204,8 @@ void UITask::buildStorageMenu(MenuScreen& m) {
   m.add("Used", ACT_STORAGE_MENU, v);
   kbText(v, sizeof(v), total > 0 ? total - used : -1);
   m.add("Left", ACT_STORAGE_MENU, v);
+  kbText(v, sizeof(v), msgStoreBytes());
+  m.add("Messages", ACT_STORAGE_MENU, v);  // (the history: ui_messages.inc)
   addSdRows(m);
 }
 bool UITask::storageAction(uint8_t act) {

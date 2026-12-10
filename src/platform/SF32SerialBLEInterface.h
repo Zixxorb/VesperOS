@@ -92,3 +92,10 @@ private:
   volatile unsigned long _last_activity = 0; // last frame from the phone (millis)
   volatile uint16_t _conn_intv = 0;
 };
+
+// The phone's link, watched (the T-Deck's tdeckWatchPhone, TDeckBLE.h): every frame from the phone
+// (from_phone) and to it shown to `tap` (ui_messages.inc: what the phone sends goes into the
+// message history), on the main loop, before MeshCore acts on a command
+typedef void (*VesperPhoneTap)(const uint8_t* frame, size_t len, bool from_phone);
+void sf32WatchPhone(VesperPhoneTap tap);
+

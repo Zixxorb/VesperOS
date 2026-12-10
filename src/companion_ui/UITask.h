@@ -434,42 +434,46 @@ private:
   void wifiLoop();
   void applyWifiZone();
   void tidyLoop();   // the data partition: old contact files removed (ui_tidy.inc)
-  // messaging on the keyboard (ui_messages.inc)
-  UIScreen* conv_screen = NULL;
-  static const int MSG_ROWS = 22, TO_ROWS = 22;
-  int _msg_rows = 0, _msg_row_conv[MSG_ROWS] = {};
+  // messaging on the keyboard (ui_messages.inc: the history itself, both boards: below)
+  static const int TO_ROWS = 22;
   int _page_convs = 0, _page_conv[4] = {};  // the Messages page's rows, as drawn
-  bool _conv_from_home = false;
   int _to_rows = 0, _to_chan[TO_ROWS] = {};
   uint8_t _to_key[TO_ROWS][6] = {};
 public:
-  void openMessages();
-  void openConversation(int ci, bool from_home = false);
-  void msgLeaveConv();       // a conversation's back: to where it was opened from
   int renderMsgPage(DisplayDriver& display);  // the Messages page (HomeScreen)
   bool msgPageTap(int x, int y);
   void msgSend();
-  bool msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread);
   void msgOpenContact(const ContactInfo& c);  // a contact's card > Message: its conversation
-  bool msgConvTap(int x, int y);  // a tap in a conversation: a sender's card
-  void msgsLoop();
-  void msgsMarkAllRead();
   int msgConvForPreview(const char* origin_name, bool chan);
-  void buildMsgMenu(MenuScreen& m, int kind);
-  bool msgAction(uint8_t act);
-  void onACKRecv(uint32_t ack_crc) override;
-  // About > Storage's background count (ui_storage.inc), the message store's size (ui_messages.inc)
+  // About > Storage's background count (ui_storage.inc)
   void storageLoop();
-  long msgStoreBytes();
   // the T-Deck Plus's GPS (ui_gps.inc)
   void gpsLoop();
   bool gpsSosLocation(double& lat, double& lon);
   int renderGpsPage(DisplayDriver& display);
   void buildGpsMenu(MenuScreen& m);
   bool gpsAction(uint8_t act);
-  void msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone);  // what the phone sends: kept too
 private:
 #endif
+  // the message history, both boards (ui_messages.inc): the SF32 shows it, the T-Deck sends too
+  UIScreen* conv_screen = NULL;
+  static const int MSG_ROWS = 22;
+  int _msg_rows = 0, _msg_row_conv[MSG_ROWS] = {};
+  bool _conv_from_home = false;
+public:
+  void openMessages();
+  void openConversation(int ci, bool from_home = false);
+  void msgLeaveConv();       // a conversation's back: to where it was opened from
+  bool msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread);
+  bool msgConvTap(int x, int y);  // a tap in a conversation: a sender's card
+  void msgsLoop();
+  void msgsMarkAllRead();
+  void buildMsgMenu(MenuScreen& m, int kind);
+  bool msgAction(uint8_t act);
+  void onACKRecv(uint32_t ack_crc) override;
+  long msgStoreBytes();      // the message store's size (About > Storage)
+  void msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone);  // what the phone sends: kept too
+private:
   void buildUsageMenu(MenuScreen& m);
   MenuKind _left_kind = MENU_PAGE;      // the menu a screen (Logs, Color, pickers) was opened from
   int _left_sel = 0;                    //   and its row, to come back to

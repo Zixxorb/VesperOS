@@ -94,6 +94,16 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
   Messages, Low power = Modes); the app's tabs. Later (not decided): the Back rows. (Switches
   and the T-Deck's name: done, below.)
+- **SF32 message history, 2026-12-10 (built, not on a board; 1.19 tree only):** the T-Deck's
+  conversation store (ui_messages.inc) on the SF32 too, read only: no page (the user's choice), a
+  swipe right on the clock always opens the conversations (the user's choice; it said "No new
+  messages" before). It keeps what arrives and what the phone sends through the board
+  (SF32SerialBLEInterface's frames: sf32WatchPhone). Every send path stays T-Deck only. The store's
+  memory: a fixed 256 KB block of PSRAM (msgAlloc). About > Storage gains its Messages row. To
+  try: a DM and a channel message in; a reply from the phone shows as "sent (phone)" then
+  "delivered"; a conversation's history scrolls with a drag; a tap on a sender opens their card;
+  swipe right / Back return; after a reboot the history is still there; a light-sleep night with
+  messages arriving (the index saved, nothing lost).
 - **Typing in the Vesper app, 2026-12-10 (built, not on a board; 1.19 tree only):** text (`t`) and
   list (`l`) settings in the app's protocol: node name (System), Bluetooth name (Connections),
   region (Radio), the spam filter's blocked names and words (Messages). Checked by the same code

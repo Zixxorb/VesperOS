@@ -366,8 +366,12 @@ bool SF32SerialBLEInterface::isWriteBusy() const {
   return millis() - _last_write < BLE_WRITE_MIN_INTERVAL;  // (wrap-safe: millis() wraps after 49.7 days)
 }
 
+static VesperPhoneTap s_phone_tap = NULL;
+void sf32WatchPhone(VesperPhoneTap tap) { s_phone_tap = tap; }
+
 size_t SF32SerialBLEInterface::writeFrame(const uint8_t src[], size_t len) {
   LOG_D("writeFrame %d (connected %d, notify %d, queued %d)", (int)len, _connected, _notify_on, _send_len);
+  if (s_phone_tap && len) s_phone_tap(src, len, false);  // (as the T-Deck's: every reply, queued or not)
   if (len == 0 || len > MAX_FRAME_SIZE || !_connected || _send_len >= QUEUE_SIZE) return 0;
   _send_queue[_send_len].len = (uint8_t)len;
   memcpy(_send_queue[_send_len].buf, src, len);
@@ -463,6 +467,7 @@ size_t SF32SerialBLEInterface::checkRecvFrame(uint8_t dest[]) {
   if (rt_mq_recv(&_rx_mq, &f, sizeof(f), 0) == RT_EOK) {
     if (!_connected) return 0;  // queued before the link dropped: discard
     memcpy(dest, f.buf, f.len);
+    if (s_phone_tap && f.len) s_phone_tap(dest, f.len, true);  // (before MeshCore acts on it)
     return f.len;
   }
   return 0;

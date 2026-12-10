@@ -212,8 +212,7 @@ public:
     return l > 0;
   }
   void clearUnread() { num_unread = 0; }           // SF32
-#ifdef VESPER_TDECK
-  // the unread ones from one conversation taken out (read in the T-Deck's conversation view)
+  // the unread ones from one conversation taken out (read in its conversation view: both boards)
   void clearFrom(const char* name, bool chan) {
     // in place, oldest first: the ones kept close up from the oldest's slot, the newest kept
     // becomes the head (a copy of all 32 was 4.6 KB of the loop's 8 KB stack)
@@ -237,6 +236,7 @@ public:
     int l = strlen(out);
     if (l && out[l - 1] == ':') out[l - 1] = 0;
   }
+#ifdef VESPER_TDECK
   // the shown message's conversation (Enter: reply)
   int shownConv() const {
     if (num_unread <= 0) return -1;
@@ -520,17 +520,13 @@ bool UITask::showMessages() {
 }
 
 // a swipe right on the clock (the first page): the messages, coming in from the left, as a
-// Galaxy watch's notifications. The T-Deck: its conversations; the SF32: the unread ones.
+// Galaxy watch's notifications: the conversations, both boards (unread ones marked "N new"; on the
+// SF32 only to read: the user's choice, 2026-12-10)
 void UITask::messagesFromClock() {
   SF32Display* d = (SF32Display*)_display;
-#ifdef VESPER_TDECK
   _menu_return = NULL;
   openMessages();  // (Back: the clock again)
   d->setTransition(SF32Display::TRANSITION_RIGHT);
-#else
-  if (!showMessages()) { showAlert("No new messages", 1200); return; }
-  d->setTransition(SF32Display::TRANSITION_RIGHT);
-#endif
   touch_input.click(2);
 }
 
@@ -603,15 +599,13 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
   // mesh a 2-hop message showed "(66)"; MeshCore 1.19's fix to its UI, which ours came from)
   uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   bool was_on = _display != NULL && _display->isOn();  // SF32: (a wake for this message stays brief)
-#ifdef VESPER_TDECK
-  // kept in its conversation; if that's on screen it shows there (no banner, not unread)
+  // kept in its conversation (both boards); if that's on screen it shows there (no banner, not unread)
   if (msgStoreIn(false, from.id.pub_key, from.name, NULL, text, true)) {
     if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());
     _next_refresh = 0;
     botCheck(pkt, &from, NULL, text);
     return;
   }
-#endif
   ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, from.name, text);
   showNewMessage(true);  // SF32: direct
   botCheck(pkt, &from, NULL, text);  // SF32
@@ -650,8 +644,7 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
   // SF32: a muted channel (Settings > Messages > Muted): no sound, no wake, no banner, not unread
   bool muted = channel_mutes.muted(channel_details.channel);
   bool was_on = _display != NULL && _display->isOn();  // (a wake for this message stays brief)
-#ifdef VESPER_TDECK
-  {  // kept in its conversation (a muted channel too, not counted unread); on screen: shown there
+  {  // kept in its conversation (both boards; a muted channel too, not counted unread); on screen: shown there
     char who[24] = "";
     const char* body = text;
     const char* sep = strstr(text, ": ");
@@ -660,7 +653,6 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
     chanKey(channel_details, key);
     if (msgStoreIn(true, key, channel_details.name, who, body, !muted)) muted = true;  // (seen: no banner)
   }
-#endif
   if (!muted) {
     ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, channel_details.name, text, true);
     showNewMessage(false);  // SF32: channel
@@ -891,11 +883,11 @@ void UITask::loop() {
   if (_alert_expiry && !popupUp(_alert_expiry)) _alert_expiry = 0;     // SF32: (popupUp)
   if (_banner_expiry && !popupUp(_banner_expiry)) _banner_expiry = 0;
   usageLoop();         // battery use per part, both boards (ui_usage.inc)
+  STALL_T("msgs", msgsLoop());          // the history: repeats heard, the phone's DMs' acks, saved; T-Deck: DM retries (ui_messages.inc)
   STALL_T("sd", sdLoop());            // SF32: microSD logs and backups (ui_sdcard.inc)
 #ifdef VESPER_TDECK
   STALL_T("wifi", wifiLoop());          // T-Deck: Wi-Fi clock, typing (ui_wifi.inc)
   STALL_T("tidy", tidyLoop());          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
-  STALL_T("msgs", msgsLoop());          // T-Deck: DM retries, repeats heard, conversations saved (ui_messages.inc)
   gpsLoop();           // T-Deck Plus: the GPS asleep in low power mode (ui_gps.inc)
   storageLoop();       // T-Deck: About > Storage's numbers, as they come in (ui_storage.inc)
 #endif

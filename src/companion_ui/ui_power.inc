@@ -391,9 +391,9 @@ void UITask::goBack() {
   else if (curr == qr_screen) closeQr();
   else if (curr == scan_screen) closeScan();
   else if (curr == lora_screen) closeLora();
+  else if (conv_screen && curr == conv_screen) msgLeaveConv();  // (a conversation: back where it came from; what's typed stays)
 #ifdef VESPER_TDECK
   else if (curr == text_screen) textDone(false);  // (typing: cancelled)
-  else if (curr == conv_screen) msgLeaveConv();  // (a conversation: back where it came from; what's typed stays)
 #endif
   else if (curr == friends_screen) { if (!((FriendsScreen*)friends_screen)->back()) closeFriends(); }
   else if (curr == about_screen) closeAbout();

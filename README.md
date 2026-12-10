@@ -82,7 +82,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | GPS | No | Plus only (u-blox M10) |
 | Wi-Fi | No | Yes (clock, time zone, remote access, updates) |
 | Firmwares | Companion, repeater, room server | Companion, repeater, room server |
-| Messaging on the device | No (the phone does it) | Yes, on the keyboard |
+| Messaging on the device | Reads the history (replies from the phone) | Yes, on the keyboard |
 | microSD | Built in, not yet tried with a card | Yes (FAT32, MBR) |
 | Flashing | `sf32-flash.py` (below) | Web flasher or esptool: [FLASHING-TDECK.md](docs/FLASHING-TDECK.md) |
 
@@ -270,7 +270,7 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 
 | Gesture | Does |
 |---|---|
-| **Swipe left / right** | Next / previous page. The clock is first and the pages don't wrap round (as a Galaxy watch's tiles); **swipe right on the clock**: your messages (SF32: the unread ones; T-Deck: the conversations) |
+| **Swipe left / right** | Next / previous page. The clock is first and the pages don't wrap round (as a Galaxy watch's tiles); **swipe right on the clock**: your conversations, newest first, unread ones marked (the SF32 shows them to read: what came in and what your phone sent through it; replies stay on the phone) |
 | **Tap** | What's under your finger (buttons, rows, your Starlit, the Unread card, a new-message banner); taps never change the page |
 | Button **A** (or **B**, or **C**: all three do the same) | **Home**: the clock, from anywhere (as a Wear OS crown press). Long press: the page's action. On a dark screen any press only wakes it |
 | **Hold** an icon | The page's action (Advert, Bot, Signal, Discover, Power); a short tap on it shows a reminder |

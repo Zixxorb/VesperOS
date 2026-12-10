@@ -44,14 +44,16 @@ void UITask::openMenu(MenuKind kind) {
   else m->keepScrollOnce();
   SF32Display* d = (SF32Display*)_display;
   if (curr != menu) {
-#ifdef VESPER_TDECK
     // back into the menus from a screen they opened (typing a setting; a conversation from
     // Messages): their way out stays where the menus came from, not that screen (it looped)
-    bool child = (text_screen && curr == text_screen) || (conv_screen && curr == conv_screen);
+    bool child = conv_screen && curr == conv_screen;
+#ifdef VESPER_TDECK
+    child = child || (text_screen && curr == text_screen);
     if (!child) _menu_return = curr;
     else if (_menu_return == text_screen || _menu_return == conv_screen) _menu_return = NULL;
 #else
-    _menu_return = curr;
+    if (!child) _menu_return = curr;
+    else if (_menu_return == conv_screen) _menu_return = NULL;
 #endif
     // swipe down: the power menu comes down from the top; swipe up: page menu from below
     _menu_open_dir = kind == MENU_POWER ? SF32Display::TRANSITION_DOWN : SF32Display::TRANSITION_UP;
@@ -358,14 +360,14 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
-#ifdef VESPER_TDECK
-  } else if (kind == MENU_WIFI || kind == MENU_WIFI_NETS || kind == MENU_WIFI_SCAN) {
-    buildWifiMenu(*m, kind);
+  } else if (kind == MENU_MESSAGES || kind == MENU_MSG_NEW) {  // (the SF32: the history only)
+    buildMsgMenu(*m, kind);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
-  } else if (kind == MENU_MESSAGES || kind == MENU_MSG_NEW) {
-    buildMsgMenu(*m, kind);
+#ifdef VESPER_TDECK
+  } else if (kind == MENU_WIFI || kind == MENU_WIFI_NETS || kind == MENU_WIFI_SCAN) {
+    buildWifiMenu(*m, kind);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
@@ -633,10 +635,10 @@ void UITask::menuAction(uint8_t action) {
     case ACT_REGION_MENU: case ACT_REGION_NONE_INFO: case ACT_REGION_NONE: case ACT_REGION_FIND: case ACT_REGION_ADD: case ACT_REGION_FORGET:
       regionAction(action);
       break;
-#ifdef VESPER_TDECK
-    case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
+    case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:  // (the SF32: the history only)
       msgAction(action);
       break;
+#ifdef VESPER_TDECK
     case ACT_GPS_MENU: case ACT_GPS_TOGGLE: case ACT_GPS_ADV: case ACT_GPS_COVER:
       gpsAction(action);
       break;
@@ -706,9 +708,7 @@ void UITask::menuAction(uint8_t action) {
     case ACT_DISC_NAMES: h->toggleDiscoveryNames(); openMenu(_menu_kind); break;  // toggles keep the menu open
     case ACT_MSG_CLEAR:
       ((MsgPreviewScreen*)msg_preview)->clearUnread();
-#ifdef VESPER_TDECK
       msgsMarkAllRead();  // (the conversations' counts too)
-#endif
       _menu_return = NULL;
       gotoHomeScreen();
       break;
@@ -1209,9 +1209,9 @@ bool UITask::backScreen() {
   bool b = curr == menu || curr == theme_screen || curr == about_screen || curr == logs_screen ||
            curr == tz_screen || curr == hour_screen || curr == sos_screen || curr == qr_screen || curr == scan_screen ||
            curr == lora_screen || curr == friends_screen || curr == msg_preview || isRadioScreen() ||
-           (quick_screen && curr == quick_screen);
+           (quick_screen && curr == quick_screen) || (conv_screen && curr == conv_screen);  // (a conversation: swipe right, back)
 #ifdef VESPER_TDECK
-  b = b || (text_screen && curr == text_screen) || (conv_screen && curr == conv_screen);  // (swipe right: cancel typing / back)
+  b = b || (text_screen && curr == text_screen);  // (swipe right: cancel typing)
 #endif
   return b && curr != NULL;
 }
@@ -1273,9 +1273,7 @@ void UITask::handleTouchMenus() {
                 curr == tz_screen || curr == hour_screen || curr == sos_screen ||
                 curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen || curr == msg_preview ||
                 (quick_screen && curr == quick_screen);
-#ifdef VESPER_TDECK
   editor = editor || (conv_screen && curr == conv_screen);  // (a conversation: a tap is a tap (a sender's card), never a click)
-#endif
   touch_input.setDirectTaps(curr == menu || editor || page_taps);
   if (_drag_on && (curr != home || _display == NULL || !_display->isOn())) {
     _drag_on = false;  // something else took over mid-drag: the next frame draws what's current
@@ -1426,11 +1424,11 @@ void UITask::handleTouchMenus() {
     else if (curr == radio_field) closeRadioField();      // keeps the new value
     else if (curr == radio_review) closeRadioReview();    // back to editing
     else if (curr == radio_edit) leaveRadioEditor();      // asks if there are changes
-#ifdef VESPER_TDECK
     else if (conv_screen && curr == conv_screen) {  // a conversation: the finger drags the history (down: older)
       char k = g == SF32TouchInput::Gesture::SwipeDown ? KEY_UP : KEY_DOWN;
       for (int i = 0; i < 4; i++) conv_screen->handleInput(k);  // (8 lines a swipe)
     }
+#ifdef VESPER_TDECK
     else if (text_screen && curr == text_screen) {}  // typing: a stray swipe doesn't cancel it (Back / swipe right do)
 #endif
     // only the pages and the message view open the menus (up: its menu, Mark all read; down:
@@ -1545,11 +1543,9 @@ void UITask::handleTouchMenus() {
     ((TimezoneScreen*)tz_screen)->handleTap(x, y);
   } else if (curr == hour_screen) {
     ((HourScreen*)hour_screen)->handleTap(x, y);
-#ifdef VESPER_TDECK
-  } else if (curr == conv_screen) {
+  } else if (conv_screen && curr == conv_screen) {
     msgConvTap(x, y);  // a sender: their card
     _next_refresh = 0;
-#endif
   } else if (curr == friends_screen) {
     if (!((FriendsScreen*)friends_screen)->handleTap(x, y)) closeFriends();  // a friend: its card; a card: Battery, or back
     _next_refresh = 0;

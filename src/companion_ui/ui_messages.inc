@@ -1,17 +1,22 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
-// T-Deck only (VESPER_TDECK): messaging without the phone, on the keyboard.
+// The message history, both boards. The T-Deck also messages without the phone, on the keyboard;
+// the SF32 only shows it (no keyboard, and it's never a reply device: the phone replies), opened
+// by a swipe right on the clock. Every sending part below is VESPER_TDECK only.
 //
 // Conversations (a contact's DMs, or a channel) are kept in /vm/: a file each, of fixed-size
 // records (the newest CONV_KEEP), so a sent message's status changes in place, and an index.
-// What's kept is what this T-Deck received and what was sent from it: the phone app's own sends
-// go straight to the mesh, unseen here (and the app doesn't see these).
+// What's kept is what this board received, what the T-Deck sent, and what the phone app sent
+// through the board (its Bluetooth link watched: below).
 // Sending: a DM waits for its ack (the expected ack of every attempt is kept: a late one for an
 // earlier attempt still counts), tried again as the phone app does (the same timestamp, the
 // attempt number up; the last one flooded, the path reset); a channel message shows the repeats
 // heard (ui_echo.inc). The screens: Messages (a list, menu MENU_MESSAGES), New message (a
 // channel or a contact, MENU_MSG_NEW) and a conversation (ConversationScreen: keys type, Enter
 // sends, Backspace deletes, then goes back; the trackball scrolls).
-#ifdef VESPER_TDECK
+#ifndef VESPER_TDECK
+#include "mem_section.h"              // (the SF32's PSRAM sections: msgAlloc below)
+#include "SF32SerialBLEInterface.h"   // sf32WatchPhone
+#endif
 
 #define MSG_DIR       "/vm"
 #define CONV_MAX      40      // conversations kept (the least recent goes)
@@ -44,6 +49,25 @@ struct Conv {
   char last[40];               // the newest message's start (the list)
 };
 
+// PSRAM: the T-Deck's allocator; the SF32's, a fixed block (it only light-sleeps: PSRAM keeps it),
+// handed out once and never given back (each user below takes its buffer once and keeps it)
+#ifdef VESPER_TDECK
+static void* msgAlloc(size_t n) { return ps_malloc(n); }
+#else
+#define MSG_ARENA (256 * 1024)  // (~220 KB used: the index, the cache, a trim's buffer, a screen's lines)
+L2_NON_RET_BSS_SECT_BEGIN(vm_store)
+L2_NON_RET_BSS_SECT(vm_store, ALIGN(8) static uint8_t s_msg_arena[MSG_ARENA]);
+L2_NON_RET_BSS_SECT_END
+static size_t s_msg_arena_used = 0;
+static void* msgAlloc(size_t n) {
+  n = (n + 7) & ~(size_t)7;
+  if (s_msg_arena_used + n > MSG_ARENA) return nullptr;
+  void* p = s_msg_arena + s_msg_arena_used;
+  s_msg_arena_used += n;
+  return p;
+}
+#endif
+
 static Conv* s_convs = nullptr;           // CONV_MAX, PSRAM
 static bool s_convs_dirty = false;
 static unsigned long s_convs_saved_at = 0;
@@ -54,7 +78,7 @@ static void convPath(const Conv& c, char* out, size_t n) {
 
 static void convsLoad() {
   if (s_convs) return;
-  s_convs = (Conv*)ps_malloc(sizeof(Conv) * CONV_MAX);
+  s_convs = (Conv*)msgAlloc(sizeof(Conv) * CONV_MAX);
   if (!s_convs) return;
   memset(s_convs, 0, sizeof(Conv) * CONV_MAX);
   if (!InternalFS.exists(MSG_DIR)) InternalFS.mkdir(MSG_DIR);
@@ -90,7 +114,7 @@ static ConvCache* s_cache = nullptr;  // CONV_MAX of them (~160 KB of PSRAM, mad
 
 static ConvCache* convCache(int ci) {
   if (!s_cache) {
-    s_cache = (ConvCache*)ps_malloc(sizeof(ConvCache) * CONV_MAX);
+    s_cache = (ConvCache*)msgAlloc(sizeof(ConvCache) * CONV_MAX);
     if (!s_cache) return nullptr;
     for (int i = 0; i < CONV_MAX; i++) s_cache[i].loaded = false;
   }
@@ -208,7 +232,8 @@ static int convAppend(int ci, const ConvRec& r) {
   }
   if (c.count > CONV_TRIM_AT) {  // keep the newest CONV_KEEP
     int drop = c.count - CONV_KEEP;
-    ConvRec* keep = (ConvRec*)ps_malloc(sizeof(ConvRec) * CONV_KEEP);
+    static ConvRec* keep = nullptr;  // (taken once, kept)
+    if (!keep) keep = (ConvRec*)msgAlloc(sizeof(ConvRec) * CONV_KEEP);
     if (keep) {
       File in = InternalFS.open(p, "r");
       bool ok = in && in.seek((size_t)drop * sizeof(ConvRec)) && in.read((uint8_t*)keep, sizeof(ConvRec) * CONV_KEEP) == sizeof(ConvRec) * CONV_KEEP;
@@ -222,7 +247,6 @@ static int convAppend(int ci, const ConvRec& r) {
         s_trim_shift_ci = ci;
         s_trim_shift_n = drop;
       }
-      free(keep);
     }
   }
   return recno;
@@ -260,6 +284,7 @@ static bool convChannel(int ci, ChannelDetails& out) {
   return false;
 }
 
+#ifdef VESPER_TDECK  // (sending: the T-Deck only)
 // the most text one message can carry here (a channel's carries "name: " before it)
 static int convMaxText(int ci) {
   if (ci < 0 || !s_convs[ci].chan) return MAX_TEXT_LEN;
@@ -277,12 +302,20 @@ static bool dmAttempt(ContactInfo& c, PendingDM& p, const char* text) {
   p.due = millis() + (est_timeout ? est_timeout : 10000) + 2000;
   return true;
 }
+#endif
 
 // ---- the conversation screen ----
+#ifdef VESPER_TDECK
+#define HIST_BOTTOM 102  // (the typing line below)
+#else
+#define HIST_BOTTOM 124  // (nothing typed here: the history to the foot)
+#endif
 class ConversationScreen : public UIScreen {
   UITask* _task;
   int _ci = -1;
-  char _buf[CONV_TEXT] = "";
+#ifdef VESPER_TDECK
+  char _buf[CONV_TEXT] = "";   // what's being typed
+#endif
   int _scroll = 0;             // lines up from the newest
   // the history, wrapped into lines (rebuilt when it changes)
   struct Line { char text[56]; uint8_t kind, pre; char who[24]; };  // who: a channel message's writer (a tap: their card)  // kind: 0 theirs, 1 a channel writer's first line (pre: the name's length), 2 ours, 3 a status, 4 a time
@@ -373,7 +406,7 @@ class ConversationScreen : public UIScreen {
     _dirty = false;
     _nlines = 0;
     if (_ci < 0 || !s_convs || !s_convs[_ci].used) return;
-    if (!_lines) _lines = (Line*)ps_malloc(sizeof(Line) * MAX_LINES);
+    if (!_lines) _lines = (Line*)msgAlloc(sizeof(Line) * MAX_LINES);
     if (!_lines) return;
     const Conv& c = s_convs[_ci];
     ConvRec* recs;
@@ -383,7 +416,7 @@ class ConversationScreen : public UIScreen {
       recs = k->r;
       nrec = k->n;
     } else {  // older ones too (scrolled up): the file
-      if (!_recs) _recs = (ConvRec*)ps_malloc(sizeof(ConvRec) * SHOWN_MAX);
+      if (!_recs) _recs = (ConvRec*)msgAlloc(sizeof(ConvRec) * SHOWN_MAX);
       if (!_recs) return;
       int from = c.count > _shown ? c.count - _shown : 0;
       char p[24];
@@ -432,9 +465,18 @@ class ConversationScreen : public UIScreen {
 
 public:
   ConversationScreen(UITask* task) : _task(task) {}
-  void open(int ci) { if (ci != _ci) { _buf[0] = 0; _scroll = 0; } _ci = ci; _shown = SHOWN_FIRST; _dirty = true; }
+  void open(int ci) {
+    if (ci != _ci) {
+      _scroll = 0;
+#ifdef VESPER_TDECK
+      _buf[0] = 0;
+#endif
+    }
+    _ci = ci; _shown = SHOWN_FIRST; _dirty = true;
+  }
   int conv() const { return _ci; }
   void changed() { _dirty = true; }
+#ifdef VESPER_TDECK
   const char* text() const { return _buf; }
   void clearText() { _buf[0] = 0; }
 
@@ -448,6 +490,7 @@ public:
     }
     if ((int)n < convMaxText(_ci) && n < sizeof(_buf) - 1) { _buf[n] = c; _buf[n + 1] = 0; _scroll = 0; }
   }
+#endif
 
   int render(DisplayDriver& display) override {
     SF32Display& d = (SF32Display&)display;
@@ -461,8 +504,8 @@ public:
 #ifdef TDECK_SHOT
     extern unsigned long g_conv_open_at;
 #endif
-    // the history: the newest at the bottom, above the typing line
-    const int TOP = 26, BOTTOM = 102, LH = 11;
+    // the history: the newest at the bottom, above the typing line (the SF32: no typing line, to the foot)
+    const int TOP = 26, BOTTOM = HIST_BOTTOM, LH = 11;
     int rows = (BOTTOM - TOP) / LH;
     int maxs = _nlines > rows ? _nlines - rows : 0;
     if (_scroll > maxs) _scroll = maxs;
@@ -494,6 +537,7 @@ public:
     }
     if (_nlines == 0) { d.setColor(UIColor::secondary_txt); d.drawTextCentered(UI_CX, 56, "No messages yet"); }
     if (_scroll > 0) { d.setColor(UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(122), TOP, "^ older"); }
+#ifdef VESPER_TDECK
     // the typing line (the end of the text, if it's longer than the card)
     themeCard(display, 4, 104, UI_W - 8, 21);
     int left = convMaxText(_ci) - (int)strlen(_buf);
@@ -507,6 +551,7 @@ public:
     if (!_buf[0]) { d.setColor(UIColor::secondary_txt); d.setCursor(8, 109); d.print(c.chan ? "type to the channel..." : "type a message..."); }
     else { d.setColor(UIColor::primary_txt); d.setCursor(8, 109); d.print(s); }
     if (rem[0]) { d.setColor(left < 10 ? UIColor::warning_txt : UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(120), 109, rem); }
+#endif
 #ifdef TDECK_SHOT
     if (g_conv_open_at) { VCON_PRINTF("CONVTIME drawn %lu ms after the tap\n", millis() - g_conv_open_at); g_conv_open_at = 0; }
 #endif
@@ -519,7 +564,7 @@ public:
     if (_ci < 0 || !s_convs || !s_convs[_ci].used) return;
     const Conv& c = s_convs[_ci];
     const Line* L = nullptr;
-    if (y >= _drawn_y0 && y < 102) {
+    if (y >= _drawn_y0 && y < HIST_BOTTOM) {
       int i = _drawn_first + (y - _drawn_y0) / LINE_H;
       if (i >= 0 && i < _drawn_end && i < _nlines) L = &_lines[i];
     }
@@ -539,7 +584,9 @@ public:
   }
 
   bool handleInput(char c) override {
+#ifdef VESPER_TDECK
     if (c == KEY_ENTER) { if (_buf[0]) _task->msgSend(); return true; }       // (the trackball press)
+#endif
     if (c == KEY_PREV || c == KEY_UP) {  // older (past the oldest loaded: up to 60 more read)
       if (_scroll >= _maxs && _ci >= 0 && s_convs && _shown < SHOWN_MAX && s_convs[_ci].count > _shown) {
         int before = _nlines;
@@ -598,6 +645,7 @@ static int convsNewest(int* out, int n) {
   return k;
 }
 
+#ifdef VESPER_TDECK  // (the Messages page: the T-Deck's; the SF32 opens the list from the clock)
 // The Messages page: the four latest conversations (a tap opens one; the trackball, all of them)
 int UITask::renderMsgPage(DisplayDriver& display) {
   SF32Display& d = (SF32Display&)display;
@@ -649,6 +697,7 @@ bool UITask::msgPageTap(int x, int y) {
   openConversation(_page_conv[row], true);
   return true;
 }
+#endif
 
 #ifdef TDECK_SHOT
 unsigned long g_conv_open_at = 0;  // debug: from the tap to the first frame (CONVTIME)
@@ -692,6 +741,7 @@ bool UITask::msgStoreIn(bool chan, const uint8_t key[6], const char* title, cons
   return open;
 }
 
+#ifdef VESPER_TDECK
 void UITask::msgSend() {
   ConversationScreen* cs = (ConversationScreen*)conv_screen;
   int ci = cs ? cs->conv() : -1;
@@ -742,8 +792,10 @@ void UITask::msgSend() {
   if (!ok) showAlert(s_convs[ci].chan ? "Couldn't send to the channel" : "Couldn't send (contact?)", 1500);
   _next_refresh = 0;
 }
+#endif
 
-// ---- what the phone app sends (TDeckBLE's watched link): into the history too ----
+// ---- what the phone app sends (the T-Deck: TDeckBLE's watched link; the SF32: its Bluetooth
+// interface's frames, SF32SerialBLEInterface): into the history too ----
 // A DM (CMD_SEND_TXT_MSG: [2] type attempt ts(4) key(6) text) or a channel message
 // (CMD_SEND_CHANNEL_TXT_MSG: [3] type channel ts(4) text), plain text only (not a repeater's admin
 // commands). The app retries a DM with the same timestamp and the attempt up: the same record. The
@@ -884,18 +936,25 @@ void UITask::onACKRecv(uint32_t ack_crc) {
 // main loop: DM retries, the channel message's repeats, the index saved
 void UITask::msgsLoop() {
   unsigned long now = millis();
+#ifdef VESPER_TDECK
   if (!s_msg_task) { s_msg_task = this; tdeckWatchPhone(phoneTap); }  // (MeshCore's interfaces are set up by now)
+#else
+  if (!s_msg_task) { s_msg_task = this; sf32WatchPhone(phoneTap); }
+#endif
   for (auto& p : s_pending) {
     if (!p.used || (long)(now - p.due) < 0) continue;
     ConvRec r;
     if (!convRead(p.ci, p.recno, r)) { p.used = false; continue; }
+#ifdef VESPER_TDECK
     ContactInfo* c = convContact(p.ci);
     if (!p.phone && p.attempt + 1 < MSG_RETRIES && c) {
       p.attempt++;
       if (!dmAttempt(*c, p, r.text)) p.due = now + 2000;  // (couldn't go now: soon again)
       r.attempt = p.attempt;
       convWrite(p.ci, p.recno, r);
-    } else {
+    } else
+#endif
+    {
       r.status = MS_NO_REPLY;
       convWrite(p.ci, p.recno, r);
       p.used = false;
@@ -939,6 +998,7 @@ void UITask::msgsMarkAllRead() {
   for (int i = 0; i < CONV_MAX; i++) if (s_convs[i].used && s_convs[i].unread) { s_convs[i].unread = 0; s_convs_dirty = true; }
 }
 
+#ifdef VESPER_TDECK
 int UITask::msgConvForPreview(const char* origin_name, bool chan) {  // (the message view: reply)
   convsLoad();
   if (!s_convs) return -1;
@@ -948,6 +1008,7 @@ int UITask::msgConvForPreview(const char* origin_name, bool chan) {  // (the mes
         (best < 0 || s_convs[i].last_ts > s_convs[best].last_ts)) best = i;
   return best;
 }
+#endif
 
 // Messages (the list) and New message (a channel or a contact)
 void UITask::buildMsgMenu(MenuScreen& m, int kind) {
@@ -955,7 +1016,9 @@ void UITask::buildMsgMenu(MenuScreen& m, int kind) {
   char v[16];
   if (kind == MENU_MESSAGES) {
     m.begin("Messages");
+#ifdef VESPER_TDECK
     m.add("New message", ACT_MSG_NEW);
+#endif
     _msg_rows = 0;
     bool taken[CONV_MAX] = {};
     for (int k = 0; k < CONV_MAX && _msg_rows < MSG_ROWS && s_convs; k++) {  // newest first
@@ -973,9 +1036,11 @@ void UITask::buildMsgMenu(MenuScreen& m, int kind) {
       _msg_row_conv[_msg_rows++] = best;
       m.add(label, ACT_CONV_OPEN, v);
     }
+    if (_msg_rows == 0) m.add("No messages yet", ACT_INFO);
     m.add("Back", ACT_MENU_BACK);
     return;
   }
+#ifdef VESPER_TDECK
   // New message: the channels, then favourite contacts, then the most recently heard
   m.begin("New message");
   _to_rows = 0;
@@ -1022,18 +1087,26 @@ void UITask::buildMsgMenu(MenuScreen& m, int kind) {
     }
   }
   m.add("Back", ACT_MENU_BACK);
+#endif
 }
 
 bool UITask::msgAction(uint8_t act) {
   MenuScreen* m = (MenuScreen*)menu;
   switch (act) {
     case ACT_MSGS: openMessages(); return true;
+#ifdef VESPER_TDECK
     case ACT_MSG_NEW: openMenu(MENU_MSG_NEW); return true;
+#endif
     case ACT_CONV_OPEN: {
+#ifdef VESPER_TDECK
       int row = m->selected() - 1;  // ("New message" is row 0)
+#else
+      int row = m->selected();
+#endif
       if (row >= 0 && row < _msg_rows) openConversation(_msg_row_conv[row]);
       return true;
     }
+#ifdef VESPER_TDECK
     case ACT_MSG_TO: {
       int row = m->selected();
       if (row < 0 || row >= _to_rows) return true;
@@ -1052,19 +1125,21 @@ bool UITask::msgAction(uint8_t act) {
       openConversation(ci);
       return true;
     }
+#endif
   }
   return false;
 }
 
+#ifdef VESPER_TDECK
 void UITask::msgOpenContact(const ContactInfo& c) {  // a contact's card > Message (back: the page under the card)
   _card_return = NULL;
   int ci = convFind(false, c.id.pub_key, c.name, true);
   if (ci < 0) { showAlert("Couldn't open it", 1200); return; }
   openConversation(ci, true);
 }
+#endif
 bool UITask::msgConvTap(int x, int y) {  // a tap in a conversation (touch routing)
   if (!conv_screen || curr != conv_screen) return false;
   ((ConversationScreen*)conv_screen)->handleTap(x, y);
   return true;
 }
-#endif  // VESPER_TDECK
