@@ -1159,12 +1159,19 @@ void UITask::loop() {
 #endif
     // taps: the chosen style; swipes: a swish. At the Sound volume (Low if chimes are off).
     // a sideways swipe from the middle of a home page turns no page (only edge swipes do): no swish
+    int sdx = touch_input.fingerX() - touch_input.fingerX0(), sdy = touch_input.fingerY() - touch_input.fingerY0();
     bool no_page = touch == 2 && curr == home && ((HomeScreen*)home)->edgeSwipesOnly() && !touch_input.edgeStart() &&
-                   abs(touch_input.fingerX() - touch_input.fingerX0()) > abs(touch_input.fingerY() - touch_input.fingerY0());
+                   abs(sdx) > abs(sdy);
+    // a swipe right begun away from the left edge on a screen with Back does nothing (the user's
+    // edge-only back, 2026-12-10): no swish either (it sounded as if it should have gone back)
+    if (touch == 2 && !_back_snd && sdx > 0 && sdx > abs(sdy) && backScreen() && !touch_input.backEdgeStart()) no_page = true;
+    const bool back_snd = _back_snd;
+    _back_snd = false;
     if (tapSnd() && !_aod && !_tap_preview_at && !no_page) {  // (a preview is coming: it's the sound)
       // a swipe that brought a menu up or put it away: a soft blip up / down; any other swipe the swish
       bool opened = _down_screen != menu && curr == menu, closed = _down_screen == menu && curr != menu;
-      if (touch == 2 && (opened || closed)) sound.chime(opened ? SF32Sound::CHIME_MENU_OPEN : SF32Sound::CHIME_MENU_CLOSE, tapVolume());
+      // (a back swipe: always the swish, whether it left the menus or not)
+      if (touch == 2 && !back_snd && (opened || closed)) sound.chime(opened ? SF32Sound::CHIME_MENU_OPEN : SF32Sound::CHIME_MENU_CLOSE, tapVolume());
       else if (touch == 2) sound.chime(SF32Sound::CHIME_SWISH, tapVolume());
       else sound.tap(tapSnd(), tapVolume());
     }
@@ -1309,6 +1316,7 @@ void UITask::loop() {
       checkDisplayOn(k);
     } else if (k == KEY_CANCEL) {  // Backspace: back a screen
       if (checkDisplayOn(k) && curr != home) goBack();
+      tdeckBackDone();  // (the second press's half second starts now)
     } else if (k == TDECK_KEY_HOME) {  // Backspace twice: the Home clock, from anywhere
       if (checkDisplayOn(k)) goHome();
     } else if ((k == KEY_UP || k == KEY_DOWN) && curr == home) {  // rolled up / down: as a swipe there

@@ -689,7 +689,11 @@ void UITask::menuAction(uint8_t action) {
 #ifdef VESPER_TDECK
       // (20 at most: a name too long for the advert makes an ESP32 show as "ESP32", MeshCore issue
       // 1769. Without "MeshCore-" the third-party MeshCore-Open app didn't list it: it matched names.)
-      openText(TEXT_BT_NAME, "Bluetooth name", "as phones see it; empty: default", BLE_NAME_MAX, _node_prefs->ble_name);
+      {
+        char hint[48];  // what an empty name gives
+        snprintf(hint, sizeof(hint), "empty: %s%s", BLE_NAME_PREFIX, _node_prefs->node_name);
+        openText(TEXT_BT_NAME, "Bluetooth name", hint, BLE_NAME_MAX, _node_prefs->ble_name);
+      }
 #else
       char nm[48];
       if (_node_prefs->ble_name[0]) snprintf(nm, sizeof(nm), "%s", _node_prefs->ble_name);
@@ -1282,6 +1286,7 @@ void UITask::backDrag() {
   d->dragSettle(_back_off, false, commit);
   if (!commit) return;  // sprung back: the screen as it was (redrawn)
   touch_input.click(2);
+  _back_snd = true;
   goBack();
   d->setTransition(SF32Display::TRANSITION_NONE);  // (already slid: the screen underneath just appears)
   d->cancelListFrame();

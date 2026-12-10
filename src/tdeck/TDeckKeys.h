@@ -12,6 +12,7 @@
 
 void tdeckKeysBegin();
 char tdeckTakeKey();  // 0: none
+void tdeckBackDone();  // Backspace's back is done: a second Backspace within 0.5 s from now is Home
 bool tdeckKeysPending();  // the trackball has rolled (not taken yet)
 void tdeckKeysActive(bool on);  // off: the keyboard isn't asked (screen off)
 // Typing (a text field is open): the keyboard's characters as they are, for tdeckTakeChar(),

@@ -126,6 +126,7 @@ class UITask : public AbstractUITask {
   bool _drag_on = false;  // SF32: a page following the finger (pageDrag)
   int _drag_dir = 0, _drag_off = 0;
   bool _back_on = false;  // a back swipe following the finger (backDrag)
+  bool _back_snd = false;  // its touch feedback is a back: the swish (not the menu-closing blip)
   int _back_off = 0;
   UIScreen* _back_screen = NULL;
   void pageDrag();

@@ -349,7 +349,10 @@ private:
     _marquee_rows &= ~(1UL << i);  // set again below if its label still scrolls
     int y = i * (ROW_H + ROW_GAP);
     ((SF32Display&)display).clearRows(y, ROW_H + ROW_GAP);  // its strip, gap included
-    themeCard(display, 4, y, UI_W - 8, ROW_H);
+    // a row that only shows something (ACT_INFO): plain text, no card, so it doesn't look like a
+    // button (the user, 2026-12-10)
+    const bool info = _items[i].action == ACT_INFO;
+    if (!info) themeCard(display, 4, y, UI_W - 8, ROW_H);
     if (i == _sel) {  // selection: accent bar on the left
       display.setColor(THEME_ACCENT);
       display.fillRect(4, y + 2, 2, ROW_H - 4);
@@ -376,8 +379,13 @@ private:
       right = UI_RX(119) - display.getTextWidth(_items[i].value) - 6;
     }
     display.setTextSize(2);
-    display.setColor(_items[i].action == ACT_POWER_OFF ? UIColor::warning_txt : UIColor::primary_txt);
-    int wait = drawMarquee(display, 10, y + (ROW_H - 16) / 2, right - 10, _items[i].label);
+    display.setColor(_items[i].action == ACT_POWER_OFF ? UIColor::warning_txt : info ? UIColor::secondary_txt : UIColor::primary_txt);
+    int ts = 2;
+    if (info && !_items[i].value[0] && display.getTextWidth(_items[i].label) > right - 10) {
+      display.setTextSize(1);  // a note: smaller rather than scrolling
+      ts = 1;
+    }
+    int wait = drawMarquee(display, 10, y + (ROW_H - 8 * ts) / 2, right - 10, _items[i].label);
     if (wait) {  // the soonest any scrolling label moves again
       _marquee_rows |= 1UL << i;
       unsigned long at = millis() + wait;

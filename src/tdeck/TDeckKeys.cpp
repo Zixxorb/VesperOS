@@ -97,6 +97,12 @@ static uint8_t s_inject_n = 0;
 void tdeckKeysInject(char k) { if (k && s_inject_n < sizeof(s_inject)) s_inject[s_inject_n++] = k; }
 void tdeckKeysInjectChar(char c) { if (s_text && s_chars_n < sizeof(s_chars)) s_chars[s_chars_n++] = c; }
 
+// Backspace twice: the half second counts from when the first one's back was done. Counted from
+// the first press, the back's slide (and the screen it lands on, drawn) used most of it, so the
+// second press, read after that, often came too late (2026-12-10: "doesn't always catch").
+static unsigned long s_last_bs = 0;
+void tdeckBackDone() { if (s_last_bs) s_last_bs = millis() | 1; }
+
 static char keyboardKey() {
   static unsigned long next = 0;
   if (!s_active || !keyboardThere() || (long)(millis() - next) < 0) return 0;
@@ -119,9 +125,8 @@ static char keyboardKey() {
   switch (k) {
     case '\r': case '\n': return KEY_ENTER;
     case 0x08: {                               // Backspace: back; twice quickly: Home
-      static unsigned long last_bs = 0;
-      bool twice = last_bs && millis() - last_bs < 500;
-      last_bs = twice ? 0 : (millis() | 1);    // (a third press: back again, not Home twice)
+      bool twice = s_last_bs && millis() - s_last_bs < 500;
+      s_last_bs = twice ? 0 : (millis() | 1);  // (a third press: back again, not Home twice)
       return twice ? TDECK_KEY_HOME : KEY_CANCEL;
     }
     case ' ': return KEY_NEXT;

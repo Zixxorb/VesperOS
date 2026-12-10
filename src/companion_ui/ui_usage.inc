@@ -117,7 +117,7 @@ void UITask::buildUsageMenu(MenuScreen& m) {
   for (int i = 0; i < USE_N; i++) total += _use[i];
   if (board.isExternalPowered() || _use_ms < 60000UL || total <= 0) {
     m.add(board.isExternalPowered() ? "Charging now" : "Counting...", ACT_INFO);
-    m.add("Shows use since unplug", ACT_INFO);
+    m.add("Counts once unplugged", ACT_INFO);
     m.add("Back", ACT_MENU_BACK);
     return;
   }
