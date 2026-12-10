@@ -8,8 +8,9 @@
 // triangle, one square); no stars made of overlapping polygons, no crosses or crescents, no
 // script-like glyphs. The element triangles (fire, air, water, earth) are plain triangles.
 //
-// Motion (Clock > Motion): Gentle: the outer ring turns slowly and the marks pulse. Full: more
-// movement: a counter-turning ring, sparks travelling round, a ripple as each minute starts.
+// Motion (Clock > Motion): Gentle: the outer ring (Magic) or the square (Elemental) turns slowly,
+// the marks pulse (Elemental: a spark goes round). Full: more movement: a counter-turning ring,
+// sparks travelling round, a ripple as each minute starts.
 // Both at ~12 frames a second, driven by millis (smooth whatever the clock does).
 
 struct FaceTime { int hour, min, sec; uint32_t ms; bool full; };
@@ -151,7 +152,9 @@ template <class C> static void drawElemental(C& c, float cx, float cy, float R, 
   }
   // the four elements on an inner ring, joined by one square (its corners at the elements)
   float re = R - 10;  // (the elements clear the time's digits at 3 and 9 o'clock)
-  float sq = t.full ? secs * FACE_PI2 / 240.0f : 0;  // Full: the square drifts round between them
+  // the square drifts round between them (Gentle too since 2026-12-10, the user's ask: the face
+  // hardly moved; a turn every 6 min, Full every 4)
+  float sq = secs * FACE_PI2 / (t.full ? 240.0f : 360.0f);
   c.color(c.mix(0, accent, 0.35f));
   faceCircle(c, cx, cy, re, 0.7f, 56);
   facePoly(c, cx, cy, re, 4, base + sq, 0.8f);
@@ -160,14 +163,23 @@ template <class C> static void drawElemental(C& c, float cx, float cy, float R, 
     float x = cx + sinf(a) * re, y = cy - cosf(a) * re;
     bool on = e == now_e;
     c.color(on ? ELEM_COL[e] : c.mix(0, ELEM_COL[e], 0.4f));
-    float s = on ? 5.2f + (t.full ? 0.8f * pulse : 0) : 4.0f;
+    float s = on ? 5.2f + (t.full ? 0.8f : 0.5f) * pulse : 4.0f;  // the hour's element breathes
     elementGlyph(c, e, x, y, s, on ? 1.3f : 0.9f);
     if (on) {  // its glow: a ring that breathes
       c.color(c.mix(0, ELEM_COL[e], 0.5f * pulse));
       faceCircle(c, x, y, s + 3.5f, 0.8f, 20);
     }
   }
-  // Full: sparks along the square, out from the hour's element, and a ripple as the minute starts
+  // Gentle: one spark along the square (Full: four, and a ripple as the minute starts)
+  if (!t.full) {
+    float f = fmodf(secs / 4.0f, 4.0f);  // a side every 4 s, round the square
+    int side = (int)f;
+    f -= side;
+    float a0 = base + sq + side * FACE_PI2 / 4, a1 = a0 + FACE_PI2 / 4;
+    float x0 = cx + sinf(a0) * re, y0 = cy - cosf(a0) * re, x1 = cx + sinf(a1) * re, y1 = cy - cosf(a1) * re;
+    c.color(c.mix(0, ec, 0.85f));
+    faceDot(c, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 1.8f);
+  }
   if (t.full) {
     for (int k = 0; k < 4; k++) {
       float f = fmodf(secs / 2.5f + k * 0.25f, 1.0f);   // a quarter of the way round each

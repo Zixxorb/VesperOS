@@ -270,7 +270,10 @@ void syncNow() {
   setStatus("Looking...");
 }
 
-bool busy() { return s_state != IDLE; }
+// (HELD, only connected for remote access, isn't busy: the Wi-Fi page held the screen on while
+// busy, so with remote access on it never timed out: 2026-12-10 a static page for ~20 min left a
+// ghost of it on the LCD for a while; and "Sync now" showed "..." the whole time)
+bool busy() { return s_state != IDLE && s_state != HELD; }
 void status(char* out, int n) { snprintf(out, n, "%s", s_status); }
 uint32_t lastSync() { return s_last_sync; }
 
