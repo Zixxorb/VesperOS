@@ -54,7 +54,7 @@ the history. From a new-message banner or the message view, **Enter** replies.
   for their card; Back returns to the conversation. Someone heard on a channel who isn't in your
   contacts: "Not in your contacts".
 - Waking the screen within 5 minutes carries on where it was (a conversation with something typed
-  in it: always); later, the Clock. (The SF32: 10 seconds.)
+  in it: always); later, the Clock. Settings > Display > Resume changes the time (both boards).
 - A DM shows *sent*, then *delivered* when the other node's ack comes back; without one it's
   tried again as the phone app does (up to 3 times, the last flooded), then *no reply*.
 - A channel message shows *sent*, then *heard Nx* when repeaters are heard passing it on.

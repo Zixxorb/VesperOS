@@ -24,6 +24,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   1. The user's order: first flash the waiting Vesper features on 1.18 (build them in
      ../meshcore-sf32-1.18-frozen; tdeck-pm builds into ~/.cache/vesper-tdeck-pm for both trees:
      rebuild in the right tree right before flashing), test them; then 1.19 on its own.
+     2026-12-10: the T-Deck's unplugged run on tdeck_pm d36687f was clean (98 % -> 40 % in 24.5 h,
+     no freeze or restart; board-logs/2026-12-10_1055_tdeck_after_unplugged_run), and the frozen
+     1.18 tdeck_pm is on it now (flashed 2026-12-10 ~11:00): the user tests the 1.18 features next.
+     1.19 also brings Settings > Display > Resume (5 min by default on both boards; Off, 10 s,
+     1 min, 5 min, 15 min, Always): check it keeps the screen 5 min and that an older settings
+     file keeps every other setting (prefs SFUO).
   2. On the board (save data first): DM and #zixx, adverts, discovery, the phone app's contact
      sync, the desktop app over PC link, regions, prefs kept (time zone), tdeck_pm's data
      partition intact; Bluetooth > Name (typed, restart, the phone sees it; empty: back to

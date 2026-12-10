@@ -101,9 +101,10 @@ struct SF32UIPrefs {
   uint8_t pet_sound = 1;       // the pet chirps when petted / played with (Settings > Games)
   uint8_t resend = 0;          // channel messages with no repeat heard: RESEND_TRIES index (0 off)
   uint8_t sos_press = 1;       // a triple press of button A (the T-Deck's trackball) starts a Mesh SOS (Settings > Safety)
+  uint8_t resume_idx = 3;      // Settings > Display > Resume: RESUME_SECS index (5 min)
 };
 // the settings file's older version (SFUK) is read by size: these must stay where they were
-static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && sizeof(SF32UIPrefs) == 56, "SF32UIPrefs layout");
+static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && sizeof(SF32UIPrefs) == 60, "SF32UIPrefs layout (older files: 56 bytes)");
 
 class UITask : public AbstractUITask {
   DisplayDriver* _display;

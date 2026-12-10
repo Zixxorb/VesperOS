@@ -265,6 +265,8 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Brightness", ACT_SET_BRIGHTNESS, tmp);
     timeoutLabel(tmp, _ui_prefs.timeout_idx);
     m->add("Timeout", ACT_SET_TIMEOUT, tmp);
+    resumeLabel(tmp, _ui_prefs.resume_idx);
+    m->add("Resume", ACT_SET_RESUME, tmp);  // woken this soon: where it was; later: the clock
 #ifndef VESPER_TDECK  // (always-on is for the SF32's AMOLED)
     m->addSwitch("Always-on", ACT_SET_AOD, _ui_prefs.aod);
 #endif
@@ -731,6 +733,11 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_SET_TIMEOUT:
       _ui_prefs.timeout_idx = (_ui_prefs.timeout_idx + 1) % (sizeof(TIMEOUT_SECS) / sizeof(TIMEOUT_SECS[0]));
+      saveUIPrefs();
+      openMenu(_menu_kind);
+      break;
+    case ACT_SET_RESUME:
+      _ui_prefs.resume_idx = (_ui_prefs.resume_idx + 1) % NUM_RESUME;
       saveUIPrefs();
       openMenu(_menu_kind);
       break;

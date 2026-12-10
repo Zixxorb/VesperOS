@@ -285,7 +285,8 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 | **Triple-press A** | Mesh SOS |
 
 Button **A** wakes a dark screen (taps too, with Settings > Display > **Tap to wake** on).
-Woken within 10 s, it comes back where it was; after that, on the clock. Long lists follow
+Woken within 5 minutes, it comes back where it was; after that, on the clock (Settings >
+Display > **Resume** changes the time). Long lists follow
 your finger and glide after a flick.
 
 ### Pages
@@ -661,6 +662,8 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
 - **Night** (Settings > Modes > Night): a lower brightness between two hours and/or do not disturb
   (silent, dark, and your Starlit sleeps). There's no light sensor for auto brightness.
 - **Timeout**: 15 s, 30 s, 1 min, 5 min, or never while on USB (then it dims after a minute).
+- **Resume**: woken within this long, the screen comes back where it was; later, on the clock.
+  Off (always the clock), 10 s, 1 min, 5 min (the default), 15 min, or Always.
 - **Sound** (Settings > Sound): volume off / low / medium / high, a sound theme (Classic, Soft,
   Retro, Nature), message chimes, tap styles, and a whoosh on swipes that change the page or
   open a menu. Optional event sounds (advert sent, phone connected, charger, low battery, bot

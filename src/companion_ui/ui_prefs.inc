@@ -6,19 +6,32 @@ int32_t UITask::localOffsetSecs(uint32_t utc) const {
   return std_m * 60 + (dstActive(_ui_prefs.dst_rule, std_m, utc) ? 3600 : 0);
 }
 
+// Settings > Display > Resume: woken this soon after the screen went off, it's where it was; later,
+// the clock. 0: always the clock; RESUME_ALWAYS: always where it was. (Until 2026-12-10 fixed:
+// 10 s on the SF32, 5 min on the T-Deck; the user chose 5 min on both, with the setting.)
+#define RESUME_ALWAYS 0xFFFF
+static const uint16_t RESUME_SECS[] = {0, 10, 60, 300, 900, RESUME_ALWAYS};
+#define NUM_RESUME (sizeof(RESUME_SECS) / sizeof(RESUME_SECS[0]))
+static void resumeLabel(char* buf, uint8_t idx) {
+  uint16_t secs = RESUME_SECS[idx % NUM_RESUME];
+  if (secs == 0) strcpy(buf, "Off");
+  else if (secs == RESUME_ALWAYS) strcpy(buf, "Always");
+  else if (secs < 60) sprintf(buf, "%d s", secs);
+  else sprintf(buf, "%d min", secs / 60);
+}
+
 void UITask::resumeOrReset() {
-  // woken soon after turning off (10 s; the T-Deck: 5 minutes): carry on where it was; otherwise the clock
+  // woken soon after turning off (Settings > Display > Resume, 5 min unless changed): carry on
+  // where it was; otherwise the clock
   if (isRadioScreen() && radioHasChanges()) return;  // unsaved radio changes: never drop them
   if (_sos_state != 0) { setCurrScreen(sos_screen); return; }  // an SOS in progress stays up
 #ifdef VESPER_TDECK
-  // the T-Deck: where it was for 5 minutes (it's used in sittings: a message, a pause, the reply),
-  // and always back to a conversation with something typed in it
-  const unsigned long KEEP_MS = 5UL * 60 * 1000;
+  // the T-Deck: always back to a conversation with something typed in it
   if (curr == conv_screen && conv_screen && ((ConversationScreen*)conv_screen)->text()[0]) return;
-#else
-  const unsigned long KEEP_MS = 10000UL;
 #endif
-  if (curr != splash && millis() - _display_off_at > KEEP_MS) {
+  uint16_t keep_s = RESUME_SECS[_ui_prefs.resume_idx % NUM_RESUME];
+  if (keep_s == RESUME_ALWAYS) return;
+  if (curr != splash && millis() - _display_off_at > keep_s * 1000UL) {
     ((HomeScreen*)home)->showClock();
     _menu_return = NULL;
     setCurrScreen(home);
@@ -60,7 +73,8 @@ void UITask::resumeOrReset() {
 // A new version: add the one it replaces to every "older file" check below (p.magic != ...) too.
 // (Missed for V28 when V29 came in: V28 files were taken as ancient and several settings reset,
 // fixed with V30.)
-#define SF32_UI_PREFS_MAGIC     0x5346554E  // "SFUN": that byte now: triple press = SOS (on; the keyboard light's value dropped)
+#define SF32_UI_PREFS_MAGIC_V30 0x5346554E  // "SFUN": that byte now: triple press = SOS (on; the keyboard light's value dropped)
+#define SF32_UI_PREFS_MAGIC     0x5346554F  // "SFUO": + screen resume (Settings > Display > Resume)
 
 static const uint8_t  BRIGHTNESS_STEPS[] = {25, 50, 80, 100};
 // brightness_idx: 0-3 one of the steps (Settings > Display > Brightness); 10-100 a percentage (the
@@ -75,7 +89,10 @@ void UITask::loadUIPrefs() {
   int n = f ? f.read((uint8_t*)&p, sizeof(p)) : 0;
   if (n == sizeof(p) && p.magic == SF32_UI_PREFS_MAGIC) {
     _ui_prefs = p;
-  } else if (n == sizeof(p) && p.magic == SF32_UI_PREFS_MAGIC_V29) {  // its last byte the dropped keyboard light
+  } else if (n >= 56 && p.magic == SF32_UI_PREFS_MAGIC_V30) {  // up to sos_press (resume: its default)
+    _ui_prefs = p;
+    _ui_prefs.resume_idx = SF32UIPrefs().resume_idx;
+  } else if (n >= 56 && p.magic == SF32_UI_PREFS_MAGIC_V29) {  // its last byte the dropped keyboard light
     _ui_prefs = p;
     _ui_prefs.sos_press = SF32UIPrefs().sos_press;
   } else if (n >= 55 && p.magic == SF32_UI_PREFS_MAGIC_V28) {  // up to resend (the last byte was padding: anything)
@@ -203,20 +220,20 @@ void UITask::loadUIPrefs() {
     _ui_prefs.theme = p.theme;
   }
   // older files: SOS went to the first channel (usually Public) unless chosen: now #emergency
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V22 && _ui_prefs.sos_chan == 0)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V22 && _ui_prefs.sos_chan == 0)
     _ui_prefs.sos_chan = 0xFF;
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: their bytes were padding
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: their bytes were padding
     _ui_prefs.low_power = 0;
     _ui_prefs.lp_auto = 0;
   }
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) _ui_prefs.tap_wake = 0;  // older: its byte was padding
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23) {  // older: no bot limits (their bytes were padding)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) _ui_prefs.tap_wake = 0;  // older: its byte was padding
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23) {  // older: no bot limits (their bytes were padding)
     SF32UIPrefs defaults;
     _ui_prefs.bot_max = defaults.bot_max;
     _ui_prefs.bot_repeat = defaults.bot_repeat;
     _ui_prefs.bot_gap = defaults.bot_gap;
   }
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V21 && p.magic != SF32_UI_PREFS_MAGIC_V22 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: these didn't exist (their bytes may be padding)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V21 && p.magic != SF32_UI_PREFS_MAGIC_V22 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26) {  // older: these didn't exist (their bytes may be padding)
     SF32UIPrefs defaults;
     _ui_prefs.batt_graph = defaults.batt_graph;
     _ui_prefs.batt_warn = defaults.batt_warn;
@@ -232,7 +249,7 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.low_power > 2) _ui_prefs.low_power = 0;
   if (_ui_prefs.lp_auto >= NUM_LP_AUTO) _ui_prefs.lp_auto = 0;
   _ui_prefs.glass_light = _ui_prefs.glass_light ? 1 : 0;
-  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27) {
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27) {
     _ui_prefs.pet_sound = SF32UIPrefs().pet_sound;  // older: its byte was padding
     _ui_prefs.resend = SF32UIPrefs().resend;        // (and so was resend's)
     // the Games page went in before Power: Power's hide bit moves up one (Games starts shown)
@@ -266,6 +283,7 @@ void UITask::loadUIPrefs() {
   if (_ui_prefs.brightness_idx >= sizeof(BRIGHTNESS_STEPS) &&
       (_ui_prefs.brightness_idx < BRIGHTNESS_MIN_PCT || _ui_prefs.brightness_idx > 100)) _ui_prefs.brightness_idx = 2;
   if (_ui_prefs.timeout_idx >= sizeof(TIMEOUT_SECS) / sizeof(TIMEOUT_SECS[0])) _ui_prefs.timeout_idx = 0;
+  if (_ui_prefs.resume_idx >= NUM_RESUME) _ui_prefs.resume_idx = SF32UIPrefs().resume_idx;
   if (_ui_prefs.bot_chan > 2) _ui_prefs.bot_chan = 1;
   if (_ui_prefs.touch_snd > 8) _ui_prefs.touch_snd = 1;  // (0 off, 1..7 a style, 8 the theme's)
   if (_ui_prefs.sig_interval >= NUM_SIG_INTERVALS) _ui_prefs.sig_interval = 1;

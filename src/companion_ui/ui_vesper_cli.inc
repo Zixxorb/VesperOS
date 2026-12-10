@@ -34,7 +34,7 @@ enum VSetId : uint8_t {
   VS_BT_NAME,
   VS_ALERTS, VS_SPAM_NAMES, VS_SPAM_WORDS,
   VS_VOLUME, VS_SND_THEME, VS_SND_DIRECT, VS_SND_CHANNEL, VS_SND_EVENTS, VS_TAPS,
-  VS_BRIGHTNESS, VS_TIMEOUT, VS_AOD, VS_TAP_WAKE, VS_ROTATION, VS_COLOR, VS_STYLE, VS_BACKDROP, VS_TILT_LIGHT, VS_LIFT_WAKE, VS_FLIP_QUIET,
+  VS_BRIGHTNESS, VS_TIMEOUT, VS_RESUME, VS_AOD, VS_TAP_WAKE, VS_ROTATION, VS_COLOR, VS_STYLE, VS_BACKDROP, VS_TILT_LIGHT, VS_LIFT_WAKE, VS_FLIP_QUIET,
   VS_FACE, VS_FORMAT, VS_DST, VS_MESH_TIME,
   VS_NIGHT_DIM, VS_NIGHT_FROM, VS_NIGHT_UNTIL, VS_NIGHT_LEVEL, VS_NIGHT_DND, VS_LOW_POWER, VS_LP_AUTO,
   VS_BATT_SHOW, VS_BATT_GRAPH, VS_BATT_WARN, VS_CHG_LIMIT, VS_BATT_COLORS, VS_SLEEP,
@@ -64,6 +64,7 @@ static const VSetting VSETTINGS[VS_COUNT] = {
   {"taps", "Sound", "Tap sound", 'e'},
   {"brightness", "Display", "Brightness", 'p'},
   {"timeout", "Display", "Screen timeout", 'e'},
+  {"resume", "Display", "Resume where it was for", 'e'},
   {"aod", "Display", "Always-on display", 'b'},
   {"tap_wake", "Display", "Tap to wake", 'b'},
   {"rotation", "Display", "Rotation", 'e'},
@@ -117,6 +118,7 @@ int UITask::vsCount(int id) const {  // options (e), or the most (p)
     case VS_BACKDROP: return 6;
     case VS_BRIGHTNESS: return 100;
     case VS_TIMEOUT: return sizeof(TIMEOUT_SECS) / sizeof(TIMEOUT_SECS[0]);
+    case VS_RESUME: return NUM_RESUME;
     case VS_ROTATION: return 5;
     case VS_NIGHT_FROM: case VS_NIGHT_UNTIL: return 24;
     case VS_NIGHT_LEVEL: return NUM_NIGHT_LEVELS;
@@ -157,6 +159,7 @@ void UITask::vsOptLabel(int id, int k, char* out) const {  // option k's name, a
     case VS_STYLE: strcpy(out, k ? "Glass" : "Normal"); break;
     case VS_BACKDROP: strcpy(out, VS_BACKDROP_NAMES[k]); break;
     case VS_TIMEOUT: timeoutLabel(out, k); if (char* nl = strchr(out, '\n')) *nl = ' '; break;
+    case VS_RESUME: resumeLabel(out, k); break;
     case VS_ROTATION: strcpy(out, ROT_NAMES[k]); break;
     case VS_NIGHT_FROM: case VS_NIGHT_UNTIL: fmtHour(out, k, _ui_prefs.clock24); break;
     case VS_NIGHT_LEVEL: sprintf(out, "%d%%", NIGHT_LEVELS[k]); break;
@@ -198,6 +201,7 @@ int UITask::vsGet(int id) const {
     case VS_BATT_COLORS: return p.batt_colors;
     case VS_BRIGHTNESS: return brightnessPct(p.brightness_idx);
     case VS_TIMEOUT: return p.timeout_idx;
+    case VS_RESUME: return p.resume_idx;
     case VS_AOD: return p.aod;
     case VS_TAP_WAKE: return p.tap_wake;
     case VS_ROTATION: return p.rotation % 5;
@@ -326,6 +330,7 @@ void UITask::vsSet(int id, int v) {
     case VS_BATT_COLORS: p.batt_colors = v; applyStyle(); break;
     case VS_BRIGHTNESS: p.brightness_idx = (uint8_t)v; applyBrightness(); break;  // (10-100: a percentage)
     case VS_TIMEOUT: p.timeout_idx = v; break;
+    case VS_RESUME: p.resume_idx = v; break;
     case VS_AOD: p.aod = v; break;
     case VS_TAP_WAKE: p.tap_wake = v; touch_input.setTapWake(v); break;
     case VS_ROTATION: p.rotation = v; applyMotion(); applyRotation(); break;

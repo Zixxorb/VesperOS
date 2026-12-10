@@ -1581,7 +1581,7 @@ char UITask::checkDisplayOn(char c) {
   _user_at = millis() | 1;  // SF32: a button (or a replayed tap): the user, not a message
   if (_display != NULL) {
     if (!_display->isOn()) {
-      resumeOrReset();      // SF32: back where it was if off < 30 s, else the clock
+      resumeOrReset();      // back where it was if off a short while (Display > Resume), else the clock
       _display->turnOn();   // turn display on and consume event
       c = 0;
     } else if (_aod) {      // SF32: always-on display: back to the full UI, consume
