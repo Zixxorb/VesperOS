@@ -442,19 +442,22 @@ bool UITask::vesperCommand(const char* cmd, char* reply) {
     else sprintf(reply, "%d", vsGet(id));
     return true;
   }
-  if (strncmp(cmd, "set ", 4) == 0 && (sp = strchr(cmd + 4, ' ')) != NULL) {
-    int id = vsFind(cmd + 4, sp - (cmd + 4));
+  if (strncmp(cmd, "set ", 4) == 0) {
+    sp = strchr(cmd + 4, ' ');
+    int id = vsFind(cmd + 4, sp ? (size_t)(sp - (cmd + 4)) : strlen(cmd + 4));
     if (id < 0 || !vsShown(id)) { strcpy(reply, "err no such setting"); return true; }
-    if (VSETTINGS[id].type == 't') {  // the rest of the line, spaces and all
+    if (VSETTINGS[id].type == 't') {  // the rest of the line, spaces and all ("set <key>" alone: empty,
+      const char* val = sp ? sp + 1 : "";  // in case a trailing space was trimmed on the way)
       bool changed = false;
-      const char* err = id == VS_NODE_NAME ? nodeNameSet(sp + 1, &changed)
-                      : id == VS_BT_NAME ? bleNameSet(sp + 1, &changed) : regionSet(sp + 1);
+      const char* err = id == VS_NODE_NAME ? nodeNameSet(val, &changed)
+                      : id == VS_BT_NAME ? bleNameSet(val, &changed) : regionSet(val);
       if (err) { snprintf(reply, VS_REPLY_MAX, "err %s", err); return true; }
       vsChanged();
       snprintf(reply, VS_REPLY_MAX, "ok %s", vsText(id));
       return true;
     }
     if (VSETTINGS[id].type == 'l') { strcpy(reply, "err a list: add, del"); return true; }
+    if (!sp) { strcpy(reply, "err set <key> <value>"); return true; }
     char* end;
     long v = strtol(sp + 1, &end, 10);
     if (end == sp + 1 || *end) { strcpy(reply, "err not a number"); return true; }

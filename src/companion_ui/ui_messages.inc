@@ -54,10 +54,13 @@ struct Conv {
 #ifdef VESPER_TDECK
 static void* msgAlloc(size_t n) { return ps_malloc(n); }
 #else
+// (the retained section: kept through low-power modes. Not the screen's non-retained one, whose
+// pictures a sleep can cost, SF32Display.cpp's glass_check: the index and the cache are written
+// back to the flash, so they must not change underneath)
 #define MSG_ARENA (256 * 1024)  // (~220 KB used: the index, the cache, a trim's buffer, a screen's lines)
-L2_NON_RET_BSS_SECT_BEGIN(vm_store)
-L2_NON_RET_BSS_SECT(vm_store, ALIGN(8) static uint8_t s_msg_arena[MSG_ARENA]);
-L2_NON_RET_BSS_SECT_END
+L2_RET_BSS_SECT_BEGIN(vm_store)
+ALIGN(8) static uint8_t s_msg_arena[MSG_ARENA] L2_RET_BSS_SECT(vm_store);
+L2_RET_BSS_SECT_END
 static size_t s_msg_arena_used = 0;
 static void* msgAlloc(size_t n) {
   n = (n + 7) & ~(size_t)7;

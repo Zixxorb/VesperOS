@@ -109,5 +109,6 @@ echo "dist/$name.zip"
 }
 
 package tdeck_companion tdeck
-package tdeck_repeater tdeck-repeater
-package tdeck_room_server tdeck-room_server
+# (refresh-release.yml runs this script over an older tag's code: before 1.5.0 there were no servers)
+if grep -q '^\[env:tdeck_repeater\]' tdeck/platformio.ini; then package tdeck_repeater tdeck-repeater; fi
+if grep -q '^\[env:tdeck_room_server\]' tdeck/platformio.ini; then package tdeck_room_server tdeck-room_server; fi

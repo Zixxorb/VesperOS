@@ -103,7 +103,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   try: a DM and a channel message in; a reply from the phone shows as "sent (phone)" then
   "delivered"; a conversation's history scrolls with a drag; a tap on a sender opens their card;
   swipe right / Back return; after a reboot the history is still there; a light-sleep night with
-  messages arriving (the index saved, nothing lost).
+  messages arriving (the index saved, nothing lost: the store is in the retained PSRAM section).
+  Never tap into the #emergency conversation in that list: screenshot before each tap.
 - **Typing in the Vesper app, 2026-12-10 (built, not on a board; 1.19 tree only):** text (`t`) and
   list (`l`) settings in the app's protocol: node name (System), Bluetooth name (Connections),
   region (Radio), the spam filter's blocked names and words (Messages). Checked by the same code

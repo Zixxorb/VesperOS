@@ -53,8 +53,8 @@ jobs:
         run: |
           mkdir rel && cd rel
           gh release download "$TAG" -R "$REPO" -p companion.zip -p repeater.zip -p room_server.zip -p sf32-flash.py
-          cp ../tag/dist/tdeck.zip .
+          cp ../tag/dist/tdeck*.zip .  # (tdeck.zip; from 1.5.0 also tdeck-repeater.zip, tdeck-room_server.zip)
           sha256sum *.zip sf32-flash.py > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release upload "$TAG" tdeck.zip SHA256SUMS.txt --clobber -R "$REPO"
+          gh release upload "$TAG" tdeck*.zip SHA256SUMS.txt --clobber -R "$REPO"
           gh release edit "$TAG" --notes-file ../main/docs/RELEASE_NOTES.md -R "$REPO"
