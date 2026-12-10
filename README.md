@@ -345,7 +345,8 @@ settings are switches: tap the row to flip it (a row that opens more settings sh
 |  | **Spam filter** | Blocked senders, words, repeats, the hidden list |
 | **Sound** | **Sound** | Volume, **Theme** (Classic / Soft / Retro / Nature: all the sounds together), **Direct** and **Channel** message chimes (the theme's, or one of 10), **Events** (advert sent, phone connected or gone, charger in or out, low battery, bot replied, a Starlit visit; quiet in do not disturb), taps (click / pop / tick / thump / bubble / chirp / type / the theme's) |
 | **Display** | **Display** | Brightness, timeout, always-on (SF32), tap to wake, rotation (SF32: Normal / Auto / Right / Flipped / Left) |
-|  | **Theme** | Style (Normal / Glass), Color (each style keeps its own), Backdrop for Glass (Aurora / Dunes / Blend / Petals / Arcane / None), Tilt light for Glass (SF32: a glint of light on the glass that follows how you tilt the board; uses the motion sensor only while the screen is on, off in low power mode) |
+|  | **Theme** | Style (Normal / Glass), Color (each style keeps its own), Tilt light for Glass (SF32: a glint of light on the glass that follows how you tilt the board; uses the motion sensor only while the screen is on, off in low power mode) |
+|  | **Wallpaper** | A picture behind the screens, in either style (Glass frosts it, Normal shows it dimmed behind its cards): on/off, the picture (Aurora / Dunes / Blend / Petals / Arcane), and Match theme (picking Sakura picks Petals, Magic picks Arcane) |
 |  | **Pages** | Show or hide each home page; **Order**: tap a page to pick it up, then tap where it goes (the clock stays first), or reset the order |
 |  | **Motion** | SF32: lift to wake, flip to quiet |
 | **Clock** | **Clock** | Face, zone, daylight saving (off/US/EU), 12/24 h, mesh time, reset clock |

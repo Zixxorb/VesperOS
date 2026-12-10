@@ -17,8 +17,8 @@ enum MenuAction : uint8_t {
   ACT_EV_FREQ, ACT_EV_JOURNAL, ACT_EV_SEASONS, ACT_EV_FREE,
   ACT_NODES_CHECK, ACT_BOT_LIMITS,
   ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION, ACT_BT_NAME, ACT_FACE_PICK, ACT_SETTINGS_ROW,
-  ACT_NODE_NAME, ACT_DEVICE_MENU, ACT_CREDITS,  // (148: the last before ACT_CHAN_MUTE, 150. The spam menus' own rows: ui_spam_menu.inc)
-  ACT_CHAN_MUTE = 150,    // + row: Settings > Messages > Muted (UITask::_mute_rows: the channel)
+  ACT_NODE_NAME, ACT_DEVICE_MENU, ACT_CREDITS, ACT_WALL_MENU, ACT_WALL_ON, ACT_WALL_MATCH,  // (151: the last before ACT_CHAN_MUTE, 152. The spam menus' own rows: ui_spam_menu.inc)
+  ACT_CHAN_MUTE = 152,    // + row: Settings > Messages > Muted (UITask::_mute_rows: the channel)
   ACT_ORDER_ROW = 176,    // + row: Settings > Pages > Order
   ACT_PAGE_TOGGLE = 200,  // + page index: Settings > Pages
   ACT_WIFI_SAVED = 220,   // + saved network: Settings > Wi-Fi > Networks (T-Deck)
@@ -26,11 +26,13 @@ enum MenuAction : uint8_t {
   ACT_REGION_USE = 242,   // + known region: Settings > Radio > Region (ui_regions.inc, REGION_MAX 12)
 };
 
-static_assert(ACT_CREDITS < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
+static_assert(ACT_WALL_MATCH < ACT_CHAN_MUTE && ACT_CREDITS < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
 static_assert(ACT_STORAGE_CLEAN < ACT_CHAN_MUTE && ACT_CHAN_MUTE + 24 <= ACT_ORDER_ROW && ACT_ORDER_ROW + 24 <= ACT_PAGE_TOGGLE && ACT_PAGE_TOGGLE + 20 <= ACT_WIFI_SAVED && ACT_WIFI_SAVED + 6 <= ACT_WIFI_FOUND && ACT_WIFI_FOUND + 16 <= 256, "menu action ranges overlap");
 #define WIFI_FOUND_ROWS 16
 
 #define NUM_CLOCK_FACES 9  // (new ones at the end: the saved face is the index)
+// Settings > Display > Wallpaper > Picture, by stored value (glass_bg; 3 was "None": the switch now)
+static const char* const WALL_NAMES[6] = {"Aurora", "Dunes", "Blend", "Aurora", "Petals", "Arcane"};
 static const char* const CLOCK_FACE_NAMES[NUM_CLOCK_FACES] = {"Digital", "Analog", "Big", "Info", "Color", "Sun", "Starlit", "Arcane", "Alchemy"};  // (the user's names, 2026-12-09)
 
 // Drag scrolling for lists (logical px): the list follows the finger; a flick keeps it

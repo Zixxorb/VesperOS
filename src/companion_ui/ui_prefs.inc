@@ -74,7 +74,7 @@ void UITask::resumeOrReset() {
 // (Missed for V28 when V29 came in: V28 files were taken as ancient and several settings reset,
 // fixed with V30.)
 #define SF32_UI_PREFS_MAGIC_V30 0x5346554E  // "SFUN": that byte now: triple press = SOS (on; the keyboard light's value dropped)
-#define SF32_UI_PREFS_MAGIC     0x5346554F  // "SFUO": + screen resume (Settings > Display > Resume)
+#define SF32_UI_PREFS_MAGIC     0x5346554F  // "SFUO": + screen resume (Settings > Display > Resume), wallpaper on / match theme
 
 static const uint8_t  BRIGHTNESS_STEPS[] = {25, 50, 80, 100};
 // brightness_idx: 0-3 one of the steps (Settings > Display > Brightness); 10-100 a percentage (the
@@ -284,6 +284,15 @@ void UITask::loadUIPrefs() {
       (_ui_prefs.brightness_idx < BRIGHTNESS_MIN_PCT || _ui_prefs.brightness_idx > 100)) _ui_prefs.brightness_idx = 2;
   if (_ui_prefs.timeout_idx >= sizeof(TIMEOUT_SECS) / sizeof(TIMEOUT_SECS[0])) _ui_prefs.timeout_idx = 0;
   if (_ui_prefs.resume_idx >= NUM_RESUME) _ui_prefs.resume_idx = SF32UIPrefs().resume_idx;
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC) {
+    // before Settings > Display > Wallpaper (2026-12-10): a picture showed only in Glass, and
+    // "None" (3) was one of the pictures: on where it showed, the picture kept (None: Aurora)
+    _ui_prefs.wall_on = _ui_prefs.glass && _ui_prefs.glass_bg != 3 && _ui_prefs.glass_bg < 6;
+    _ui_prefs.wall_match = SF32UIPrefs().wall_match;
+  }
+  if (_ui_prefs.glass_bg == 3 || _ui_prefs.glass_bg >= 6) _ui_prefs.glass_bg = 0;  // (no "None" picture now: the switch)
+  _ui_prefs.wall_on = _ui_prefs.wall_on ? 1 : 0;
+  _ui_prefs.wall_match = _ui_prefs.wall_match ? 1 : 0;
   if (_ui_prefs.bot_chan > 2) _ui_prefs.bot_chan = 1;
   if (_ui_prefs.touch_snd > 8) _ui_prefs.touch_snd = 1;  // (0 off, 1..7 a style, 8 the theme's)
   if (_ui_prefs.sig_interval >= NUM_SIG_INTERVALS) _ui_prefs.sig_interval = 1;

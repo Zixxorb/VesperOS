@@ -49,6 +49,14 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
      1.19 also brings Settings > Display > Resume (5 min by default on both boards; Off, 10 s,
      1 min, 5 min, 15 min, Always): check it keeps the screen 5 min and that an older settings
      file keeps every other setting (prefs SFUO).
+     Settings > Display > Wallpaper (2026-12-10, the user's layout; untested): screenshots of
+     Normal and Glass with each picture, the switch off in both (Glass: plain background as
+     "None" was), Match theme (Sakura: Petals, Magic: Arcane; Style change too), scrolling a long
+     menu and the conversation list in Normal with a wallpaper (no solid bands, speed OK), a
+     popup, the always-on clock (plain), low power (off), and on the SF32 after a light sleep
+     (the picture comes back, not garbage). The upgrade: Glass + a picture -> switch on; Glass +
+     None -> off; Normal -> off. Alchemy face moving in Gentle; the Wi-Fi page now times out with
+     remote access on.
   2. On the board (save data first): DM and #zixx, adverts, discovery, the phone app's contact
      sync, the desktop app over PC link, regions, prefs kept (time zone), tdeck_pm's data
      partition intact; Bluetooth > Name (typed, restart, the phone sees it; empty: back to

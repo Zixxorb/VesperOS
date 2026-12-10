@@ -115,7 +115,8 @@ public:
   // The Glass style: a wallpaper behind everything (background: 0 aurora, 1 dunes, 2 gradient, 3 none),
   // in colours taken from `accent` (multi: several hues), and cards (fillRect in the card or popup colour) become frosted panes: a
   // blurred copy of the wallpaper with a bright rim. No other drawing changes.
-  void setGlass(bool on, uint16_t accent, bool multi, uint8_t background);
+  // wall_normal: the Normal style with the wallpaper (background) behind it, dimmed (Glass: off)
+  void setGlass(bool on, uint16_t accent, bool multi, uint8_t background, bool wall_normal = false);
   bool glassOn() const;
   void setGlassPaused(bool paused);  // plain black meanwhile (the always-on clock)
   // a glint of light on the glass at panel point (x, y) (it follows the board's tilt: UITask)

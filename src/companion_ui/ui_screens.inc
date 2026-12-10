@@ -174,9 +174,21 @@ private:
   DragScroll _ds;
 };
 
+// a theme's own wallpaper (Settings > Display > Wallpaper > Match theme): -1 none
+static int themeWallpaper(int i) {
+  if (i < 0 || i >= NUM_THEMES) return -1;
+  if (strcmp(THEMES[i].name, "Sakura") == 0) return 4;  // Petals
+  if (strcmp(THEMES[i].name, "Magic") == 0) return 5;   // Arcane
+  return -1;
+}
+void UITask::matchWallpaper() {
+  int w = _ui_prefs.wall_match ? themeWallpaper(themeIndex()) : -1;
+  if (w >= 0) _ui_prefs.glass_bg = (uint8_t)w;
+}
 void UITask::setTheme(int i) {
   if (_ui_prefs.glass) _ui_prefs.glass_theme = (uint8_t)i;
   else _ui_prefs.theme = (uint8_t)i;
+  matchWallpaper();
   applyStyle();
   saveUIPrefs();
 }
@@ -202,7 +214,11 @@ void UITask::applyStyle() {
 #endif
   applyTheme(i);
   SF32Display::setCap30(lowPower());  // (applyStyle runs whenever low power mode changes)
-  if (_display) ((SF32Display*)_display)->setGlass(glass && !lowPower(), THEMES[i].accent, THEMES[i].rainbow, _ui_prefs.glass_bg);
+  // the wallpaper (Display > Wallpaper): Glass with it off shows the theme's plain background
+  // (the picture "None"); Normal with it on gets it dimmed behind its cards
+  bool wall = _ui_prefs.wall_on && !lowPower();
+  if (_display) ((SF32Display*)_display)->setGlass(glass && !lowPower(), THEMES[i].accent, THEMES[i].rainbow,
+                                                   wall ? _ui_prefs.glass_bg : 3, wall && !glass);
 }
 void UITask::openTheme() {
   ((ThemeScreen*)theme_screen)->open();

@@ -102,9 +102,11 @@ struct SF32UIPrefs {
   uint8_t resend = 0;          // channel messages with no repeat heard: RESEND_TRIES index (0 off)
   uint8_t sos_press = 1;       // a triple press of button A (the T-Deck's trackball) starts a Mesh SOS (Settings > Safety)
   uint8_t resume_idx = 3;      // Settings > Display > Resume: RESUME_SECS index (5 min)
+  uint8_t wall_on = 0;         // Settings > Display > Wallpaper: the picture (glass_bg) behind the UI, either style
+  uint8_t wall_match = 1;      //   Match theme: picking Sakura / Magic picks Petals / Arcane
 };
 // the settings file's older version (SFUK) is read by size: these must stay where they were
-static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && sizeof(SF32UIPrefs) == 60, "SF32UIPrefs layout (older files: 56 bytes)");
+static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && offsetof(SF32UIPrefs, wall_match) == 58 && sizeof(SF32UIPrefs) == 60, "SF32UIPrefs layout (older files: 56 bytes)");
 
 class UITask : public AbstractUITask {
   DisplayDriver* _display;
@@ -282,7 +284,7 @@ public:
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
                   MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS, MENU_FACES,
                   MENU_G_CONN, MENU_G_MSGS, MENU_G_MODES, MENU_G_SAFETY, MENU_G_EXTRAS, MENU_G_SYSTEM,  // Settings' groups (2026-12-10)
-                  MENU_ABOUT, MENU_DEVICE };  // System > About: name, device, storage, credits
+                  MENU_ABOUT, MENU_DEVICE, MENU_WALLPAPER };  // System > About: name, device, storage, credits
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -312,6 +314,7 @@ public:
   void closeRadioReview();
   void applyRadio();
   void setTheme(int i);  // the colour of the current style
+  void matchWallpaper();  // Wallpaper > Match theme: the theme's own picture, if it has one
   int themeIndex() const { return _ui_prefs.glass ? _ui_prefs.glass_theme : _ui_prefs.theme; }
   void applyStyle();     // the saved style and its colour
   void applyBattery();   // Settings > Battery: how the % shows, the charge limit

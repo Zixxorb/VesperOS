@@ -234,17 +234,24 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_WALLPAPER) {
+    // the user's layout (2026-12-10): a switch, the picture, and Match theme
+    m->begin("Wallpaper");
+    m->addSwitch("Wallpaper", ACT_WALL_ON, _ui_prefs.wall_on);  // Glass frosts it; Normal shows it dimmed
+    m->add("Picture", ACT_THEME_BG, WALL_NAMES[_ui_prefs.glass_bg % 6]);
+    m->addSwitch("Match theme", ACT_WALL_MATCH, _ui_prefs.wall_match);  // Sakura: Petals, Magic: Arcane
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
   } else if (kind == MENU_THEME) {
     m->begin("Theme");
     m->add("Style", ACT_THEME_STYLE, _ui_prefs.glass ? "Glass" : "Normal");
     m->add("Color", ACT_THEME, THEMES[themeIndex()].name);  // each style keeps its own
-    if (_ui_prefs.glass) {
-      static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None", "Petals", "Arcane"};
-      m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 6]);
 #ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
-      m->addSwitch("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light);  // a glint that follows the tilt
+    if (_ui_prefs.glass) m->addSwitch("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light);  // a glint that follows the tilt
 #endif
-    }
+    // (the picture behind it moved to Display > Wallpaper, 2026-12-10)
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -275,7 +282,8 @@ void UITask::openMenu(MenuKind kind) {
 #ifndef VESPER_TDECK  // (the T-Deck's screen turns one way only)
     m->add("Rotation", ACT_ROTATION, ROT_NAMES[_ui_prefs.rotation % 5]);
 #endif
-    m->add("Theme", ACT_THEME_MENU);  // style, color, backdrop
+    m->add("Theme", ACT_THEME_MENU);  // style, color
+    m->add("Wallpaper", ACT_WALL_MENU, _ui_prefs.wall_on ? WALL_NAMES[_ui_prefs.glass_bg % 6] : "Off");
     m->add("Pages", ACT_PAGES_MENU);  // which pages to show, their order
 #ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
     m->add("Motion", ACT_MOTION_MENU);  // lift to wake, flip to quiet
@@ -760,10 +768,19 @@ void UITask::menuAction(uint8_t action) {
     case ACT_THEME: openTheme(); break;
     case ACT_THEME_MENU: openMenu(MENU_THEME); break;
     case ACT_THEME_BG:
-      {  // Aurora, Dunes, Blend, Petals, Arcane, None (Petals 4, Arcane 5: 2026-12-09; None stays last)
-        static const uint8_t NEXT[6] = {1, 2, 4, 0, 5, 3};
+      {  // Aurora, Dunes, Blend, Petals, Arcane (by stored value: 3 was "None", now the switch)
+        static const uint8_t NEXT[6] = {1, 2, 4, 0, 5, 0};
         _ui_prefs.glass_bg = NEXT[_ui_prefs.glass_bg % 6];
       }
+      applyStyle();
+      saveUIPrefs();
+      openMenu(_menu_kind);
+      break;
+    case ACT_WALL_MENU: openMenu(MENU_WALLPAPER); break;
+    case ACT_WALL_ON:
+    case ACT_WALL_MATCH:
+      if (action == ACT_WALL_ON) _ui_prefs.wall_on = !_ui_prefs.wall_on;
+      else { _ui_prefs.wall_match = !_ui_prefs.wall_match; matchWallpaper(); }
       applyStyle();
       saveUIPrefs();
       openMenu(_menu_kind);
@@ -789,6 +806,7 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_THEME_STYLE:
       _ui_prefs.glass = !_ui_prefs.glass;
+      matchWallpaper();  // (each style keeps its own theme)
       applyStyle();
       saveUIPrefs();
       openMenu(_menu_kind);

@@ -34,7 +34,7 @@ enum VSetId : uint8_t {
   VS_BT_NAME,
   VS_ALERTS, VS_SPAM_NAMES, VS_SPAM_WORDS,
   VS_VOLUME, VS_SND_THEME, VS_SND_DIRECT, VS_SND_CHANNEL, VS_SND_EVENTS, VS_TAPS,
-  VS_BRIGHTNESS, VS_TIMEOUT, VS_RESUME, VS_AOD, VS_TAP_WAKE, VS_ROTATION, VS_COLOR, VS_STYLE, VS_BACKDROP, VS_TILT_LIGHT, VS_LIFT_WAKE, VS_FLIP_QUIET,
+  VS_BRIGHTNESS, VS_TIMEOUT, VS_RESUME, VS_AOD, VS_TAP_WAKE, VS_ROTATION, VS_COLOR, VS_STYLE, VS_WALLPAPER, VS_BACKDROP, VS_WALL_MATCH, VS_TILT_LIGHT, VS_LIFT_WAKE, VS_FLIP_QUIET,
   VS_FACE, VS_FORMAT, VS_DST, VS_MESH_TIME,
   VS_NIGHT_DIM, VS_NIGHT_FROM, VS_NIGHT_UNTIL, VS_NIGHT_LEVEL, VS_NIGHT_DND, VS_LOW_POWER, VS_LP_AUTO,
   VS_BATT_SHOW, VS_BATT_GRAPH, VS_BATT_WARN, VS_CHG_LIMIT, VS_BATT_COLORS, VS_SLEEP,
@@ -70,7 +70,9 @@ static const VSetting VSETTINGS[VS_COUNT] = {
   {"rotation", "Display", "Rotation", 'e'},
   {"color", "Display", "Theme color", 'e'},
   {"style", "Display", "Style", 'e'},
-  {"backdrop", "Display", "Glass backdrop", 'e'},
+  {"wallpaper", "Display", "Wallpaper", 'b'},
+  {"backdrop", "Display", "Wallpaper picture", 'e'},
+  {"wall_match", "Display", "Wallpaper matches theme", 'b'},
   {"tilt_light", "Display", "Glass tilt light", 'b'},
   {"lift_wake", "Display", "Lift to wake", 'b'},
   {"flip_quiet", "Display", "Flip to quiet", 'b'},
@@ -96,8 +98,8 @@ static const VSetting VSETTINGS[VS_COUNT] = {
 };
 
 // Some menus list their options in an order other than how they're stored: index <-> stored value
-static const uint8_t VS_BACKDROP_ORDER[6] = {0, 1, 2, 4, 5, 3};  // Aurora, Dunes, Blend, Petals, Arcane, None
-static const char* const VS_BACKDROP_NAMES[6] = {"Aurora", "Dunes", "Blend", "Petals", "Arcane", "None"};
+static const uint8_t VS_BACKDROP_ORDER[5] = {0, 1, 2, 4, 5};  // Aurora, Dunes, Blend, Petals, Arcane ("None": the wallpaper switch)
+static const char* const VS_BACKDROP_NAMES[5] = {"Aurora", "Dunes", "Blend", "Petals", "Arcane"};
 static const uint8_t VS_VOLUME_ORDER[4] = {0, 1, 3, 2};  // Off, Low, Mid, High
 static const char* const VS_VOLUME_NAMES[4] = {"Off", "Low", "Mid", "High"};
 
@@ -115,7 +117,7 @@ int UITask::vsCount(int id) const {  // options (e), or the most (p)
   switch (id) {
     case VS_COLOR: return NUM_THEMES;
     case VS_STYLE: return 2;
-    case VS_BACKDROP: return 6;
+    case VS_BACKDROP: return 5;
     case VS_BRIGHTNESS: return 100;
     case VS_TIMEOUT: return sizeof(TIMEOUT_SECS) / sizeof(TIMEOUT_SECS[0]);
     case VS_RESUME: return NUM_RESUME;
@@ -196,7 +198,9 @@ int UITask::vsGet(int id) const {
   switch (id) {
     case VS_COLOR: return themeIndex();
     case VS_STYLE: return p.glass ? 1 : 0;
-    case VS_BACKDROP: return vsIndexOf(VS_BACKDROP_ORDER, 6, p.glass_bg % 6);
+    case VS_BACKDROP: return vsIndexOf(VS_BACKDROP_ORDER, 5, p.glass_bg % 6);
+    case VS_WALLPAPER: return p.wall_on;
+    case VS_WALL_MATCH: return p.wall_match;
     case VS_TILT_LIGHT: return p.glass_light;
     case VS_BATT_COLORS: return p.batt_colors;
     case VS_BRIGHTNESS: return brightnessPct(p.brightness_idx);
@@ -324,8 +328,10 @@ void UITask::vsSet(int id, int v) {
   SF32UIPrefs& p = _ui_prefs;
   switch (id) {
     case VS_COLOR: setTheme(v); break;  // (applies and saves)
-    case VS_STYLE: p.glass = v; applyStyle(); break;
+    case VS_STYLE: p.glass = v; matchWallpaper(); applyStyle(); break;
     case VS_BACKDROP: p.glass_bg = VS_BACKDROP_ORDER[v]; applyStyle(); break;
+    case VS_WALLPAPER: p.wall_on = v; applyStyle(); break;
+    case VS_WALL_MATCH: p.wall_match = v; matchWallpaper(); applyStyle(); break;
     case VS_TILT_LIGHT: p.glass_light = v; break;
     case VS_BATT_COLORS: p.batt_colors = v; applyStyle(); break;
     case VS_BRIGHTNESS: p.brightness_idx = (uint8_t)v; applyBrightness(); break;  // (10-100: a percentage)

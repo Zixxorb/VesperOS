@@ -304,6 +304,12 @@ static uint16_t s_glass_accent = 0;
 static uint8_t s_glass_bg = 0;
 static uint32_t s_glass_sum = 0;
 static inline bool glassActive() { return s_glass_on && !s_glass_paused; }
+// The wallpaper behind the UI: Glass with a picture, or (since 2026-12-10, Settings > Display >
+// Wallpaper) the Normal style with one: there the picture is dimmed and only fills what was the
+// plain background; cards, popups and text are drawn as Normal always draws them.
+static bool s_wall_normal = false;
+static inline bool wallActive() { return (s_glass_on || s_wall_normal) && !s_glass_paused && s_glass_bg != 3; }
+static inline bool wallNormal() { return wallActive() && !s_glass_on; }
 
 static inline uint16_t add565(uint16_t a, uint16_t b) {
   int r = (a >> 11) + (b >> 11), g = ((a >> 5) & 0x3F) + ((b >> 5) & 0x3F), bl = (a & 0x1F) + (b & 0x1F);
@@ -585,6 +591,13 @@ static void glass_build() {
 
   if (s_glass_bg == 4) glass_petals(unit);
   if (s_glass_bg == 5) glass_arcane(unit);
+  if (s_wall_normal && !s_glass_on) {  // Normal: dimmed to ~55 %, so its text and cards stay clear
+    for (int i = 0; i < FB_PIXELS; i++) {
+      uint16_t p = s_wall[i];
+      int r = (p >> 11) * 9 / 16, g = ((p >> 5) & 0x3F) * 9 / 16, b = (p & 0x1F) * 9 / 16;
+      s_wall[i] = (uint16_t)((r << 11) | (g << 5) | b);
+    }
+  }
 
   // Frost: the wallpaper itself, blurred, with a veil of light over it. Averaged down to the
   // grid, blurred there (about 20 px across), then smoothed back up.
@@ -635,19 +648,22 @@ static void glass_build() {
 // Screen back on: if a sleep cost us the pictures (they live in PSRAM), make them again.
 static void layer_lost();  // (below: the list layer must be drawn again)
 static void glass_check() {
-  if (s_glass_on && glass_sum() != s_glass_sum) { glass_build(); layer_lost(); }  // (a sleep cost the PSRAM pictures: the layer's too)
+  if ((s_glass_on || s_wall_normal) && glass_sum() != s_glass_sum) { glass_build(); layer_lost(); }  // (a sleep cost the PSRAM pictures: the layer's too)
 }
 
-void SF32Display::setGlass(bool on, uint16_t accent, bool multi, uint8_t background) {
+void SF32Display::setGlass(bool on, uint16_t accent, bool multi, uint8_t background, bool wall_normal) {
   static uint16_t s_glass_bgcol = 0;  // the theme background the "None" wallpaper was made in
+  if (on) wall_normal = false;  // (Glass has its own wallpaper)
   bool same = s_glass_sum && accent == s_glass_accent && multi == s_glass_multi && background == s_glass_bg &&
-              (background != 3 || UIColor::window_bkg == s_glass_bgcol);
+              (background != 3 || UIColor::window_bkg == s_glass_bgcol) &&
+              (on || wall_normal) == (s_glass_on || s_wall_normal) && wall_normal == s_wall_normal;
   s_glass_bgcol = UIColor::window_bkg;
   s_glass_accent = accent;
   s_glass_multi = multi;
   s_glass_bg = background;
   s_glass_on = on;
-  if (on && !same) glass_build();
+  s_wall_normal = wall_normal;
+  if ((on || wall_normal) && !same) { glass_build(); layer_lost(); }
 }
 
 bool SF32Display::glassOn() const { return glassActive(); }
@@ -676,6 +692,7 @@ static void fill16(uint16_t* p, ColorVal c, int n) {
 }
 
 void SF32Display::clear() {
+  if (wallNormal()) { memcpy(s_fb, s_wall, FB_PIXELS * 2); return; }
   fill16(s_fb, UIColor::window_bkg, PANEL_W * PANEL_H);
 }
 
@@ -715,7 +732,9 @@ void SF32Display::clearRows(int y, int h) {
   int y0 = px_y(y), y1 = px_y(y + h);
   if (y0 < OFFSET_Y) y0 = OFFSET_Y;
   if (y1 > OFFSET_Y + AREA_H) y1 = OFFSET_Y + AREA_H;
-  if (y1 > y0) fill16(s_fb + y0 * PANEL_W, UIColor::window_bkg, (y1 - y0) * PANEL_W);
+  if (y1 <= y0) return;
+  if (wallNormal()) memcpy(s_fb + y0 * PANEL_W, s_wall + y0 * PANEL_W, (y1 - y0) * PANEL_W * 2);
+  else fill16(s_fb + y0 * PANEL_W, UIColor::window_bkg, (y1 - y0) * PANEL_W);
 }
 
 void SF32Display::resumeLayer() {
@@ -753,18 +772,19 @@ void SF32Display::composeLayer(int x, int y, int w, int h, int src_px) {
   if (x0 < 0) x0 = 0;
   if (x1 > PANEL_W) x1 = PANEL_W;
   const bool glass = glassActive();
+  const bool wn = wallNormal();  // Normal with a wallpaper: the layer's background shows it
   if (_list_frame) {  // nothing was drawn behind it: what's around the list, band margin included
     for (int py = y0 - 6; py < y1 + 6; py++) {
       if (py < 0 || py >= PANEL_H) continue;
       uint16_t* dst = s_fb + py * PANEL_W;
       const uint16_t* wall = s_wall + py * PANEL_W;
       if (py < y0 || py >= y1) {
-        if (glass) memcpy(dst, wall, PANEL_W * 2); else fill16(dst, UIColor::window_bkg, PANEL_W);
+        if (glass || wn) memcpy(dst, wall, PANEL_W * 2); else fill16(dst, UIColor::window_bkg, PANEL_W);
         continue;
       }
       for (int side = 0; side < 2; side++) {
         int a = side ? x1 : 0, b = side ? PANEL_W : x0;
-        for (int i = a; i < b; i++) dst[i] = glass ? wall[i] : UIColor::window_bkg;
+        for (int i = a; i < b; i++) dst[i] = glass || wn ? wall[i] : UIColor::window_bkg;
       }
     }
   }
@@ -801,6 +821,27 @@ void SF32Display::composeLayer(int x, int y, int w, int h, int src_px) {
         if (p == GLASS_KEY) dst[i] = frost[i];
         else if (p == 0 || p == bg) { if (bare) dst[i] = wall[i]; }
         else dst[i] = add565(frost[i], p);
+      }
+    }
+    return;
+  }
+  if (wn) {  // the layer's background (and black) is the dimmed wallpaper; the rest as drawn
+    const uint16_t bg = UIColor::window_bkg;
+    const uint32_t bg2 = ((uint32_t)bg << 16) | bg;
+    for (int py = y0; py < y1; py++) {
+      if (py < 0 || py >= PANEL_H) continue;
+      int src = src_px + (py - y0);
+      uint16_t* dst = s_fb + py * PANEL_W;
+      const uint16_t* wall = s_wall + py * PANEL_W;
+      if (src < 0 || src >= s_layer_h) { memcpy(dst + x0, wall + x0, (x1 - x0) * 2); continue; }
+      const uint16_t* from = s_layer + src * PANEL_W;
+      for (int i = x0; i < x1; i++) {
+        if (!(i & 1) && i + 1 < x1) {  // two at a time where both are background
+          uint32_t v = *(const uint32_t*)(from + i);
+          if (v == bg2 || v == 0) { *(uint32_t*)(dst + i) = *(const uint32_t*)(wall + i); i++; continue; }
+        }
+        uint16_t p = from[i];
+        dst[i] = (p == bg || p == 0) ? wall[i] : p;
       }
     }
     return;
@@ -949,6 +990,7 @@ bool SF32Display::composeList(int y, int h, int src_px) {
   if (y0 < 0) y0 = 0;
   if (y1 > PANEL_H) y1 = PANEL_H;
   if (src_px < 0 || y1 <= y0) return true;
+  if (wallNormal()) return false;  // (Normal with a wallpaper: composeLayer puts it behind the cards)
   const int rows = glassActive() ? OVER_ROWS : s_layer_h;
   if (src_px + (y1 - y0) > rows) return false;  // past what the hardware's copy holds: composeLayer does it
   if (y1 <= y0) return true;
@@ -1026,7 +1068,7 @@ void SF32Display::startFrame(ColorVal bkg) {
     if (s_pre.valid) memcpy(s_fb, s_shown, FB_PIXELS * 2);  // (core 0 cleared it: the shown frame back, once a scroll)
   }
   else {
-    const bool wall = glassActive() && bkg == UIColor::window_bkg && s_glass_bg != 3;
+    const bool wall = wallActive() && bkg == UIColor::window_bkg;
     const ClearedTo want = {true, wall, wall ? (uint16_t)0 : bkg, wall ? s_wall_gen : 0};
     const bool done = s_pre.valid && s_pre.wall == want.wall && s_pre.color == want.color && s_pre.gen == want.gen;
     if (!done) { if (wall) frame_from(s_wall); else frame_fill(bkg); }
@@ -1035,7 +1077,7 @@ void SF32Display::startFrame(ColorVal bkg) {
   s_pre.valid = false;
 #else
   if (_list_frame) {}  // composeLayer builds the list; the rest isn't sent this frame
-  else if (glassActive() && bkg == UIColor::window_bkg && s_glass_bg != 3) frame_from(s_wall);
+  else if (wallActive() && bkg == UIColor::window_bkg) frame_from(s_wall);
   else frame_fill(bkg);
 #endif
   _color = UIColor::primary_txt;
