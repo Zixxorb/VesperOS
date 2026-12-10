@@ -25,9 +25,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
      ../meshcore-sf32-1.18-frozen; tdeck-pm builds into ~/.cache/vesper-tdeck-pm for both trees:
      rebuild in the right tree right before flashing), test them; then 1.19 on its own.
      2026-12-10: the T-Deck's unplugged run on tdeck_pm d36687f: 98 % -> 40 % in 24.5 h, no crash
-     or restart logged (board-logs/2026-12-10_1055_tdeck_after_unplugged_run). It went off between
-     10:25 and 10:40 with no event: a menu power-off logs none, but the power switch (or a freeze
-     that needed it, as run 2's) looks the same: asked the user which. The frozen 1.18 tdeck_pm is
+     or restart logged (board-logs/2026-12-10_1055_tdeck_after_unplugged_run). It did not go off: the
+     card's battery.csv (board-logs/2026-12-10_tdeck_sd_after_run) shows it running, screen off,
+     3.56 V, until at least 10:51 (uptime 103185 s), then it restarted by itself at ~10:54 on
+     battery (the user saw it come on; USB in 21 s later). No reason logged, so not a crash,
+     watchdog, brownout or freeze note: a power-on type reset (a power interruption?) or one the
+     log skips. Next: log the reset reason on every start (power on / software / other), so a
+     repeat says which. The frozen 1.18 tdeck_pm is
      on it now (flashed 2026-12-10 ~11:00; identity, contacts, channels, prefs checked the same
      after): the user tests the 1.18 features next.
      Unexplained (not blocking): on the boot after, it alerted "Battery 2%: charge soon" with the
@@ -35,6 +39,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
      sagged ~100 mV. The empty-battery check acts on one reading at the very start (3400 mV): a
      slightly deeper sag would power it off as "battery empty" at ~40 %. Look at the start-up
      reading (wait for the voltage to settle, or average a few) before tdeck_pm goes default.
+     Its effect seen: plugged in after that start, the shown % climbs from the bad 2-3 % at the
+     charging pace (the T-Deck can't read the cell on USB): 12 % at 11:25 for a ~45 % cell. It
+     corrects itself on unplugging (the voltage again).
      1.19 also brings Settings > Display > Resume (5 min by default on both boards; Off, 10 s,
      1 min, 5 min, 15 min, Always): check it keeps the screen 5 min and that an older settings
      file keeps every other setting (prefs SFUO).
