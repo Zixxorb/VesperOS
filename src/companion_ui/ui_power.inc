@@ -359,8 +359,9 @@ extern "C" void sf32_before_poweroff(int reason) {
   delay(4000);
 }
 
-// T-Deck: Backspace twice: back, screen by screen (each closing as Back closes it: typing kept,
-// the radio editor left as it leaves), to the Home clock. An SOS screen that stays, stays.
+// Home: the clock, from anywhere (the SF32's buttons, as Wear OS's crown; the T-Deck's Backspace
+// twice): back, screen by screen (each closing as Back closes it: typing kept, the radio editor
+// left as it leaves). An SOS screen that stays, stays.
 void UITask::goHome() {
   for (int i = 0; i < 12 && curr != home; i++) {
     UIScreen* was = curr;

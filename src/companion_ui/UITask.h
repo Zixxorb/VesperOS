@@ -122,6 +122,9 @@ class UITask : public AbstractUITask {
   bool _banner_first = false, _alert_first = false;
   bool _drag_on = false;  // SF32: a page following the finger (pageDrag)
   int _drag_dir = 0, _drag_off = 0;
+  bool _back_on = false;  // a back swipe following the finger (backDrag)
+  int _back_off = 0;
+  UIScreen* _back_screen = NULL;
   void pageDrag();
   float _hold_frac = 0;     // SF32: hold on the clock to change its face: the ring's progress
   bool _hold_done = false;  //   (the face changed during this hold)
@@ -195,7 +198,9 @@ class UITask : public AbstractUITask {
   UIScreen* _tz_menu_return = NULL;
   int _tz_return_kind = 0;
   void goBack();
-  void goHome();  // T-Deck: Backspace twice (ui_power.inc)
+  void goHome();  // the clock: the SF32's buttons, the T-Deck's Backspace twice (ui_power.inc)
+  bool backScreen();  // a screen a swipe right leaves (back): not the pages
+  void backDrag();
   UIScreen* _menu_return_theme = NULL;
   bool _about_to_settings = false;  // About opened from Settings: closing it goes back there
   UIScreen* radio_review = NULL;
@@ -271,7 +276,7 @@ public:
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
                   MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
-                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS };  // (the last two: the T-Deck's messaging, ui_messages.inc)
+                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS, MENU_FACES };  // (the last two: the T-Deck's messaging, ui_messages.inc)
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);

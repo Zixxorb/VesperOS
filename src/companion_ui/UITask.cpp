@@ -169,6 +169,11 @@ public:
 #include "ui_faces.inc"  // the Magic circle and Elemental clock faces (drawn through a canvas: PC previews too)
 #include "ui_home.inc"  // HomeScreen: the pages (clock, status, heard, radio, bluetooth, advert, discover, power)
 
+// the message view's "All read" button (bottom right, logical px)
+#define ALLREAD_W 48
+#define ALLREAD_H 12
+#define ALLREAD_X (UI_RX(124) - ALLREAD_W)
+#define ALLREAD_Y 115
 class MsgPreviewScreen : public UIScreen {
   UITask* _task;
   mesh::RTCClock* _rtc;
@@ -302,15 +307,34 @@ public:
 
     display.setTextSize(1);
     display.setColor(UIColor::secondary_txt);
+    if (allReadShown()) {  // more than one: "+N  tap: next" and a button to mark them all read
 #ifdef VESPER_TDECK
-    if (num_unread > 1) sprintf(tmp, "+%d  Enter: reply  tap: next", num_unread - 1);
-    else strcpy(tmp, "Enter: reply   tap: done");
+      sprintf(tmp, "+%d  Enter: reply", num_unread - 1);
 #else
-    if (num_unread > 1) sprintf(tmp, "+%d  tap: next  hold: all read", num_unread - 1);
-    else strcpy(tmp, "tap: done");
+      sprintf(tmp, "+%d  tap: next", num_unread - 1);
 #endif
-    display.drawTextCentered(display.width() / 2, 117, tmp);
+      display.drawTextEllipsized(9, 117, ALLREAD_X - 13, tmp);
+      SF32Display& d = (SF32Display&)display;
+      d.setColor(THEME_ACCENT);
+      d.fillRounded(ALLREAD_X, ALLREAD_Y, ALLREAD_W, ALLREAD_H, ALLREAD_H / 2.0f);
+      d.setColor(themeOnAccent());  // (readable on every theme's accent)
+      d.drawTextCentered(ALLREAD_X + ALLREAD_W / 2, ALLREAD_Y + 2, "All read");
+    } else {
+#ifdef VESPER_TDECK
+      strcpy(tmp, "Enter: reply   tap: done");
+#else
+      strcpy(tmp, "tap: done");
+#endif
+      display.drawTextCentered(display.width() / 2, 117, tmp);
+    }
     return _rtc->getCurrentTime() - p->timestamp < 60 ? 1000 : 30000;  // "Ns" ages tick, "Nm" don't
+  }
+
+  // the "All read" button (bottom right), shown while more than one is unread (Wear OS: an
+  // action is never a hold only; holding still does it)
+  bool allReadShown() const { return num_unread > 1; }
+  bool allReadHit(int x, int y) const {
+    return allReadShown() && x >= ALLREAD_X - 4 && x < ALLREAD_X + ALLREAD_W + 4 && y >= ALLREAD_Y - 6;
   }
 
   bool handleInput(char c) override {
@@ -1188,11 +1212,19 @@ void UITask::loop() {
   }
   #else
   if (ev == BUTTON_EVENT_CLICK) {
-    c = checkDisplayOn(KEY_NEXT);
+  #ifdef VESPER_TDECK
+    c = checkDisplayOn(KEY_NEXT);  // (the trackball's press)
+  #else
+    if (checkDisplayOn(KEY_NEXT)) goHome();  // SF32: any button = the clock, from anywhere (Wear OS's crown)
+  #endif
   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
     c = handleLongPress(KEY_ENTER);
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
+  #ifdef VESPER_TDECK
     c = handleDoubleClick(KEY_PREV);
+  #else
+    if (handleDoubleClick(KEY_PREV)) goHome();  // SF32: a double press as well
+  #endif
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
     if (_ui_prefs.sos_press) openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first;
     c = 0;                               // Settings > Mesh > "3 presses: SOS" turns it off)
@@ -1204,14 +1236,11 @@ void UITask::loop() {
   if (rotaryEv != RotaryInputEvent::None && _display != NULL && _display->isOn()) {
     _auto_off = millis() + autoOffMillis();  // SF32: any swipe counts as activity
   }
-  bool sub_screen = curr == menu || curr == theme_screen || curr == about_screen || curr == logs_screen ||
-                    curr == tz_screen || curr == hour_screen || curr == sos_screen || curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen ||
-                    curr == msg_preview || isRadioScreen() || (quick_screen && curr == quick_screen);
-#ifdef VESPER_TDECK
-  sub_screen = sub_screen || curr == text_screen || curr == conv_screen;  // (swipe right: cancel typing / back)
-#endif
-  if (rotaryEv == RotaryInputEvent::Prev && sub_screen && _display != NULL && _display->isOn()) {
-    goBack();  // SF32: swipe right (finger left -> right) = back
+  bool sub_screen = backScreen();
+  if (rotaryEv == RotaryInputEvent::Prev && sub_screen) {
+    // back: a swipe right from the left edge (backDrag follows the finger; this is a swipe too quick
+    // for it to have seen). Begun anywhere else, it's the screen's own: nothing.
+    if (_display != NULL && _display->isOn() && touch_input.backEdgeStart()) goBack();
     rotaryEv = RotaryInputEvent::None;
   }
   if (rotaryEv == RotaryInputEvent::Next && curr == msg_preview && _display != NULL && _display->isOn()) {
@@ -1300,17 +1329,17 @@ void UITask::loop() {
 #endif
 
   if (curr) curr->poll();
-  sf32_ui_animating = _display != NULL && _display->isOn() && (_drag_on || (long)(_next_refresh - millis()) <= 20);  // SF32
+  sf32_ui_animating = _display != NULL && _display->isOn() && (_drag_on || _back_on || (long)(_next_refresh - millis()) <= 20);  // SF32
   {  // SF32: and how long the main loop may sleep before that frame (a finger on the page: 1 ms)
     long due = (long)(_next_refresh - millis());
-    sf32_ui_wait_ms = _drag_on || due <= 1 ? 1 : (due >= 4 ? 4 : (uint8_t)due);
+    sf32_ui_wait_ms = _drag_on || _back_on || due <= 1 ? 1 : (due >= 4 ? 4 : (uint8_t)due);
   }
 
   if (_display != NULL && _display->isOn()) {
     static unsigned long last_frame = 0;  // SF32: low power mode: at most 30 frames a second, however asked for
     bool lp_gate = lowPower() && millis() - last_frame < 33;
     if (lp_gate && (long)(_next_refresh - (last_frame + 33)) < 0) _next_refresh = last_frame + 33;  // (so the loop sleeps until then)
-    if (millis() >= _next_refresh && curr && !_drag_on && !lp_gate) {
+    if (millis() >= _next_refresh && curr && !_drag_on && !_back_on && !lp_gate) {
       unsigned long frame_start = millis();  // SF32: pace animation from the frame's start
       last_frame = frame_start;
 #ifdef SF32_FRAME_LOG

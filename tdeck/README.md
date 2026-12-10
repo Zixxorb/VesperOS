@@ -32,7 +32,7 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
   sends one per pass of its main loop, 60 ms apart): a full contacts download of 338 contacts
   takes ~8 s (was ~20 s; 34 s with MeshCore's timing). Measured with the official app,
   2026-12-05: every contact arrived at 30, 20 and 15 ms.
-- **Keyboard**: Backspace = back. In a text field (Wi-Fi names and passwords) the keys type:
+- **Keyboard**: Backspace = back; twice quickly = the Home clock. In a text field (Wi-Fi names and passwords) the keys type:
   Enter is done, Backspace deletes (on an empty field: cancel), swipe right cancels.
 - **Touch**: as on the SF32.
 

@@ -18,9 +18,11 @@
 #ifdef VESPER_TDECK
 #define TOUCH_EDGE_L 71    // (the T-Deck: 38 UI px from each side, as the SF32's)
 #define TOUCH_EDGE_R 247
+#define TOUCH_BACK_EDGE 64  // a fifth of 320
 #else
 #define TOUCH_EDGE_L 150
 #define TOUCH_EDGE_R 330
+#define TOUCH_BACK_EDGE 96  // a fifth of 480
 #endif
 
 class SF32TouchInput : public RotaryInput {
@@ -58,6 +60,9 @@ public:
   // the touch started near the left or right edge (home pages change only with such a swipe,
   // which frees the middle for the page's own touches); remote test swipes count as edge swipes
   bool edgeStart() const { return _remote_swipe || _x0 < TOUCH_EDGE_L || _x0 >= TOUCH_EDGE_R; }
+  // a back swipe (to the right) begins at the left edge, the first fifth, as on Wear OS: a swipe
+  // anywhere else is the screen's own (a list, a slider), never back. Remote test swipes count.
+  bool backEdgeStart() const { return _remote_swipe || _x0 < TOUCH_BACK_EDGE; }
   void click(uint8_t c) { _click = c; }  // touch feedback for what took the touch over
   // a press held in place (hold gestures): how long, 0 if not touching or it moved
   unsigned long stillHeldMs();

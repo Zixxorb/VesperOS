@@ -392,6 +392,13 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
+  } else if (kind == MENU_FACES) {  // the face picker (hold the clock; Clock > Face), as Wear OS's
+    m->begin("Clock face");
+    int cur = _ui_prefs.clock_face % NUM_CLOCK_FACES;
+    for (int i = 0; i < NUM_CLOCK_FACES; i++) m->add(CLOCK_FACE_NAMES[i], ACT_FACE_PICK, i == cur ? "On" : "");
+    m->setSelected(same ? keep_sel : cur);
+    setCurrScreen(menu);
+    return;
   } else if (kind == MENU_TIME) {
     m->begin("Clock");
     m->add("Face", ACT_CLOCK_FACE, CLOCK_FACE_NAMES[_ui_prefs.clock_face % NUM_CLOCK_FACES]);
@@ -808,12 +815,15 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_SOUND_MENU: openMenu(MENU_SOUND); break;
     case ACT_PAGES_MENU: openMenu(MENU_PAGES); break;
-    case ACT_CLOCK_FACE:
-      _ui_prefs.clock_face = (_ui_prefs.clock_face + 1) % NUM_CLOCK_FACES;
-      saveUIPrefs();
-      if (curr == menu) openMenu(_menu_kind);
-      else _next_refresh = 0;  // (the face itself shows the change, as with a touch hold)
+    case ACT_CLOCK_FACE: openMenu(MENU_FACES); break;  // the picker (Clock > Face; the button's hold on the clock)
+    case ACT_FACE_PICK: {  // a face chosen: back where the picker came from (the clock, or Clock)
+      int i = ((MenuScreen*)menu)->selected();
+      if (i >= 0 && i < NUM_CLOCK_FACES && i != _ui_prefs.clock_face) { _ui_prefs.clock_face = i; saveUIPrefs(); }
+      if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());
+      goBack();
+      if (curr == home) ((HomeScreen*)home)->showClock();
       break;
+    }
     case ACT_DISPLAY_MENU: openMenu(MENU_DISPLAY); break;
     case ACT_MOTION_MENU: openMenu(MENU_MOTION); break;
     case ACT_CLOCK_RESET:
@@ -1109,6 +1119,69 @@ void UITask::pageDrag() {
   else h->dragStep(-_drag_dir);
 }
 
+// Back, as on Wear OS: a swipe to the right that starts at the left edge (the first fifth). The
+// screen follows the finger, the plain background coming in behind it; let go past halfway, or
+// with a flick to the right (or a quick swipe), and it goes back, otherwise it springs back.
+// (What's underneath isn't drawn until it's there: going back can change things, a typed text
+// cancelled, so it isn't done just to show it.)
+#define BACK_PAST (PAGE_PANEL_W / 2)
+bool UITask::backScreen() {
+  bool b = curr == menu || curr == theme_screen || curr == about_screen || curr == logs_screen ||
+           curr == tz_screen || curr == hour_screen || curr == sos_screen || curr == qr_screen || curr == scan_screen ||
+           curr == lora_screen || curr == friends_screen || curr == msg_preview || isRadioScreen() ||
+           (quick_screen && curr == quick_screen);
+#ifdef VESPER_TDECK
+  b = b || (text_screen && curr == text_screen) || (conv_screen && curr == conv_screen);  // (swipe right: cancel typing / back)
+#endif
+  return b && curr != NULL;
+}
+
+void UITask::backDrag() {
+  SF32Display* d = (SF32Display*)_display;
+  if (!_back_on) {
+    if (!touch_input.fingerDown() || touch_input.touchConsumed() || !touch_input.backEdgeStart()) return;
+    int dx = touch_input.fingerX() - touch_input.fingerX0(), dy = touch_input.fingerY() - touch_input.fingerY0();
+    if (dx < PAGE_DRAG_SLOP || 2 * dx < 3 * abs(dy)) return;  // to the right, within ~34 degrees of level
+    touch_input.consumeTouch();  // ours now: no tap, swipe or list drag when it lifts
+    _back_on = true;
+    _back_off = 0;
+    _back_screen = curr;
+    d->cancelListFrame();
+    d->waitFlush();
+    _display->startFrame();  // what comes in behind: the plain background
+    d->dragFrameDone();
+  }
+  _auto_off = millis() + autoOffMillis();
+  int dx = touch_input.fingerX() - touch_input.fingerX0();
+  if (touch_input.fingerDown()) {
+    int off = dx - PAGE_DRAG_SLOP;  // from where it took hold: no jump
+    if (off < 0) off = 0;
+    if (off > PAGE_PANEL_W - 2) off = PAGE_PANEL_W - 2;
+    off &= ~1;
+    if (off != _back_off && !d->sendBusy()) {
+      d->dragShow(off, false);  // (false: what comes in, comes from the left)
+      _back_off = off;
+    }
+    return;
+  }
+  // let go
+  _back_on = false;
+  _next_refresh = 0;
+  unsigned long ms = touch_input.lastTouchMs();
+  float v = touch_input.releaseVelocityX();  // > 0: going right
+  if (v == 0 && ms > 0) v = (float)dx / ms;
+  bool flick = v > PAGE_DRAG_FLICK, flick_back = v < -PAGE_DRAG_FLICK;
+  bool quick = dx >= PAGE_SWIPE_MIN && ms < PAGE_SWIPE_MS;
+  bool past = dx - PAGE_DRAG_SLOP > BACK_PAST;
+  bool commit = !flick_back && (flick || past || quick);
+  d->dragSettle(_back_off, false, commit);
+  if (!commit) return;  // sprung back: the screen as it was (redrawn)
+  touch_input.click(2);
+  goBack();
+  d->setTransition(SF32Display::TRANSITION_NONE);  // (already slid: the screen underneath just appears)
+  d->cancelListFrame();
+}
+
 // Touch: vertical swipes open/close menus; in a menu, taps choose a row directly.
 void UITask::handleTouchMenus() {
   HomeScreen* h = (HomeScreen*)home;
@@ -1129,9 +1202,14 @@ void UITask::handleTouchMenus() {
     if (_drag_dir) { h->dragStep(-_drag_dir); _drag_dir = 0; }  // and back on the page it started from
     _next_refresh = 0;
   }
+  if (_back_on && (curr != _back_screen || _display == NULL || !_display->isOn())) {
+    _back_on = false;  // something else took over mid-swipe (an SOS, a message): drawn as it is now
+    ((SF32Display*)_display)->cancelListFrame();
+    _next_refresh = 0;
+  }
   if (_display == NULL || !_display->isOn()) return;
 
-  // Hold on the clock to change its face: after a moment a ring fills around the finger,
+  // Hold on the clock to choose its face: after a moment a ring fills around the finger,
   // and when it's full (0.6 s) the next face comes up, while still holding. Let go before
   // that: nothing at all (not a tap).
   if (curr == home && h->onClockPage() && !_aod && _down_screen == home) {  // (a hold begun elsewhere, e.g. the
@@ -1143,11 +1221,11 @@ void UITask::handleTouchMenus() {
       if (f >= 1 && !_hold_done) {
         _hold_done = true;
         _hold_frac = 0;
-        // the next face, without the name pop-up (the face itself shows it changed)
-        _ui_prefs.clock_face = (_ui_prefs.clock_face + 1) % NUM_CLOCK_FACES;
-        saveUIPrefs();
-        _next_refresh = 0;
+        // the face picker, as Wear OS's long press on the watch face (the finger still down:
+        // the touch is used up, so its lift chooses nothing)
         if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());  // a fuller "done" than a tap
+        openMenu(MENU_FACES);
+        _next_refresh = 0;
       }
       if (!_hold_done) _next_refresh = millis() + 30;
       _auto_off = millis() + autoOffMillis();
@@ -1173,6 +1251,7 @@ void UITask::handleTouchMenus() {
     }
   }
   if (curr == home && !_aod) pageDrag();
+  else if (!_aod && (backScreen() || _back_on)) backDrag();
   // Up or down on a page: the menu opens as soon as it's clearly that, not when the finger lifts.
   if (curr == home && !_aod && !_drag_on && _hold_frac == 0 && !_hold_done && touch_input.fingerDown() && !touch_input.touchConsumed()) {
     int mdx = touch_input.fingerX() - touch_input.fingerX0(), mdy = touch_input.fingerY() - touch_input.fingerY0();
@@ -1357,6 +1436,11 @@ void UITask::handleTouchMenus() {
     return;
   }
   if (curr == msg_preview) {  // a tap: the next message (directly: no wait for a double tap)
+    if (((MsgPreviewScreen*)msg_preview)->allReadHit(x, y)) {  // its All read button
+      if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());
+      menuAction(ACT_MSG_CLEAR);
+      return;
+    }
     msg_preview->handleInput(KEY_NEXT);
     return;
   }
