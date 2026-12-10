@@ -1225,6 +1225,8 @@ void UITask::handleTouchMenus() {
         // the touch is used up, so its lift chooses nothing)
         if (tapSnd()) sound.chime(SF32Sound::CHIME_POP, tapVolume());  // a fuller "done" than a tap
         openMenu(MENU_FACES);
+        _hold_done = false;  // (the picker took it: the clock's next touch starts afresh; this one's lift is used up)
+        _hold_frac = 0;
         _next_refresh = 0;
       }
       if (!_hold_done) _next_refresh = millis() + 30;

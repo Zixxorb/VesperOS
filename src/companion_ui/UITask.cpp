@@ -1215,7 +1215,10 @@ void UITask::loop() {
   #ifdef VESPER_TDECK
     c = checkDisplayOn(KEY_NEXT);  // (the trackball's press)
   #else
-    if (checkDisplayOn(KEY_NEXT)) goHome();  // SF32: any button = the clock, from anywhere (Wear OS's crown)
+    // SF32: any button = the clock, from anywhere (Wear OS's crown); but on the SOS screen a press
+    // still cancels the countdown (or leaves it, sending), as it always did
+    if (curr == sos_screen) c = checkDisplayOn(KEY_NEXT);
+    else if (checkDisplayOn(KEY_NEXT)) goHome();
   #endif
   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
     c = handleLongPress(KEY_ENTER);
@@ -1223,7 +1226,8 @@ void UITask::loop() {
   #ifdef VESPER_TDECK
     c = handleDoubleClick(KEY_PREV);
   #else
-    if (handleDoubleClick(KEY_PREV)) goHome();  // SF32: a double press as well
+    if (curr == sos_screen) c = handleDoubleClick(KEY_NEXT);
+    else if (handleDoubleClick(KEY_PREV)) goHome();  // SF32: a double press as well
   #endif
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
     if (_ui_prefs.sos_press) openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first;

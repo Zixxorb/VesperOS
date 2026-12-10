@@ -73,6 +73,14 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Backdrop / Tilt light outside Glass); Low power's rows folded into Settings > Power (its
   2-row menu gone; the quick tile's hold opens Power); Bot: Daily max / Repeat / Gap under
   "Limits"; Region scan results: "Found: 3 of 12" and "If None: works / partly / blocked".
+- **Gestures closer to Wear OS, 2026-12-10 (built, 1.19 tree only, not on a board):** SF32 buttons
+  = Home (not on the SOS screen: a press still cancels the countdown); back = swipe right from the
+  left fifth, following the finger (springs back short of halfway unless flicked); hold the clock
+  / Clock > Face / the button's hold on the clock = a face picker; All read button in the message
+  view. To try: a back swipe let go early (springs back) and past halfway (goes back), one begun
+  mid-screen (nothing), in a long menu and on Quick settings' slider; the picker both ways; All
+  read's tap target; Home from a deep menu, the radio editor with changes (its Save question)
+  and during an SOS countdown (cancel, not Home). Open: swipe up (the user has a Galaxy watch).
 - **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
   from a conversation's Messages list looped into the conversation; a conversation kept the
   screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice

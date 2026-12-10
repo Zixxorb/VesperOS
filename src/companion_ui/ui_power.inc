@@ -363,11 +363,17 @@ extern "C" void sf32_before_poweroff(int reason) {
 // twice): back, screen by screen (each closing as Back closes it: typing kept, the radio editor
 // left as it leaves). An SOS screen that stays, stays.
 void UITask::goHome() {
+  // the radio editor with changes not saved: its Save / Discard question, not lost on the way
+  if (isRadioScreen() && radioHasChanges()) { if (curr != radio_review) leaveRadioEditor(); return; }
+  UIScreen* seen[12];
+  int n = 0;
   for (int i = 0; i < 12 && curr != home; i++) {
-    UIScreen* was = curr;
+    seen[n++] = curr;
     if (curr == menu) { _menu_depth = 0; closeMenu(); }  // (a menu: out at once, not up level by level)
     else goBack();
-    if (curr == was) break;
+    bool again = false;  // a screen it has been on already (one that stays, or two that lead to each other)
+    for (int k = 0; k < n; k++) if (seen[k] == curr) again = true;
+    if (again) break;
   }
   if (curr == home) { ((HomeScreen*)home)->showClock(); _next_refresh = 0; }
 }
