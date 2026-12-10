@@ -16,7 +16,7 @@ enum MenuAction : uint8_t {
   ACT_REGION_MENU, ACT_REGION_NONE_INFO, ACT_REGION_NONE, ACT_REGION_FIND, ACT_REGION_ADD, ACT_REGION_FORGET,
   ACT_EV_FREQ, ACT_EV_JOURNAL, ACT_EV_SEASONS, ACT_EV_FREE,
   ACT_NODES_CHECK, ACT_BOT_LIMITS,
-  ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION, ACT_BT_NAME, ACT_FACE_PICK, ACT_SETTINGS_ROW,  // (149; ACT_CHAN_MUTE is 150. The spam menus' own rows: ui_spam_menu.inc)
+  ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION, ACT_BT_NAME, ACT_FACE_PICK, ACT_SETTINGS_ROW,  // (146; ACT_CHAN_MUTE is 150. The spam menus' own rows: ui_spam_menu.inc)
   ACT_CHAN_MUTE = 150,    // + row: Settings > Messages > Muted (UITask::_mute_rows: the channel)
   ACT_ORDER_ROW = 176,    // + row: Settings > Pages > Order
   ACT_PAGE_TOGGLE = 200,  // + page index: Settings > Pages
