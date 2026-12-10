@@ -24,6 +24,7 @@
 #include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckNetRemote.h"
 #include "MyMesh.h"  // (the_mesh: contact changes saved before a restart)
+void tdeckBootNote(const char* state);  // TDeckBoard.cpp (why the next start happened)
 #include <Arduino.h>
 #include <WiFi.h>
 #include <SPIFFS.h>
@@ -251,6 +252,7 @@ static void otaData(const uint8_t* d, size_t n) {
   s_client.flush();
   delay(300);
   the_mesh.vesperFlushContacts();  // (contact refreshes not saved yet)
+  tdeckBootNote("update");
   ESP.restart();
 }
 
@@ -346,7 +348,8 @@ static void command(const char* in) {
     s_client.flush();
     delay(200);
     the_mesh.vesperFlushContacts();  // (contact refreshes not saved yet)
-  ESP.restart();
+    tdeckBootNote("reboot");
+    ESP.restart();
   } else if (strcmp(line, "bye") == 0) {
     sendText("OK");
     dropClient();

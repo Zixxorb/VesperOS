@@ -30,15 +30,19 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
      3.56 V, until at least 10:51 (uptime 103185 s), then it restarted by itself at ~10:54 on
      battery (the user saw it come on; USB in 21 s later). No reason logged, so not a crash,
      watchdog, brownout or freeze note: a power-on type reset (a power interruption?) or one the
-     log skips. Next: log the reset reason on every start (power on / software / other), so a
-     repeat says which. The frozen 1.18 tdeck_pm is
+     log skips. Done (main, 1.19): the T-Deck logs every
+     start as the SF32 does ("Started. Before: power lost / normal reboot / power off (menu) /
+     crash / ...", with rst / r0 / r1 / wake codes): if it happens again, tap the entry in Logs.
+     Then flash and leave it unplugged again before tdeck_pm goes default. The frozen 1.18 tdeck_pm is
      on it now (flashed 2026-12-10 ~11:00; identity, contacts, channels, prefs checked the same
      after): the user tests the 1.18 features next.
      Unexplained (not blocking): on the boot after, it alerted "Battery 2%: charge soon" with the
      cell at ~3.53 V (~29 %): 2 % on the T-Deck curve is ~3.42 V, so the first reading at start-up
      sagged ~100 mV. The empty-battery check acts on one reading at the very start (3400 mV): a
-     slightly deeper sag would power it off as "battery empty" at ~40 %. Look at the start-up
-     reading (wait for the voltage to settle, or average a few) before tdeck_pm goes default.
+     slightly deeper sag would power it off as "battery empty" at ~40 %. Fixed (main, 1.19, both
+     boards): for 45 s after a start on battery the shown % is the battery history's newest, the
+     low battery alerts wait, and the T-Deck's empty check doesn't count (unless the start was a
+     power dip or right after an empty power-off). Untested on a board.
      Its effect seen: plugged in after that start, the shown % climbs from the bad 2-3 % at the
      charging pace (the T-Deck can't read the cell on USB): 12 % at 11:25 for a ~45 % cell. It
      corrects itself on unplugging (the voltage again).

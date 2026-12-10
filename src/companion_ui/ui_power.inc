@@ -78,6 +78,8 @@ void UITask::powerCare() {
       _batt_warn_level = 0;
       _lp_declined = false;  // re-armed for the next discharge
       if (_ui_prefs.low_power == 2 && board.isExternalPowered()) setLowPower(0);  // auto: off on USB
+    } else if (now < BATT_SETTLE_MS) {
+      // just started on battery: the reading sags for a while (ui_theme.inc); no alerts yet
     } else {
       int pct = sf32ShownPercent(mv);
       // low power mode by itself at the chosen level (once per discharge; not if turned off by hand)

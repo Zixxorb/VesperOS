@@ -11,6 +11,7 @@
 //   sdcat PATH      a file on the card, in hex like cat ("SDCAT n"; at most 64 KB)
 //   cat PATH        a data file, in hex: "CAT n" then the bytes (UI settings and the like; not
 //                   the identity: /identity is refused)
+void tdeckBootNote(const char* state);  // TDeckBoard.cpp (why the next start happened)
 #ifdef TDECK_SHOT
 volatile bool sf32_sd_backup_now = false;
 volatile bool tdeck_sd_flush_now = false;  // ui_sdcard.inc: the logs written out now (remote: sdflush)
@@ -326,7 +327,7 @@ void tdeck_shot_poll() {
       esp_err_t e = next ? esp_ota_set_boot_partition(next) : ESP_FAIL;
       Serial.printf("OTATEST boot %s: err %d; restarting\n", next ? next->label : "?", (int)e);
       Serial.flush();
-      if (e == ESP_OK) { delay(200); ESP.restart(); }
+      if (e == ESP_OK) { delay(200); tdeckBootNote("update"); ESP.restart(); }
     }
     else if (strncmp(line, "gpsfake ", 8) == 0) { sensors.fakeFix(line[8] == '1'); Serial.println("OK"); }
     else if (strcmp(line, "sdflush") == 0) { tdeck_sd_flush_now = true; Serial.println("OK"); }

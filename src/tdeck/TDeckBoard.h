@@ -57,7 +57,8 @@ public:
   uint8_t chargeState() const { return 0; }
   bool isChargerActive() override { return false; }
   void setRTC(SF32RTCClock* rtc) { _rtc = rtc; }
-  const char* lastStop() const { return ""; }
+  const char* lastStop() const { return _last_stop; }  // why it last stopped (as the SF32's)
+  void reboot() override;  // (notes "reboot" first, so the next start says so)
   void setPowerOffReason(const char* r) { _poweroff_reason = r; }
   static const int LOG_SNAP_LEN = 96;
   void logEvent(const char* text, const char* extra = NULL);
@@ -81,11 +82,17 @@ private:
   void checkBattery(bool at_start);
   uint8_t _awake = 0;
   const char* _poweroff_reason = "command";
+  char _last_stop[40] = "";
+  void checkBootLog();
   SF32RTCClock* _rtc = nullptr;
   DisplayDriver* _display = nullptr;
   CommandHook _command_hook = nullptr;
 };
 using SF32Board = TDeckBoard;
+
+// "Started. Before: ..." (Settings > Logs): a deliberate stop writes its reason first
+// (TDeckBoard.cpp); the remote's restarts (an update, "reboot") call this before ESP.restart()
+void tdeckBootNote(const char* state);
 
 extern "C" void sf32_cpu_full_speed();
 #define SF32_PM_EV_RADIO_IRQ  0  // (sf32_pm_event: the SF32's battery stats)

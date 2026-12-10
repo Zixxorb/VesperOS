@@ -149,6 +149,11 @@ static float sf32OwnPercentF(uint16_t mv) {
 #define CHG_RATE_PCT_H     35.0f   // below 80 %
 #define CHG_RATE_TOP_PCT_H 15.0f   // 80 % and up (the charger tapers)
 #define CHG_SETTLE_MS      (30UL * 60 * 1000)
+// Just after a start on battery the reading sags (the start-up's load: Wi-Fi joining, the radio,
+// the screen): 2026-12-10 a T-Deck at ~40 % read ~3.42 V, said "Battery 2%: charge soon", and
+// plugged in soon after, climbed from 2 %. For this long after a start the battery history's
+// newest % is shown instead (the voltage if there's none).
+#define BATT_SETTLE_MS     45000UL
 // Settings > Battery > Charge to: the limits, their charger voltage, and the % shown when done
 static const uint8_t CHG_LIMITS[] = {100, 90, 80};
 static const uint16_t CHG_LIMIT_MV[] = {4200, 4095, 3990};  // on the charger's 15 mV steps
@@ -199,6 +204,10 @@ static int sf32ShownPercent(uint16_t mv) {
     if (est > g_chg_full_pct) est = g_chg_full_pct;
     avg_mv = 0;
   } else {
+    if (est < 0 && now < BATT_SETTLE_MS) {  // just started: not the sagging voltage yet
+      int h = sf32HistoryLastPercent();
+      if (h >= 0) { was_usb = usb; return h; }
+    }
     float dt_s = dt_h * 3600.0f;
     if (was_usb || avg_mv <= 0) avg_mv = mv;
     else avg_mv += (mv - avg_mv) * (dt_s / (180.0f + dt_s));
@@ -239,6 +248,10 @@ static int sf32ShownPercent(uint16_t mv) {
       if (est > cap) est = cap;
     }
   } else {
+    if (est < 0 && now < BATT_SETTLE_MS) {  // just started: not the sagging voltage yet
+      int h = sf32HistoryLastPercent();
+      if (h >= 0) { was_usb = usb; return h; }
+    }
     if (was_usb) unplugged_at = now | 1;
     float volt = sf32OwnPercentF(mv);
     if (est >= 0 && unplugged_at && now - unplugged_at < CHG_SETTLE_MS) { if (volt < est) est = volt; }

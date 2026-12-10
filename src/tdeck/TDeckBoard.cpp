@@ -28,6 +28,8 @@
 #include "SF32TouchInput.h"
 #include "TDeckBLE.h"
 #include <esp_ota_ops.h>
+#include <esp_rom_sys.h>  // (esp_rom_get_reset_reason: "Started" in the log)
+#include <esp_sleep.h>
 
 // ---- a firmware update on trial (rollback) ----
 // The bootloader (this core's: CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) boots a newly updated firmware
@@ -232,13 +234,7 @@ void TDeckBoard::loop() {
 #if defined(VESPER_PM) && defined(TDECK_WATCH)
     froze_report(this);  // (the freeze detector's note, if it restarted the chip)
 #endif
-    // why it started, when that wasn't a normal start: in the event log (Settings > Logs)
-    switch (esp_reset_reason()) {
-      case ESP_RST_PANIC: logEvent("restarted: crash"); break;
-      case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: logEvent("restarted: watchdog"); break;
-      case ESP_RST_BROWNOUT: logEvent("restarted: power dip"); break;
-      default: break;
-    }
+    checkBootLog();  // why it started (Settings > Logs: "Started. Before: ...")
     if (_storage.moved) {  // the data partition moved to LittleFS just now (TDeckStorage.cpp)
       char extra[48];
       snprintf(extra, sizeof(extra), "%d files, %u KB, %lu s", _storage.files, (unsigned)(_storage.bytes / 1024), _storage.ms / 1000);
@@ -332,6 +328,9 @@ void TDeckBoard::checkBattery(bool at_start) {
   uint16_t limit = after_empty || esp_reset_reason() == ESP_RST_BROWNOUT ? RESTART_BATT_MV : LOW_BATT_MV;
   uint16_t mv = getBattMilliVolts();
   if (isExternalPowered() || mv == 0 || mv >= limit) { _low_batt_count = 0; return; }
+  // a normal start: the first 45 s sag (Wi-Fi joining; 2026-12-10 ~110 mV): not counted, so a
+  // ~40 % cell can't be taken for empty (after an empty power-off or a power dip: counted at once)
+  if (!after_empty && esp_reset_reason() != ESP_RST_BROWNOUT && millis() < 45000UL) { _low_batt_count = 0; return; }
   if (at_start && esp_reset_reason() == ESP_RST_BROWNOUT) _low_batt_count = LOW_BATT_CHECKS;  // (it just browned out)
   else if (++_low_batt_count < LOW_BATT_CHECKS) return;
   char extra[24];
@@ -342,8 +341,62 @@ void TDeckBoard::checkBattery(bool at_start) {
   powerOff();
 }
 
+// ---- why it last stopped (/sf32_boot, as the SF32's) ----
+// "running" while up; a deliberate power-off / reboot writes its reason first. Until 2026-12-10
+// only a crash, a watchdog and a power dip were logged: that day it restarted by itself on
+// battery, untouched, with nothing in the log. Now every start is logged, with the chip's own
+// reset codes (esp_reset_reason, the ROM's per core, the wake cause) for anything unexpected.
+#define BOOT_FILE "/sf32_boot"
+
+void tdeckBootNote(const char* state) {
+  File f = SPIFFS.open(BOOT_FILE, "w");
+  if (f) f.write((const uint8_t*)state, strlen(state));
+}
+
+void TDeckBoard::reboot() {
+  tdeckBootNote("reboot");
+  ESP32Board::reboot();
+}
+
+void TDeckBoard::checkBootLog() {
+  char prev[32] = "";
+  if (File f = SPIFFS.open(BOOT_FILE, "r")) {
+    int n = f.read((uint8_t*)prev, sizeof(prev) - 1);
+    prev[n > 0 ? n : 0] = 0;
+  }
+  esp_reset_reason_t r = esp_reset_reason();
+  const char* why;
+  switch (r) {
+    case ESP_RST_PANIC: why = "crash"; break;
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: why = "watchdog"; break;
+    case ESP_RST_BROWNOUT: why = "power dip"; break;
+    case ESP_RST_POWERON: why = "power lost"; break;  // (or the power switch)
+    case ESP_RST_SW: why = "unexpected software restart"; break;
+    default: why = "unexpected reset"; break;  // (ESP-IDF 4.4 counts a reset over USB here: r0 tells)
+  }
+  if (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT || r == ESP_RST_BROWNOUT)
+    snprintf(_last_stop, sizeof(_last_stop), "%s", why);  // (whatever the file says: it was running)
+  else if (prev[0] == 0) strcpy(_last_stop, "none yet (first start)");
+  else if (strncmp(prev, "off:", 4) == 0) snprintf(_last_stop, sizeof(_last_stop), "power off (%s)", prev + 4);
+  else if (strcmp(prev, "reboot") == 0) strcpy(_last_stop, "normal reboot");
+  else if (strcmp(prev, "update") == 0) strcpy(_last_stop, "update");
+  else snprintf(_last_stop, sizeof(_last_stop), "%s", why);
+  tdeckBootNote("running");
+  char ev[64];
+  snprintf(ev, sizeof(ev), "Started. Before: %s", _last_stop);
+  char extra[48];  // the chip's own codes: esp_reset_reason, the ROM's reset reason per core, wake cause
+  snprintf(extra, sizeof(extra), "rst=%d,r0=%d,r1=%d,wake=%d", (int)r, (int)esp_rom_get_reset_reason(0),
+           (int)esp_rom_get_reset_reason(1), (int)esp_sleep_get_wakeup_cause());
+  logEvent(ev, extra);
+}
+
 void TDeckBoard::powerOff() {
   s_off_empty = strcmp(_poweroff_reason, "battery empty") == 0;
+  {
+    char state[32];
+    snprintf(state, sizeof(state), "off:%s", _poweroff_reason);
+    tdeckBootNote(state);
+  }
 #ifdef DISPLAY_CLASS
   display.turnOff();
 #endif
