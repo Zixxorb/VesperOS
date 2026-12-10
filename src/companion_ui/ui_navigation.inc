@@ -1073,6 +1073,17 @@ void UITask::pageDrag() {
     if (off < 0) off = 0;
     if (off > PAGE_PANEL_W - 2) off = PAGE_PANEL_W - 2;
     int dir = dx < 0 ? 1 : -1;  // finger going left: the next page
+    if (dir != _drag_dir && off > 0 && !h->canStep(dir)) {
+      // no page that way (no wrapping, as a Galaxy watch's tiles): the page stays put. (From the
+      // clock, to the right: the messages, when it's let go.)
+      if (_drag_dir) {
+        if (!d->sendBusy()) d->dragShow(0, _drag_dir > 0);
+        h->dragStep(-_drag_dir);
+        _drag_dir = 0;
+        _drag_off = 0;
+      }
+      return;
+    }
     if (dir != _drag_dir && off > 0) {  // the page on this side, drawn once
       if (_drag_dir) h->dragStep(-_drag_dir);
       h->dragStep(dir);
@@ -1100,11 +1111,16 @@ void UITask::pageDrag() {
   int dir = dx < 0 ? 1 : -1;
   unsigned long ms = touch_input.lastTouchMs();
   bool quick = abs(dx) >= PAGE_SWIPE_MIN && ms < PAGE_SWIPE_MS;
-  if (!_drag_dir) {  // it never got as far as showing anything
-    if (quick) {
-      h->dragStep(dir);
-      d->setTransition(dir > 0 ? SF32Display::TRANSITION_LEFT : SF32Display::TRANSITION_RIGHT);
-      touch_input.click(2);
+  if (!_drag_dir) {  // it never got as far as showing anything (too quick, or no page that way)
+    bool far = abs(dx) - PAGE_DRAG_SLOP > PAGE_PANEL_W / 3;
+    if (h->canStep(dir)) {
+      if (quick) {
+        h->dragStep(dir);
+        d->setTransition(dir > 0 ? SF32Display::TRANSITION_LEFT : SF32Display::TRANSITION_RIGHT);
+        touch_input.click(2);
+      }
+    } else if (dir < 0 && (quick || far)) {
+      messagesFromClock();  // to the right on the clock (the first page): the messages
     }
     return;
   }

@@ -519,6 +519,21 @@ bool UITask::showMessages() {
   return true;
 }
 
+// a swipe right on the clock (the first page): the messages, coming in from the left, as a
+// Galaxy watch's notifications. The T-Deck: its conversations; the SF32: the unread ones.
+void UITask::messagesFromClock() {
+  SF32Display* d = (SF32Display*)_display;
+#ifdef VESPER_TDECK
+  _menu_return = NULL;
+  openMessages();  // (Back: the clock again)
+  d->setTransition(SF32Display::TRANSITION_RIGHT);
+#else
+  if (!showMessages()) { showAlert("No new messages", 1200); return; }
+  d->setTransition(SF32Display::TRANSITION_RIGHT);
+#endif
+  touch_input.click(2);
+}
+
 void UITask::showAlert(const char* text, int duration_millis) {
   strcpy(_alert, text);
 #ifdef SF32_REMOTE_TOUCH

@@ -269,7 +269,7 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 
 | Gesture | Does |
 |---|---|
-| **Swipe left / right** | Next / previous page |
+| **Swipe left / right** | Next / previous page. The clock is first and the pages don't wrap round (as a Galaxy watch's tiles); **swipe right on the clock**: your messages (SF32: the unread ones; T-Deck: the conversations) |
 | **Tap** | What's under your finger (buttons, rows, your Starlit, the Unread card, a new-message banner); taps never change the page |
 | Button **A** (or **B**, or **C**: all three do the same) | **Home**: the clock, from anywhere (as a Wear OS crown press). Long press: the page's action. On a dark screen any press only wakes it |
 | **Hold** an icon | The page's action (Advert, Bot, Signal, Discover, Power); a short tap on it shows a reminder |

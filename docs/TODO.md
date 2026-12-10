@@ -80,7 +80,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   view. To try: a back swipe let go early (springs back) and past halfway (goes back), one begun
   mid-screen (nothing), in a long menu and on Quick settings' slider; the picker both ways; All
   read's tap target; Home from a deep menu, the radio editor with changes (its Save question)
-  and during an SOS countdown (cancel, not Home). Open: swipe up (the user has a Galaxy watch).
+  and during an SOS countdown (cancel, not Home). Galaxy layout (the user's choice): swipe up stays
+  menu + Settings; pages don't wrap; swipe right on the clock = messages (SF32: unread, or "No new
+  messages"; T-Deck: Messages). To try: both ends of the pages, a slow and a quick swipe right on the clock.
 - **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
   from a conversation's Messages list looped into the conversation; a conversation kept the
   screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice

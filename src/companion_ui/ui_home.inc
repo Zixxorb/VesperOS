@@ -502,16 +502,24 @@ class HomeScreen : public UIScreen {
 #endif
     return p == HomePage::CLOCK || !(_task->uiPrefs().hidden_pages & (1u << p));
   }
-  void stepPage(int dir) {  // in the chosen order (Settings > Pages > Order)
-    _pet_info = -1;  // (the Starlit's info card closes when the page changes)
-    _page_gen++;
+  // the next shown page that way, in the chosen order (Settings > Pages > Order). As a Galaxy
+  // watch's tiles: no wrapping round (the clock first; the last page ends it). False: none that way.
+  bool stepPage(int dir, bool wrap = false) {
     page_order.ensure(HomePage::Count);
     int at = page_order.pos(_page);
     for (int k = 0; k < page_order.n; k++) {  // (the order's length: retired pages aren't in it)
-      at = (at + page_order.n + dir) % page_order.n;
+      at += dir;
+      if (at < 0 || at >= page_order.n) {
+        if (!wrap) return false;
+        at = (at + page_order.n) % page_order.n;
+      }
+      if (!pageVisible(page_order.o[at])) continue;
+      _pet_info = -1;  // (the Starlit's info card closes when the page changes)
+      _page_gen++;
       _page = page_order.o[at];
-      if (pageVisible(_page)) break;
+      return true;
     }
+    return false;
   }
   void drawPageDots(DisplayDriver& d) {  // only the shown pages, in their order
     int n = 0, idx = 0;
@@ -725,7 +733,13 @@ public:
   bool edgeSwipesOnly() const { return _page == HomePage::GAMES; }
 
   // Touch: pages with on-screen buttons take taps directly (see UITask::handleTouchMenus).
-  void dragStep(int dir) { stepPage(dir); }  // a page being dragged in (UITask::pageDrag)
+  void dragStep(int dir) { stepPage(dir); }  // a page being dragged in (UITask::pageDrag; canStep first)
+  bool canStep(int dir) {  // a shown page that way (no wrapping)
+    page_order.ensure(HomePage::Count);
+    for (int at = page_order.pos(_page) + dir; at >= 0 && at < page_order.n; at += dir)
+      if (pageVisible(page_order.o[at])) return true;
+    return false;
+  }
   // Pages with an action: holding the icon does it (UITask::handleTouchMenus). Signal and Discover
   // show results instead of their icon once they've run: there, hold anywhere. Taps never change
   // the page (only swipes do).
@@ -1681,8 +1695,8 @@ public:
   }
 
   bool handleInput(char c) override {
-    if (c == KEY_LEFT || c == KEY_PREV) {
-      stepPage(-1);  // SF32: skipping hidden pages
+    if (c == KEY_LEFT || c == KEY_PREV) {  // (a swipe right, the trackball rolled left)
+      if (!stepPage(-1)) _task->messagesFromClock();  // the first page (the clock): the messages, as Galaxy's notifications
       return true;
     }
     if (c == KEY_NEXT || c == KEY_RIGHT) {

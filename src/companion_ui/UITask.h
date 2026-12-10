@@ -271,6 +271,7 @@ public:
   int  getMsgCount() const { return _msgcount; }
   int  getUnreadCount() const;  // SF32: messages not yet viewed on the device
   bool showMessages();          // SF32: open the unread messages (false if none)
+  void messagesFromClock();     // a swipe right on the clock: the messages (Galaxy's notifications)
 
   // SF32: menus and settings
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
