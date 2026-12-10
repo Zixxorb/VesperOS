@@ -6,18 +6,31 @@
 // Every file open here costs 15-45 ms (measured 2026-11-30), so the sizes are worked out once when
 // the page opens (a few stat() calls), not per file of the larger folders.
 
+#ifndef VESPER_TDECK
+#include "bf0_hal.h"    // FLASH2_BASE_ADDR (mem_map.h)
+#include "drv_flash.h"  // rt_flash_get_total_size: About > Device's Flash
+#endif
+
 static void kbText(char* out, size_t n, long bytes) {
   if (bytes < 0) snprintf(out, n, "...");
   else if (bytes < 1024 * 1024) snprintf(out, n, "%ld KB", (bytes + 1023) / 1024);
   else snprintf(out, n, "%ld.%ld MB", bytes / (1024 * 1024), (bytes % (1024 * 1024)) * 10 / (1024 * 1024));
 }
 
-static void sdFreeText(char* out, size_t n) {
+static void mbText(char* out, size_t n, uint32_t mb) {
+  if (mb >= 1024) snprintf(out, n, "%lu.%lu GB", (unsigned long)(mb / 1024), (unsigned long)(mb % 1024 * 10 / 1024));
+  else snprintf(out, n, "%lu MB", (unsigned long)mb);
+}
+// the SD card's rows (both boards): used and left, or that there's none (tap: its own menu)
+static void addSdRows(MenuScreen& m) {
   uint32_t total = 0, free_mb = 0;
   const char* type = NULL;
-  if (!sdcard::mounted() || !sdcard::info(&total, &free_mb, &type)) { snprintf(out, n, "None"); return; }
-  if (free_mb >= 2048) snprintf(out, n, "%lu GB left", (unsigned long)(free_mb / 1024));
-  else snprintf(out, n, "%lu MB left", (unsigned long)free_mb);
+  char v[16];
+  if (!sdcard::mounted() || !sdcard::info(&total, &free_mb, &type)) { m.add("SD card", ACT_SD_MENU, "None"); return; }
+  mbText(v, sizeof(v), total - free_mb);
+  m.add("SD used", ACT_SD_MENU, v);
+  mbText(v, sizeof(v), free_mb);
+  m.add("SD left", ACT_SD_MENU, v);
 }
 
 #ifdef VESPER_TDECK
@@ -127,8 +140,7 @@ void UITask::buildStorageMenu(MenuScreen& m) {
   m.add("Contacts", ACT_STORAGE_MENU, v);
   if (s_old_bytes > 0) { kbText(v, sizeof(v), s_old_bytes); m.add("Old files", ACT_STORAGE_CLEAN, v); }
   else m.add("Old files", ACT_STORAGE_MENU, s_old_bytes < 0 ? "..." : "None");
-  sdFreeText(v, sizeof(v));
-  m.add("SD card", ACT_SD_MENU, v);  // (RAM: About > Device)
+  addSdRows(m);  // (RAM: About > Device)
 }
 
 // The phone app asks for the battery and storage every minute (CMD_GET_BATT_AND_STORAGE): MeshCore
@@ -192,8 +204,7 @@ void UITask::buildStorageMenu(MenuScreen& m) {
   m.add("Used", ACT_STORAGE_MENU, v);
   kbText(v, sizeof(v), total > 0 ? total - used : -1);
   m.add("Left", ACT_STORAGE_MENU, v);
-  sdFreeText(v, sizeof(v));
-  m.add("SD card", ACT_SD_MENU, v);
+  addSdRows(m);
 }
 bool UITask::storageAction(uint8_t act) {
   if (act == ACT_STORAGE_MENU) { openMenu(MENU_STORAGE); return true; }
@@ -220,6 +231,22 @@ void UITask::buildDeviceMenu(MenuScreen& m) {
   m.add("Board", ACT_DEVICE_MENU, "T-Display\nSF32");
   m.add("Chip", ACT_DEVICE_MENU, "SF32LB52");
   m.add("CPU", ACT_DEVICE_MENU, "240 MHz");  // (96 MHz while it idles)
+  // the flash chip's size as its driver found it (the build's 32 MB if it can't say); the PSRAM
+  // inside the chip's package, as the build sets it up (BSP_QSPI1_MEM_SIZE)
+  {
+    int fl = 0;
+#ifdef FLASH2_BASE_ADDR
+    fl = rt_flash_get_total_size(FLASH2_BASE_ADDR);
+#endif
+#ifdef BSP_QSPI2_MEM_SIZE
+    if (fl <= 0) fl = BSP_QSPI2_MEM_SIZE << 20;
+#endif
+    if (fl > 0) { snprintf(v, sizeof(v), "%d MB", (fl + (512 << 10)) >> 20); m.add("Flash", ACT_DEVICE_MENU, v); }
+  }
+#ifdef BSP_QSPI1_MEM_SIZE
+  snprintf(v, sizeof(v), "%d MB", (int)BSP_QSPI1_MEM_SIZE);
+  m.add("PSRAM", ACT_DEVICE_MENU, v);
+#endif
   m.add("Screen", ACT_DEVICE_MENU, "480x480\nAMOLED");
 #endif
   m.add("Radio", ACT_DEVICE_MENU, "SX1262");

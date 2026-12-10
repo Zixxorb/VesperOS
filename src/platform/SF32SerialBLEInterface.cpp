@@ -109,6 +109,14 @@ void SF32SerialBLEInterface::begin(const char* prefix, char* name, uint32_t pin_
     sprintf(name, "%02X%02X%02X%02X%02X%02X", mac[5], mac[4], mac[3], mac[2], mac[1], mac[0]);
   }
   snprintf(_dev_name, sizeof(_dev_name), "%s%s", prefix, name);
+  // the name goes in the scan response on its own: 29 bytes at most (31 less its 2-byte header),
+  // cut on a character boundary. Longer ("MeshCore-" + a long node name from the phone app), the
+  // advertising failed to start and phones couldn't find the board.
+  if (strlen(_dev_name) > 29) {
+    int k = 29;
+    while (k > 0 && (_dev_name[k] & 0xC0) == 0x80) k--;
+    _dev_name[k] = 0;
+  }
   LOG_I("enabling BLE as '%s', PIN %06lu", _dev_name, (unsigned long)_pin_code);  // INFO: debug builds only
   sifli_ble_enable();  // BLE_POWER_ON_IND follows; setup continues in setupOnPowerOn()
 }

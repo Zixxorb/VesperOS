@@ -173,7 +173,8 @@ public:
       int vs = valueSize(display);
       // the theme's colours (Rainbow changes them with the page it was opened from): rows
       // drawn in other colours can't be kept
-      uint32_t colors = ((uint32_t)THEME_CARD << 16) ^ (uint32_t)THEME_ACCENT ^ ((uint32_t)UIColor::primary_txt << 5) ^ (sd.glassOn() ? 0x5A5A5A5AUL : 0);
+      uint32_t colors = ((uint32_t)THEME_CARD << 16) ^ (uint32_t)THEME_ACCENT ^ ((uint32_t)UIColor::primary_txt << 5) ^
+                        ((uint32_t)UIColor::secondary_txt << 11) ^ ((uint32_t)UIColor::window_bkg << 3) ^ (sd.glassOn() ? 0x5A5A5A5AUL : 0);
       bool vs_changed = vs != _vs || colors != _colors;
       _vs = vs;
       _colors = colors;
@@ -320,12 +321,19 @@ private:
         _sw_row = -1;
       }
     }
+    // the theme's colours, as its Quick settings tiles: on, its accent with the knob in the
+    // colour that reads on it (themeOnAccent: Mono's, Green's, Sakura's accents are light); off,
+    // a muted shade of the same accent (its second text colour a third of the way to the accent:
+    // the ten themes that share the default grey text still look their own), the track that over
+    // its card. Rainbow: the accent of the page the menu came from; Glass: the same pills over
+    // the frosted row. (Previewed for all 15 themes, 2026-12-10.)
     bool on = t >= 0.5f;
-    display.setColor(on ? THEME_ACCENT : THEME_DIM);
+    ColorVal muted = mix565(UIColor::secondary_txt, THEME_ACCENT, 0.35f);
+    display.setColor(on ? THEME_ACCENT : mix565(THEME_CARD, muted, 0.38f));
     sd.fillRounded(x, sy, SW_W, SW_H, SW_H / 2.0f);
     int k = SW_H - 4;  // the knob
     int kx = x + 2 + (int)(t * (SW_W - 4 - k) + 0.5f);
-    display.setColor(on ? themeOnAccent() : UIColor::secondary_txt);
+    display.setColor(on ? themeOnAccent() : muted);
     sd.fillRounded(kx, sy + 2, k, k, k / 2.0f);
     return x;
   }

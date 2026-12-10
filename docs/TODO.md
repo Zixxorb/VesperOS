@@ -105,6 +105,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   then an advert carrying it; Device's two-line values; Storage's numbers against the phone app's.
   The T-Deck's Bluetooth name ("MeshCore-" + the node's) is cut at 20 bytes now (MeshCore issue
   1769: longer, phones listed it as "ESP32"): try a long name, then a restart and a phone scan.
+  The SF32's at 29 (its scan response; longer, advertising didn't start): a long name from the
+  phone app, a restart, a phone scan. SF32 Device: Flash (from the flash driver) and PSRAM (8 MB,
+  the build's) to check against LilyGo's spec. Switch colours: every theme, Glass on and off.
 - **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
   from a conversation's Messages list looped into the conversation; a conversation kept the
   screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice
