@@ -404,7 +404,7 @@ private:
   bool _was_down = false;
   int _order_pick = -1;                 // Settings > Pages > Order: the page picked up (its position), -1 none
   // battery use since unplugged (ui_usage.inc): estimated mAh per part
-  float _use[7] = {};
+  float _use[9] = {};  // per UseKind (ui_usage.inc)
   uint32_t _use_ms = 0, _use_tx0 = 0;
   unsigned long _use_last = 0, _use_usb_at = 0;
   void usageLoop();

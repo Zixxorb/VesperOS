@@ -890,7 +890,7 @@ void UITask::loop() {
   botLoop();           // SF32
   if (_alert_expiry && !popupUp(_alert_expiry)) _alert_expiry = 0;     // SF32: (popupUp)
   if (_banner_expiry && !popupUp(_banner_expiry)) _banner_expiry = 0;
-  usageLoop();         // SF32: battery use per part (ui_usage.inc)
+  usageLoop();         // battery use per part, both boards (ui_usage.inc)
   STALL_T("sd", sdLoop());            // SF32: microSD logs and backups (ui_sdcard.inc)
 #ifdef VESPER_TDECK
   STALL_T("wifi", wifiLoop());          // T-Deck: Wi-Fi clock, typing (ui_wifi.inc)

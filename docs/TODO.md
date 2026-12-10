@@ -94,6 +94,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
   Messages, Low power = Modes); the app's tabs. Later (not decided): the Back rows. (Switches
   and the T-Deck's name: done, below.)
+- **T-Deck Battery Usage, 2026-12-10 (built, not flashed; 1.19 tree only):** Settings > Battery >
+  Usage on the T-Deck too, from its own table of currents (ui_usage.inc), with GPS and Wi-Fi rows.
+  The T-Deck's numbers are estimates: calibrate them with the USB power meter and the unplugged
+  run's battery log (the normal build never sleeps; tdeck_pm sleeps ~87 % of dark time). To try:
+  an unplugged hour, its average against the battery's fall.
 - **Switches, About, node name, 2026-12-10 (both boards, built, not flashed; 1.19 tree only):**
   on / off rows that flip on a tap are drawn as switches (the knob slides); rows that open a
   submenu keep On / Off as text (the user's choice). Settings > System > About is a menu: Name

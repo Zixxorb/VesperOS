@@ -16,9 +16,7 @@ void UITask::addBatteryRows(MenuScreen& m) {
   sprintf(v, "%d%%", CHG_LIMITS[_ui_prefs.chg_limit % NUM_CHG_LIMITS]);
   m.add("Charge", ACT_CHG_LIMIT, v);  // charge to
 #endif
-#ifndef VESPER_TDECK  // (its estimates are the SF32's parts' currents)
-  m.add("Usage", ACT_BATT_USE);  // what used the battery since unplugged (ui_usage.inc)
-#endif
+  m.add("Usage", ACT_BATT_USE);  // what used the battery since unplugged (ui_usage.inc: each board's estimates)
 }
 
 void UITask::openMenu(MenuKind kind) {
