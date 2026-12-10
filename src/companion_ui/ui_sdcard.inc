@@ -435,8 +435,8 @@ void UITask::buildSdMenu(MenuScreen& m) {
   } else {
     m.add("Card: none", ACT_SD_RETRY, "Retry");  // (not FAT/exFAT shows here too)
   }
-  m.add("Logs", ACT_SD_LOGS, s_sd_prefs.logs ? "On" : "Off");
-  m.add("Daily backup", ACT_SD_BACKUPS, s_sd_prefs.backups ? "On" : "Off");
+  m.addSwitch("Logs", ACT_SD_LOGS, s_sd_prefs.logs);
+  m.addSwitch("Daily backup", ACT_SD_BACKUPS, s_sd_prefs.backups);
   if (sdcard::mounted()) {
     if (s_sd_backup.on) strcpy(tmp, "saving...");
     else if (s_sd_prefs.last_backup_day) {

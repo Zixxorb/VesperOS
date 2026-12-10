@@ -169,7 +169,7 @@ with the screen set never to go off, it waits until it does.
 
 ## Storage
 
-**Settings > System > Storage** shows what the 3.3 MB data partition holds (used, messages, contacts), the
+**Settings > System > About > Storage** shows what the 3.3 MB data partition holds (used, messages, contacts), the
 RAM free, and whether there's a card; the numbers are worked out in the background (LittleFS keeps
 no running total: counting takes ~4 s), so the page opens at once. **Old files** lists what an
 earlier firmware left (its message store, Lua apps, crash dump and so on: ~210 KB on this T-Deck);

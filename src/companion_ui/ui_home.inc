@@ -905,7 +905,7 @@ public:
         m.begin("Status");
         if (_task->getUnreadCount() > 0) m.add("Messages", ACT_READ_MSGS);
         m.add("Share contact", ACT_SHARE_QR);
-        m.add("Bluetooth", ACT_SET_BT, _task->isBluetoothEnabled() ? "On" : "Off");
+        m.addSwitch("Bluetooth", ACT_SET_BT, _task->isBluetoothEnabled());
         m.add("Pair phone", ACT_BT_PAIR);  // (this page shows the pairing PIN: pairing from here too)
         break;
       case HomePage::BATTERY:
@@ -931,7 +931,7 @@ public:
 #endif
       case HomePage::BOT: {
         m.begin("Bot");
-        m.add("Auto-reply", ACT_BOT_TOGGLE, _task->uiPrefs().bot_on ? "On" : "Off");  // the page's own toggle
+        m.addSwitch("Auto-reply", ACT_BOT_TOGGLE, _task->uiPrefs().bot_on);  // the page's own toggle
         m.add("Bot settings", ACT_BOT_MENU);  // = Settings > Bot (DMs, channels)
         break;
       }

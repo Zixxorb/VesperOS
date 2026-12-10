@@ -84,7 +84,7 @@ public:
   }
 };
 
-enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION, TEXT_SPAM_NAME, TEXT_SPAM_WORD, TEXT_BT_NAME };
+enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION, TEXT_SPAM_NAME, TEXT_SPAM_WORD, TEXT_BT_NAME, TEXT_NODE_NAME };
 
 void UITask::openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start) {
   if (!text_screen) text_screen = new TextEntryScreen(this);
@@ -126,6 +126,21 @@ void UITask::textDone(bool ok) {
       showAlert(s[0] ? "Saved: used from the next start" : "Default: from the next start", 2000);
     }
   }
+  if (ok && t->purpose() == TEXT_NODE_NAME) {  // About > Name: the node's name on the mesh
+    char nm[sizeof(_node_prefs->node_name)];
+    const char* p = s;
+    while (*p == ' ') p++;  // (no spaces at either end)
+    snprintf(nm, sizeof(nm), "%s", p);
+    for (int k = (int)strlen(nm) - 1; k >= 0 && nm[k] == ' '; k--) nm[k] = 0;
+    if (!nm[0]) { showAlert("A name is needed", 1500); return; }
+    if (!AdvertDataParser::isValidName(nm)) { showAlert("Not allowed: [ ] \\ : , ? *", 2000); return; }  // (MeshCore's rule)
+    if (strcmp(nm, _node_prefs->node_name) != 0) {
+      StrHelper::strncpy(_node_prefs->node_name, nm, sizeof(_node_prefs->node_name));
+      the_mesh.savePrefs();
+      board.logEvent("Name changed", NULL);
+      showAlert("Saved: others see it from your next advert", 2500);
+    }
+  }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
   openMenu(_text_return_kind);
 }
@@ -148,11 +163,11 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
     m.add("Clock", ACT_INFO, tmp);
     sprintf(tmp, "%d saved", tdeck_wifi::count());
     m.add("Networks", ACT_WIFI_NETS, tmp);  // (first after the status: nothing works until one is added)
-    m.add("Clock from Wi-Fi", ACT_WIFI_AUTO, tdeck_wifi::autoSync() ? "On" : "Off");
-    m.add("Zone from Wi-Fi", ACT_WIFI_ZONE, tdeck_wifi::autoZone() ? "On" : "Off");  // zone + daylight saving (ip-api.com)
+    m.addSwitch("Clock from Wi-Fi", ACT_WIFI_AUTO, tdeck_wifi::autoSync());
+    m.addSwitch("Zone from Wi-Fi", ACT_WIFI_ZONE, tdeck_wifi::autoZone());  // zone + daylight saving (ip-api.com)
     m.add("Sync now", ACT_WIFI_SYNC, tdeck_wifi::busy() ? "..." : "");
     // remote access over Wi-Fi (TDeckNetRemote): off unless switched on here; while on, how to reach it
-    m.add("Remote access", ACT_WIFI_REMOTE, tdeck_remote::on() ? "On" : "Off");
+    m.addSwitch("Remote access", ACT_WIFI_REMOTE, tdeck_remote::on());
     if (tdeck_remote::on()) {
       if (tdeck_wifi::connected()) { tdeck_wifi::ip(tmp, sizeof(tmp)); m.add("Address", ACT_INFO, tmp); }
       else m.add("Address", ACT_INFO, "connecting...");

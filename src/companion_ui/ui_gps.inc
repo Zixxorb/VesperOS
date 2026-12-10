@@ -173,7 +173,7 @@ int UITask::renderGpsPage(DisplayDriver& display) {
 // Settings > GPS (and the page's swipe-up menu)
 void UITask::buildGpsMenu(MenuScreen& m) {
   m.begin("GPS");
-  m.add("GPS", ACT_GPS_TOGGLE, sensors.enabled() ? "On" : "Off");
+  m.addSwitch("GPS", ACT_GPS_TOGGLE, sensors.enabled());
   m.add("Adverts", ACT_GPS_ADV, sensors.advertPosition() ? "GPS" : "App's");
   char v[16];
   if (!sensors.coverageLog()) strcpy(v, "Off");

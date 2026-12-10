@@ -221,7 +221,7 @@ void UITask::closeToMenu(MenuKind kind) {
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
 }
 
-// ---- SF32: About / credits ----
+// ---- About > Credits (both boards) ----
 
 #ifndef SF32_CREDIT_PORT
   #define SF32_CREDIT_PORT "Zixxorb"  // port & design
@@ -275,7 +275,7 @@ public:
   DragScroll& drag() { _ds.max = maxScroll(); return _ds; }
 
   int render(DisplayDriver& d) override {
-    themeHeader(d, "About", _task->getBattMilliVolts());
+    themeHeader(d, "Credits", _task->getBattMilliVolts());  // About > Credits
     _ds.max = maxScroll();
     bool moving = _ds.step();
     SF32Display& sd = (SF32Display&)d;
@@ -334,11 +334,7 @@ void UITask::openAbout() {
   setCurrScreen(about_screen);  // _menu_return still says where the menu was opened
 }
 void UITask::closeAbout() {
-  if (_about_to_settings) { _about_to_settings = false; closeToMenu(MENU_G_SYSTEM); return; }  // Settings > System > About
-  UIScreen* back = _menu_return ? _menu_return : home;
-  _menu_return = NULL;
-  ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
-  setCurrScreen(back);
+  closeToMenu(MENU_ABOUT);  // (Credits opens only from About)
 }
 
 // ---- SF32: Settings > Logs (the board's event log, newest first) ----

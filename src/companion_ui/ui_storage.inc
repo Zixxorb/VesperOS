@@ -1,9 +1,25 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
-// T-Deck only (VESPER_TDECK): Settings > Storage. What the data partition (LittleFS, 3.4 MB) holds,
-// the RAM left, and removing what an earlier firmware left behind. No SD card needed for any of it.
+// Settings > System > About > Storage (used / left) and > Device (the board's specs), both boards.
+// The T-Deck's part below (VESPER_TDECK): Storage. What the data partition (LittleFS, 3.4 MB) holds,
+// and removing what an earlier firmware left behind (the RAM: Device). No SD card needed for any of it.
 //
 // Every file open here costs 15-45 ms (measured 2026-11-30), so the sizes are worked out once when
 // the page opens (a few stat() calls), not per file of the larger folders.
+
+static void kbText(char* out, size_t n, long bytes) {
+  if (bytes < 0) snprintf(out, n, "...");
+  else if (bytes < 1024 * 1024) snprintf(out, n, "%ld KB", (bytes + 1023) / 1024);
+  else snprintf(out, n, "%ld.%ld MB", bytes / (1024 * 1024), (bytes % (1024 * 1024)) * 10 / (1024 * 1024));
+}
+
+static void sdFreeText(char* out, size_t n) {
+  uint32_t total = 0, free_mb = 0;
+  const char* type = NULL;
+  if (!sdcard::mounted() || !sdcard::info(&total, &free_mb, &type)) { snprintf(out, n, "None"); return; }
+  if (free_mb >= 2048) snprintf(out, n, "%lu GB left", (unsigned long)(free_mb / 1024));
+  else snprintf(out, n, "%lu MB left", (unsigned long)free_mb);
+}
+
 #ifdef VESPER_TDECK
 
 #include <sys/stat.h>
@@ -95,30 +111,24 @@ static void storageStatsStart() {
   if (xTaskCreatePinnedToCore(storageStatsTask, "fsstats", 4096, NULL, 1, NULL, 0) != pdPASS) s_stats_busy = false;
 }
 
-static void kbText(char* out, size_t n, long bytes) {
-  if (bytes < 0) snprintf(out, n, "...");
-  else if (bytes < 1024 * 1024) snprintf(out, n, "%ld KB", (bytes + 1023) / 1024);
-  else snprintf(out, n, "%ld.%ld MB", bytes / (1024 * 1024), (bytes % (1024 * 1024)) * 10 / (1024 * 1024));
-}
 
 void UITask::buildStorageMenu(MenuScreen& m) {
   char v[24], a[12], b[12];
   m.begin("Storage");
   if (s_used < 0 || (!s_stats_busy && millis() - s_stats_at > 60000)) storageStatsStart();  // (fresh numbers: at most each minute)
+  // used and left of the data partition (counted in the background: "..." for a few seconds)
   kbText(a, sizeof(a), s_used);
-  kbText(b, sizeof(b), s_total);
-  if (s_used < 0) strcpy(v, "working out...");
-  else snprintf(v, sizeof(v), "%s / %s", a, b);
-  m.add("Used", ACT_STORAGE_MENU, v);
+  kbText(b, sizeof(b), s_used >= 0 && s_total > 0 ? s_total - s_used : -1);
+  m.add("Used", ACT_STORAGE_MENU, a);
+  m.add("Left", ACT_STORAGE_MENU, b);
   kbText(v, sizeof(v), msgStoreBytes());
   m.add("Messages", ACT_STORAGE_MENU, v);
   kbText(v, sizeof(v), s_contacts);
   m.add("Contacts", ACT_STORAGE_MENU, v);
   if (s_old_bytes > 0) { kbText(v, sizeof(v), s_old_bytes); m.add("Old files", ACT_STORAGE_CLEAN, v); }
   else m.add("Old files", ACT_STORAGE_MENU, s_old_bytes < 0 ? "..." : "None");
-  snprintf(v, sizeof(v), "%u KB free", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
-  m.add("RAM", ACT_STORAGE_MENU, v);
-  m.add("SD card", ACT_STORAGE_MENU, sdcard::mounted() ? "In" : "None");
+  sdFreeText(v, sizeof(v));
+  m.add("SD card", ACT_SD_MENU, v);  // (RAM: About > Device)
 }
 
 // The phone app asks for the battery and storage every minute (CMD_GET_BATT_AND_STORAGE): MeshCore
@@ -171,4 +181,66 @@ bool UITask::storageAction(uint8_t act) {
   }
   return false;
 }
+#else  // the SF32
+
+// the SF32's file system on the flash (statfs: quick)
+void UITask::buildStorageMenu(MenuScreen& m) {
+  char v[24];
+  m.begin("Storage");
+  long total = (long)InternalFS.totalBytes(), used = (long)InternalFS.usedBytes();
+  kbText(v, sizeof(v), total > 0 ? used : -1);
+  m.add("Used", ACT_STORAGE_MENU, v);
+  kbText(v, sizeof(v), total > 0 ? total - used : -1);
+  m.add("Left", ACT_STORAGE_MENU, v);
+  sdFreeText(v, sizeof(v));
+  m.add("SD card", ACT_SD_MENU, v);
+}
+bool UITask::storageAction(uint8_t act) {
+  if (act == ACT_STORAGE_MENU) { openMenu(MENU_STORAGE); return true; }
+  return false;
+}
 #endif  // VESPER_TDECK
+
+// ---- About > Device: what the board is, and a few live numbers (tap a row: fresh ones) ----
+void UITask::buildDeviceMenu(MenuScreen& m) {
+  char v[24];
+  m.begin("Device");
+  m.add("Vesper", ACT_DEVICE_MENU, "v" VESPER_VERSION);
+  m.add("MeshCore", ACT_DEVICE_MENU, FIRMWARE_VERSION);
+#ifdef VESPER_TDECK
+  m.add("Board", ACT_DEVICE_MENU, sensors.isGPSDetected() ? "T-Deck Plus" : "T-Deck");
+  m.add("Chip", ACT_DEVICE_MENU, "ESP32-S3");
+  m.add("CPU", ACT_DEVICE_MENU, "2x 240 MHz");  // (it slows to 80 MHz on a still page)
+  snprintf(v, sizeof(v), "%u MB", (unsigned)(ESP.getFlashChipSize() >> 20));
+  m.add("Flash", ACT_DEVICE_MENU, v);
+  snprintf(v, sizeof(v), "%u MB", (unsigned)((ESP.getPsramSize() + (512u << 10)) >> 20));
+  m.add("PSRAM", ACT_DEVICE_MENU, v);
+  m.add("Screen", ACT_DEVICE_MENU, "320x240\nLCD");
+#else
+  m.add("Board", ACT_DEVICE_MENU, "T-Display\nSF32");
+  m.add("Chip", ACT_DEVICE_MENU, "SF32LB52");
+  m.add("CPU", ACT_DEVICE_MENU, "240 MHz");  // (96 MHz while it idles)
+  m.add("Screen", ACT_DEVICE_MENU, "480x480\nAMOLED");
+#endif
+  m.add("Radio", ACT_DEVICE_MENU, "SX1262");
+#ifdef VESPER_TDECK
+  if (sensors.isGPSDetected()) m.add("GPS", ACT_DEVICE_MENU, "u-blox M10");
+#endif
+  // the live ones: free RAM, time since start
+#ifdef VESPER_TDECK
+  snprintf(v, sizeof(v), "%u KB free", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+#else
+  {
+    rt_uint32_t total = 0, used = 0, max_used = 0;
+#ifdef RT_USING_HEAP
+    rt_memory_info(&total, &used, &max_used);
+#endif
+    snprintf(v, sizeof(v), "%lu KB free", (unsigned long)((total - used) / 1024));
+  }
+#endif
+  m.add("RAM", ACT_DEVICE_MENU, v);
+  unsigned long up = millis() / 60000UL;  // minutes
+  if (up >= 24 * 60) snprintf(v, sizeof(v), "%lud %luh", up / (24 * 60), (up / 60) % 24);
+  else snprintf(v, sizeof(v), "%luh %lum", up / 60, up % 60);
+  m.add("Up time", ACT_DEVICE_MENU, v);
+}

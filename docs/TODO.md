@@ -94,6 +94,15 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
   Messages, Low power = Modes); the app's tabs. Later rounds (not decided): Back rows, switches
   drawn for On/Off rows, the node name editable on the T-Deck.
+- **Switches, About, node name, 2026-12-10 (both boards, built, not flashed; 1.19 tree only):**
+  on / off rows that flip on a tap are drawn as switches (the knob slides); rows that open a
+  submenu keep On / Off as text (the user's choice). Settings > System > About is a menu: Name
+  (T-Deck: typed, checked with MeshCore's name rule; SF32: "Set it in the phone app"), Device
+  (versions, board, chip, CPU, flash / PSRAM on the T-Deck, screen, radio, GPS, free RAM, up
+  time), Storage (used / left; the T-Deck's old Storage menu moved here from System), Credits.
+  To try: a switch flipping (the slide, both themes and Glass), long labels beside a switch,
+  muted channels and Pages as switches; the name typed (empty, a bad character, too long),
+  then an advert carrying it; Device's two-line values; Storage's numbers against the phone app's.
 - **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
   from a conversation's Messages list looped into the conversation; a conversation kept the
   screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice

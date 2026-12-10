@@ -205,7 +205,6 @@ class UITask : public AbstractUITask {
   uint8_t _settings_rows[12];  // Settings: each row's group (MenuKind), ACT_SETTINGS_ROW
   int _settings_n = 0;
   bool _radio_from_settings = false;  // the radio editor opened from Settings > Radio: it goes back there
-  bool _about_to_settings = false;  // About opened from Settings: closing it goes back there
   UIScreen* radio_review = NULL;
   unsigned long _display_off_at = 0;
   void resumeOrReset();
@@ -281,7 +280,8 @@ public:
                   MENU_G_RADIO,  // Settings > Radio
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
                   MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS, MENU_FACES,
-                  MENU_G_CONN, MENU_G_MSGS, MENU_G_MODES, MENU_G_SAFETY, MENU_G_EXTRAS, MENU_G_SYSTEM };  // Settings' groups (2026-12-10)
+                  MENU_G_CONN, MENU_G_MSGS, MENU_G_MODES, MENU_G_SAFETY, MENU_G_EXTRAS, MENU_G_SYSTEM,  // Settings' groups (2026-12-10)
+                  MENU_ABOUT, MENU_DEVICE };  // System > About: name, device, storage, credits
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -410,6 +410,10 @@ private:
   void usageLoop();
   void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
   void buildSdMenu(MenuScreen& m);
+  // About > Storage, About > Device (ui_storage.inc, both boards)
+  void buildStorageMenu(MenuScreen& m);
+  void buildDeviceMenu(MenuScreen& m);
+  bool storageAction(uint8_t act);
 public:
   void buildBtMenu(MenuScreen& m);  // Settings > Bluetooth, and the Bluetooth page's swipe-up
 private:
@@ -452,9 +456,7 @@ public:
   void buildMsgMenu(MenuScreen& m, int kind);
   bool msgAction(uint8_t act);
   void onACKRecv(uint32_t ack_crc) override;
-  // Settings > Storage (ui_storage.inc), the message store's size (ui_messages.inc)
-  void buildStorageMenu(MenuScreen& m);
-  bool storageAction(uint8_t act);
+  // About > Storage's background count (ui_storage.inc), the message store's size (ui_messages.inc)
   void storageLoop();
   long msgStoreBytes();
   // the T-Deck Plus's GPS (ui_gps.inc)

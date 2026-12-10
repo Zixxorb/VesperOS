@@ -447,7 +447,7 @@ static uint32_t findsToday() {
 #include "ui_sdcard.inc"  // microSD card: logs, daily backups (Settings > SD card)
 #include "ui_messages.inc"  // T-Deck: messaging on the keyboard (conversations, sending)
 #include "ui_gps.inc"  // T-Deck Plus: the GPS's page and menu
-#include "ui_storage.inc"  // T-Deck: Settings > Storage
+#include "ui_storage.inc"  // About > Storage, About > Device (both boards)
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
 #include "ui_regions.inc"  // Settings > Radio > Region: MeshCore's flood scopes (both boards)
 #include "ui_spam_menu.inc"  // Settings > Spam filter: its menus, Hide sender (the rules: ui_spam.inc)
@@ -897,7 +897,7 @@ void UITask::loop() {
   STALL_T("tidy", tidyLoop());          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
   STALL_T("msgs", msgsLoop());          // T-Deck: DM retries, repeats heard, conversations saved (ui_messages.inc)
   gpsLoop();           // T-Deck Plus: the GPS asleep in low power mode (ui_gps.inc)
-  storageLoop();       // T-Deck: Settings > Storage's numbers, as they come in (ui_storage.inc)
+  storageLoop();       // T-Deck: About > Storage's numbers, as they come in (ui_storage.inc)
 #endif
 #ifdef TDECK_WATCH
   g_where = "event";

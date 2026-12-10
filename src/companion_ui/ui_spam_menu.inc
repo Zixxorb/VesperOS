@@ -15,7 +15,7 @@ void UITask::buildSpamMenu(MenuScreen& m, uint8_t kind) {
   char v[16];
   if (kind == MENU_SPAM) {
     m.begin("Spam filter");
-    m.add("Filter", SPAMC(SPAMC_TOGGLE), spam_filter.on() ? "On" : "Off");
+    m.addSwitch("Filter", SPAMC(SPAMC_TOGGLE), spam_filter.on());
     m.add("Repeats", SPAMC(SPAMC_REPEATS), spam_filter.repeats() ? "Hide" : "Show");  // the same text again on a channel
     snprintf(v, sizeof(v), "%d", spam_filter.blockCount());
     m.add("Blocked", SPAMC(SPAMC_BLOCKS), v);  // senders

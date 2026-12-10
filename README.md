@@ -325,7 +325,8 @@ space is short the bolt, leaf and moon come before the %, mail and Bluetooth aft
 Settings has eleven groups, each one tap away (laid out like a Galaxy watch's, with the radio
 first as other mesh firmwares do): **Radio**, **Connections**, **Messages**, **Sound**,
 **Display**, **Clock**, **Modes**, **Battery**, **Safety**, **Extras** and **System**. A swipe
-right from the left edge (or Back) goes up one level, onto the row you came from.
+right from the left edge (or Back) goes up one level, onto the row you came from. On / off
+settings are switches: tap the row to flip it (a row that opens more settings shows On / Off as text).
 
 | Group | Row | Contains |
 |---|---|---|
@@ -353,10 +354,9 @@ right from the left edge (or Back) goes up one level, onto the row you came from
 | **Extras** | **Bot** | Auto-reply, to DMs, channels, daily max (5/10/20/50), repeat per sender (12 h / 24 h / 7 d), gap between replies (1/5/15 min) |
 |  | **Starlit** | Random events (off / rare / normal / often), the free roll (when), seasons, the Journal, its sounds, reset (fresh needs, the same look) |
 | **System** | **SD card** | The card's size and free space (or Retry), Logs on / off, Daily backup on / off, Back up now: see [microSD card](#everything-else) |
-|  | **Storage** | T-Deck only: what the flash holds, RAM, old files |
 |  | **Logs** | The last 20 events; tap one for a board snapshot |
 |  | **Reboot / off** | Reboot, power off |
-|  | **About** | Version, board, credits |
+|  | **About** | **Name** (what others see on the mesh: typed on the T-Deck; on the SF32 the phone app sets it), **Device** (versions, board, chip, CPU, screen, radio, GPS, free RAM, up time), **Storage** (used and left on the flash, the SD card's free space; the T-Deck adds messages, contacts and an earlier firmware's old files), **Credits** |
 
 A page's swipe-up menu has that page's actions, and a "... menu" row for its settings
 (the same submenu as in Settings; Back returns to where you came from).

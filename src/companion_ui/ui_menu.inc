@@ -16,7 +16,8 @@ enum MenuAction : uint8_t {
   ACT_REGION_MENU, ACT_REGION_NONE_INFO, ACT_REGION_NONE, ACT_REGION_FIND, ACT_REGION_ADD, ACT_REGION_FORGET,
   ACT_EV_FREQ, ACT_EV_JOURNAL, ACT_EV_SEASONS, ACT_EV_FREE,
   ACT_NODES_CHECK, ACT_BOT_LIMITS,
-  ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION, ACT_BT_NAME, ACT_FACE_PICK, ACT_SETTINGS_ROW,  // (146; ACT_CHAN_MUTE is 150. The spam menus' own rows: ui_spam_menu.inc)
+  ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION, ACT_BT_NAME, ACT_FACE_PICK, ACT_SETTINGS_ROW,
+  ACT_NODE_NAME, ACT_DEVICE_MENU, ACT_CREDITS,  // (149: the last before ACT_CHAN_MUTE, 150. The spam menus' own rows: ui_spam_menu.inc)
   ACT_CHAN_MUTE = 150,    // + row: Settings > Messages > Muted (UITask::_mute_rows: the channel)
   ACT_ORDER_ROW = 176,    // + row: Settings > Pages > Order
   ACT_PAGE_TOGGLE = 200,  // + page index: Settings > Pages
@@ -25,7 +26,7 @@ enum MenuAction : uint8_t {
   ACT_REGION_USE = 242,   // + known region: Settings > Radio > Region (ui_regions.inc, REGION_MAX 12)
 };
 
-static_assert(ACT_SETTINGS_ROW < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
+static_assert(ACT_CREDITS < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
 static_assert(ACT_STORAGE_CLEAN < ACT_CHAN_MUTE && ACT_CHAN_MUTE + 24 <= ACT_ORDER_ROW && ACT_ORDER_ROW + 24 <= ACT_PAGE_TOGGLE && ACT_PAGE_TOGGLE + 20 <= ACT_WIFI_SAVED && ACT_WIFI_SAVED + 6 <= ACT_WIFI_FOUND && ACT_WIFI_FOUND + 16 <= 256, "menu action ranges overlap");
 #define WIFI_FOUND_ROWS 16
 
@@ -69,6 +70,7 @@ public:
     char label[28];
     char value[16];
     uint8_t action;
+    uint8_t sw;  // a switch instead of a value: 0 none, 1 off, 2 on (addSwitch)
   };
 
   MenuScreen(UITask* task) : _task(task) {}
@@ -89,7 +91,14 @@ public:
     strncpy(_items[_n].value, value, sizeof(_items[_n].value) - 1);
     _items[_n].value[sizeof(_items[_n].value) - 1] = 0;
     _items[_n].action = action;
+    _items[_n].sw = 0;
     _n++;
+  }
+  // an on / off row whose tap flips it: drawn as a switch (as Wear OS's), not "On" / "Off".
+  // (A row that opens a submenu keeps its "On" / "Off" as text: a switch means a tap flips it.)
+  void addSwitch(const char* label, uint8_t action, bool on) {
+    add(label, action);
+    if (_n > 0 && _items[_n - 1].action == action) _items[_n - 1].sw = on ? 2 : 1;
   }
   void setSelected(int i) {
     if (i < 0 || i >= _n) return;
@@ -172,10 +181,12 @@ public:
         for (int i = 0; i < _n; i++) {
           if (memcmp(&_items[i], &_shown[i], sizeof(Item)) != 0 || (i == _sel) != (i == _shown_sel))
             _drawn &= ~(1UL << i);
+          if (_items[i].sw && _shown[i].sw && _items[i].sw != _shown[i].sw) { _sw_row = i; _sw_at = millis(); }
         }
       } else {  // a different list: start over, the rows in view first
         fresh = true;
         _drawn = 0;
+        _sw_row = -1;
         _marquee_rows = 0;
         _marquee_set = false;
         sd.beginLayer(_n * (ROW_H + ROW_GAP), false);  // each row clears its own strip
@@ -288,6 +299,37 @@ private:
     return 2;
   }
 
+  // the switch at the row's right end; returns its left edge. Just flipped: the knob slides
+  // (redrawn each frame for SW_MS, through the long labels' redraw timer)
+  int drawSwitch(DisplayDriver& display, int i, int y) {
+    static const int SW_W = 21, SW_H = 12, SW_MS = 160;
+    SF32Display& sd = (SF32Display&)display;
+    int x = UI_RX(119) - SW_W, sy = y + (ROW_H - SW_H) / 2;
+    float t = _items[i].sw == 2 ? 1.0f : 0.0f;
+    if (i == _sw_row) {
+      unsigned long el = millis() - _sw_at;
+      if (el < (unsigned long)SW_MS) {
+        float p = el / (float)SW_MS;
+        p = 1 - (1 - p) * (1 - p);  // eased: quick, then settling
+        t = _items[i].sw == 2 ? p : 1 - p;
+        _marquee_rows |= 1UL << i;  // drawn again next frame
+        unsigned long at = millis() + 16;
+        if (!_marquee_set || (long)(at - _marquee_at) < 0) _marquee_at = at;
+        _marquee_set = true;
+      } else {
+        _sw_row = -1;
+      }
+    }
+    bool on = t >= 0.5f;
+    display.setColor(on ? THEME_ACCENT : THEME_DIM);
+    sd.fillRounded(x, sy, SW_W, SW_H, SW_H / 2.0f);
+    int k = SW_H - 4;  // the knob
+    int kx = x + 2 + (int)(t * (SW_W - 4 - k) + 0.5f);
+    display.setColor(on ? themeOnAccent() : UIColor::secondary_txt);
+    sd.fillRounded(kx, sy + 2, k, k, k / 2.0f);
+    return x;
+  }
+
   void drawRow(DisplayDriver& display, int i) {
     drawRowBody(display, i);
     ((SF32Display&)display).layerRowsDone(i * (ROW_H + ROW_GAP), ROW_H + ROW_GAP);
@@ -315,6 +357,8 @@ private:
       display.drawTextRightAlign(UI_RX(119), y + 12, nl + 1);
       int w = display.getTextWidth(first), w2 = display.getTextWidth(nl + 1);
       right = UI_RX(119) - (w > w2 ? w : w2) - 6;
+    } else if (_items[i].sw) {  // a switch: a pill, the knob at the end it's set to
+      right = drawSwitch(display, i, y) - 6;
     } else if (_items[i].value[0]) {  // value: the menu's size (valueSize)
       display.setTextSize(_vs);
       display.setColor(THEME_ACCENT);
@@ -348,6 +392,8 @@ private:
   uint32_t _marquee_rows = 0;  // rows whose label scrolls sideways
   unsigned long _marquee_at = 0;  // when one of them next moves
   bool _marquee_set = false;
+  int _sw_row = -1;  // a switch just flipped: its knob slides (drawSwitch)
+  unsigned long _sw_at = 0;
   uint32_t _drawn = 0;  // rows drawn into the layer since it was last cleared
   // what the layer shows (to redraw only rows that changed when a menu is rebuilt)
   Item _shown[MAX_ITEMS];

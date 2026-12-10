@@ -77,9 +77,9 @@ void UITask::openMenu(MenuKind kind) {
       starlit_events.freeText(fr, sizeof(fr));
       m->add("Free roll", ACT_EV_FREE, fr);  // every 12 h: a die by its feet on its page (tap it)
     }
-    m->add("Seasons", ACT_EV_SEASONS, starlit_events.seasons() ? "On" : "Off");  // snow, petals, motes, leaves
+    m->addSwitch("Seasons", ACT_EV_SEASONS, starlit_events.seasons());  // snow, petals, motes, leaves
     m->add("Journal", ACT_EV_JOURNAL);  // what has turned up (ui_events.inc)
-    m->add("Sounds", ACT_PET_SOUND, _ui_prefs.pet_sound ? "On" : "Off");  // the pet's chirps
+    m->addSwitch("Sounds", ACT_PET_SOUND, _ui_prefs.pet_sound);  // the pet's chirps
     m->add("Reset Starlit", ACT_PET_RESET);  // fresh needs, the same look (asks for a second tap)
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -112,8 +112,8 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_BOT) {
     static const char* const CHAN_NAMES[] = {"Off", "DM", "Post"};
     m->begin("Bot");
-    m->add("Auto-reply", ACT_BOT_TOGGLE, _ui_prefs.bot_on ? "On" : "Off");
-    m->add("To DMs", ACT_BOT_DM, _ui_prefs.bot_dm ? "On" : "Off");
+    m->addSwitch("Auto-reply", ACT_BOT_TOGGLE, _ui_prefs.bot_on);
+    m->addSwitch("To DMs", ACT_BOT_DM, _ui_prefs.bot_dm);
     m->add("Channels", ACT_BOT_CHAN, CHAN_NAMES[_ui_prefs.bot_chan % 3]);
     m->add("Limits", ACT_BOT_LIMITS);  // how often it may reply (rarely changed: a level down)
     m->add("Back", ACT_MENU_BACK);
@@ -178,7 +178,7 @@ void UITask::openMenu(MenuKind kind) {
     if (sensors.isGPSDetected()) m->add("GPS", ACT_GPS_MENU);  // the T-Deck Plus's (ui_gps.inc)
 #endif
 #if !defined(VESPER_TDECK) || !defined(TDECK_SHOT)  // (T-Deck debug builds: the port is the debug tools')
-    m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable
+    m->addSwitch("PC link", ACT_USB_APP, _ui_prefs.usb_app);  // the app protocol over the USB cable
 #endif
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -199,7 +199,7 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_G_MODES) {
     m->begin("Modes");
     m->add("Night", ACT_NIGHT_MENU, (_ui_prefs.night_on || _ui_prefs.night_dnd) ? "On" : "Off");  // hours: dim, do not disturb
-    m->add("Low power", ACT_LOW_POWER, lowPower() ? "On" : "Off");
+    m->addSwitch("Low power", ACT_LOW_POWER, lowPower());
     { int at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
       if (at) sprintf(tmp, "%d%%", at); else strcpy(tmp, "Off");
       m->add("Auto at", ACT_LP_AUTO, tmp); }  // on by itself at this battery level (off again on USB)
@@ -211,7 +211,7 @@ void UITask::openMenu(MenuKind kind) {
     m->begin("Safety");
     ChannelDetails ch;
     m->add("SOS to", ACT_SOS_CHAN, sosChannelName(_ui_prefs.sos_chan, ch));
-    m->add("3 presses: SOS", ACT_SOS_PRESS, _ui_prefs.sos_press ? "On" : "Off");  // (off: only the menus start one)
+    m->addSwitch("3 presses: SOS", ACT_SOS_PRESS, _ui_prefs.sos_press);  // (off: only the menus start one)
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -227,12 +227,9 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_G_SYSTEM) {
     m->begin("System");
     m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
-#ifdef VESPER_TDECK
-    m->add("Storage", ACT_STORAGE_MENU);  // what the flash holds, RAM, old files (ui_storage.inc)
-#endif
     m->add("Logs", ACT_LOGS);
     m->add("Reboot / off", ACT_POWER_OFF_MENU);
-    m->add("About", ACT_ABOUT);       // (Back from it: here again)
+    m->add("About", ACT_ABOUT);       // name, device, storage (was System > Storage on the T-Deck), credits
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -245,7 +242,7 @@ void UITask::openMenu(MenuKind kind) {
       static const char* const BG_NAMES[] = {"Aurora", "Dunes", "Blend", "None", "Petals", "Arcane"};
       m->add("Backdrop", ACT_THEME_BG, BG_NAMES[_ui_prefs.glass_bg % 6]);
 #ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
-      m->add("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light ? "On" : "Off");  // a glint that follows the tilt
+      m->addSwitch("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light);  // a glint that follows the tilt
 #endif
     }
     m->add("Back", ACT_MENU_BACK);
@@ -256,7 +253,7 @@ void UITask::openMenu(MenuKind kind) {
     m->begin("Battery");
     addBatteryRows(*m);  // how it shows, graph, low alert, charge, usage
     m->add("Colors", ACT_BATT_COLORS, _ui_prefs.batt_colors ? "Color" : "Plain");  // (was Theme > Battery)
-    if (board.sleepSupported()) m->add("Sleep", ACT_POWER_SAVE, _ui_prefs.power_save ? "On" : "Off");  // the chip, screen off
+    if (board.sleepSupported()) m->addSwitch("Sleep", ACT_POWER_SAVE, _ui_prefs.power_save);  // the chip, screen off
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -269,9 +266,9 @@ void UITask::openMenu(MenuKind kind) {
     timeoutLabel(tmp, _ui_prefs.timeout_idx);
     m->add("Timeout", ACT_SET_TIMEOUT, tmp);
 #ifndef VESPER_TDECK  // (always-on is for the SF32's AMOLED)
-    m->add("Always-on", ACT_SET_AOD, _ui_prefs.aod ? "On" : "Off");
+    m->addSwitch("Always-on", ACT_SET_AOD, _ui_prefs.aod);
 #endif
-    m->add("Tap to wake", ACT_TAP_WAKE, _ui_prefs.tap_wake ? "On" : "Off");  // off: button A wakes it (saves battery)
+    m->addSwitch("Tap to wake", ACT_TAP_WAKE, _ui_prefs.tap_wake);  // off: button A wakes it (saves battery)
     static const char* const ROT_NAMES[] = {"Normal", "Flipped", "Auto", "Right", "Left"};  // by stored value
 #ifndef VESPER_TDECK  // (the T-Deck's screen turns one way only)
     m->add("Rotation", ACT_ROTATION, ROT_NAMES[_ui_prefs.rotation % 5]);
@@ -291,7 +288,7 @@ void UITask::openMenu(MenuKind kind) {
     page_order.ensure(HomeScreen::pageCount());
     for (int k = 1; k < page_order.n; k++) {
       int p = page_order.o[k];
-      m->add(HomeScreen::pageName(p), ACT_PAGE_TOGGLE + p, (_ui_prefs.hidden_pages & (1u << p)) ? "Hidden" : "Shown");
+      m->addSwitch(HomeScreen::pageName(p), ACT_PAGE_TOGGLE + p, !(_ui_prefs.hidden_pages & (1u << p)));  // on: shown
     }
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -312,8 +309,8 @@ void UITask::openMenu(MenuKind kind) {
     return;
   } else if (kind == MENU_MOTION) {
     m->begin("Motion");
-    m->add("Lift to wake", ACT_SET_LIFT, _ui_prefs.lift_wake ? "On" : "Off");
-    m->add("Flip to quiet", ACT_SET_FLIP, _ui_prefs.flip_quiet ? "On" : "Off");
+    m->addSwitch("Lift to wake", ACT_SET_LIFT, _ui_prefs.lift_wake);
+    m->addSwitch("Flip to quiet", ACT_SET_FLIP, _ui_prefs.flip_quiet);
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -324,12 +321,12 @@ void UITask::openMenu(MenuKind kind) {
     m->add("From", ACT_NIGHT_FROM, tmp);
     fmtHour(tmp, _ui_prefs.night_until, _ui_prefs.clock24);
     m->add("Until", ACT_NIGHT_UNTIL, tmp);
-    m->add("Dim", ACT_NIGHT_TOGGLE, _ui_prefs.night_on ? "On" : "Off");
+    m->addSwitch("Dim", ACT_NIGHT_TOGGLE, _ui_prefs.night_on);
     if (_ui_prefs.night_on) {  // (only while it applies)
       sprintf(tmp, "%d%%", NIGHT_LEVELS[_ui_prefs.night_level % NUM_NIGHT_LEVELS]);
       m->add("Dim to", ACT_NIGHT_LEVEL, tmp);
     }
-    m->add("DND", ACT_NIGHT_DND, _ui_prefs.night_dnd ? "On" : "Off");  // do not disturb
+    m->addSwitch("DND", ACT_NIGHT_DND, _ui_prefs.night_dnd);  // do not disturb
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -342,7 +339,7 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Theme", ACT_SND_THEME, SF32Sound::themeName(_snd_theme));  // all the sounds together (ui_sounds.inc)
     m->add("Direct", ACT_SND_DIRECT, SF32Sound::chimeName(_snd_direct));  // its chime ("Theme": the theme's)
     m->add("Channel", ACT_SND_CHANNEL, SF32Sound::chimeName(_snd_channel));
-    m->add("Events", ACT_SND_EVENTS, _snd_events ? "On" : "Off");  // advert sent, phone, charger, low battery, bot, visits
+    m->addSwitch("Events", ACT_SND_EVENTS, _snd_events);  // advert sent, phone, charger, low battery, bot, visits
     m->add("Taps", ACT_SET_TOUCH_SND, TAP_NAMES[_ui_prefs.touch_snd % 9]);
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -385,12 +382,6 @@ void UITask::openMenu(MenuKind kind) {
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
-  } else if (kind == MENU_STORAGE) {
-    buildStorageMenu(*m);
-    m->add("Back", ACT_MENU_BACK);
-    m->setSelected(keep_sel);
-    setCurrScreen(menu);
-    return;
   } else if (kind == MENU_GPS) {
     buildGpsMenu(*m);
     m->add("Back", ACT_MENU_BACK);
@@ -398,6 +389,35 @@ void UITask::openMenu(MenuKind kind) {
     setCurrScreen(menu);
     return;
 #endif
+  } else if (kind == MENU_ABOUT) {  // Settings > System > About (and a page menu's About)
+    m->begin("About");
+    {
+      // the node's name, as others see it (T-Deck: typed here; SF32: the phone app sets it).
+      // A value holds 15: a longer name is cut, ".." at its end
+      char nm[sizeof(_node_prefs->node_name)];
+      _display->translateUTF8ToBlocks(nm, _node_prefs->node_name, sizeof(nm));
+      if (strlen(nm) > 15) strcpy(nm + 13, "..");
+      m->add("Name", ACT_NODE_NAME, nm);
+    }
+    m->add("Device", ACT_DEVICE_MENU);    // board, chip, screen, radio, versions, RAM, up time
+    m->add("Storage", ACT_STORAGE_MENU);  // used / left (ui_storage.inc)
+    m->add("Credits", ACT_CREDITS);
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_DEVICE) {
+    buildDeviceMenu(*m);
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_STORAGE) {
+    buildStorageMenu(*m);
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
   } else if (kind == MENU_SDCARD) {
     buildSdMenu(*m);
     m->setSelected(keep_sel);
@@ -417,7 +437,7 @@ void UITask::openMenu(MenuKind kind) {
       _mute_rows[_mute_n++] = i;
       char name[28];
       _display->translateUTF8ToBlocks(name, cd.name, sizeof(name));  // emoji etc. as the font has them
-      m->add(name, ACT_CHAN_MUTE + _mute_n - 1, channel_mutes.muted(cd.channel) ? "Muted" : "On");
+      m->addSwitch(name, ACT_CHAN_MUTE + _mute_n - 1, !channel_mutes.muted(cd.channel));  // on: alerts as set; off: muted
     }
     if (_mute_n == 0) m->add("No channels", ACT_MENU_BACK);
     m->add("Back", ACT_MENU_BACK);
@@ -442,7 +462,7 @@ void UITask::openMenu(MenuKind kind) {
     m->add("Zone", ACT_SET_TZ, tmp);  // time zone (short: "Time zone" + "UTC+10" scrolls)
     m->add("DST", ACT_SET_DST, DST_NAMES[_ui_prefs.dst_rule]);  // daylight saving
     m->add("Format", ACT_SET_CLOCK, _ui_prefs.clock24 ? "24 h" : "12 h");  // (short: "24 hour" makes every value small)
-    m->add("Mesh time", ACT_SET_MESH_TIME, _ui_prefs.mesh_time ? "On" : "Off");  // ui_meshtime.inc
+    m->addSwitch("Mesh time", ACT_SET_MESH_TIME, _ui_prefs.mesh_time);  // ui_meshtime.inc
     m->add("Reset clock", ACT_CLOCK_RESET);  // a wrong time ahead can't be set back otherwise
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -483,7 +503,7 @@ void UITask::addAdvertRows(MenuScreen& m) {
 
 void UITask::buildBtMenu(MenuScreen& m) {
   m.begin("Bluetooth");
-  m.add("Bluetooth", ACT_SET_BT, isBluetoothEnabled() ? "On" : "Off");
+  m.addSwitch("Bluetooth", ACT_SET_BT, isBluetoothEnabled());
   m.add("Pair phone", ACT_BT_PAIR);  // opens pairing for 2 min: the Status page shows the PIN
   m.add("Forget phones", ACT_BT_FORGET);
   // the name phones see (MeshCore 1.19's ble_name; empty: "MeshCore-" + the node's name), used
@@ -618,9 +638,6 @@ void UITask::menuAction(uint8_t action) {
 #ifdef VESPER_TDECK
     case ACT_MSGS: case ACT_MSG_NEW: case ACT_CONV_OPEN: case ACT_MSG_TO:
       msgAction(action);
-      break;
-    case ACT_STORAGE_MENU: case ACT_STORAGE_CLEAN:
-      storageAction(action);
       break;
     case ACT_GPS_MENU: case ACT_GPS_TOGGLE: case ACT_GPS_ADV: case ACT_GPS_COVER:
       gpsAction(action);
@@ -771,10 +788,21 @@ void UITask::menuAction(uint8_t action) {
       saveUIPrefs();
       openMenu(_menu_kind);
       break;
-    case ACT_ABOUT:  // from Settings > System: Back comes here again (from a page menu: the page)
-      _about_to_settings = curr == menu && _menu_kind == MENU_G_SYSTEM;
-      if (_about_to_settings) _menu_return_theme = _menu_return;
+    case ACT_ABOUT: openMenu(MENU_ABOUT); break;  // name, device, storage, credits
+    case ACT_DEVICE_MENU: openMenu(MENU_DEVICE); break;
+    case ACT_STORAGE_MENU: case ACT_STORAGE_CLEAN:
+      storageAction(action);
+      break;
+    case ACT_CREDITS:  // About > Credits: Back comes to About again
+      _menu_return_theme = _menu_return;
       openAbout();
+      break;
+    case ACT_NODE_NAME:  // About > Name: what others see on the mesh
+#ifdef VESPER_TDECK
+      openText(TEXT_NODE_NAME, "Name", "what others see on the mesh", sizeof(_node_prefs->node_name) - 1, _node_prefs->node_name);
+#else
+      showAlert("Set it in the phone app", 2000);  // (the SF32 has no keyboard)
+#endif
       break;
     case ACT_TIME_MENU: openMenu(MENU_TIME); break;
     case ACT_NIGHT_MENU: openMenu(MENU_NIGHT); break;
