@@ -3,6 +3,7 @@
 How the port works inside, how it's built, and how to debug it. For using the firmware,
 see the [README](../README.md).
 
+- [Every board, the same features](#every-board-the-same-features)
 - [Project layout](#project-layout)
 - [How the build fits together](#how-the-build-fits-together)
 - [Fixes the LilyGo SDK needs](#fixes-the-lilygo-sdk-needs)
@@ -15,6 +16,27 @@ see the [README](../README.md).
 - [Radio](#radio)
 - [Other notes](#other-notes)
 - [Measurements](#measurements)
+
+## Every board, the same features
+
+A standing rule: every Vesper feature goes to every board: the T-Display-SF32, the T-Deck /
+T-Deck Plus, and any board ported later. A board that can't be flashed at the moment still gets
+the code and is still built.
+
+- Features live in the shared `src/companion_ui/` code. Each board's side is filled in:
+  specs, storage, SD card, menus, settings, and the Vesper app's settings list
+  (`ui_vesper_cli.inc`).
+- Board values are looked up, not guessed or left out: the SF32's from its build
+  (`rtconfig.h`, the SDK), the T-Deck's from the ESP32 calls, a new board's from its own
+  config.
+- Where a board lacks the hardware, it gets a graceful version rather than nothing: the value
+  shown, a pointer to the phone app, or a short note. Examples: typing without a keyboard, GPS,
+  Wi-Fi, the motion sensor.
+- Every board's targets are built for each change:
+  - SF32: companion (also `SF32_REMOTE_TOUCH=1`), repeater, room server
+  - T-Deck: `tdeck_companion`, `tdeck_debug`
+  - `tdeck_pm`, `tdeck_pm_debug`
+- A new port brings over every existing feature and lists any gaps.
 
 ## Project layout
 
