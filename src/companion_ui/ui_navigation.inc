@@ -46,7 +46,15 @@ void UITask::openMenu(MenuKind kind) {
   else m->keepScrollOnce();
   SF32Display* d = (SF32Display*)_display;
   if (curr != menu) {
+#ifdef VESPER_TDECK
+    // back into the menus from a screen they opened (typing a setting; a conversation from
+    // Messages): their way out stays where the menus came from, not that screen (it looped)
+    bool child = (text_screen && curr == text_screen) || (conv_screen && curr == conv_screen);
+    if (!child) _menu_return = curr;
+    else if (_menu_return == text_screen || _menu_return == conv_screen) _menu_return = NULL;
+#else
     _menu_return = curr;
+#endif
     // swipe down: the power menu comes down from the top; swipe up: page menu from below
     _menu_open_dir = kind == MENU_POWER ? SF32Display::TRANSITION_DOWN : SF32Display::TRANSITION_UP;
     // the power menu slides down from the top; the others' rows glide in, one after another

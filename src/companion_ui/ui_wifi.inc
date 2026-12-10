@@ -89,6 +89,7 @@ enum { TEXT_WIFI_SSID = 1, TEXT_WIFI_PASS, TEXT_REGION, TEXT_SPAM_NAME, TEXT_SPA
 void UITask::openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start) {
   if (!text_screen) text_screen = new TextEntryScreen(this);
   ((TextEntryScreen*)text_screen)->begin(purpose, title, prompt, max, start, purpose == TEXT_WIFI_PASS);
+  _auto_off = millis() + (autoOffMillis() > 60000UL ? autoOffMillis() : 60000UL);  // (a minute to start typing)
   if (curr != text_screen) _text_return_kind = (MenuKind)_menu_kind;
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
   setCurrScreen(text_screen);
@@ -276,13 +277,14 @@ void UITask::wifiLoop() {
   // (a conversation's typing line too; screen off: keys only wake it, nothing typed)
   bool typing = ((curr == text_screen && text_screen) || (curr == conv_screen && conv_screen)) && _display && _display->isOn();
   tdeckKeysText(typing);
-  // a pause while typing a long password mustn't close it: the text screen stays on. A
-  // conversation is read as much as typed in: it times out as any screen, each key starting again
-  if (curr == text_screen && text_screen && _display && _display->isOn()) _auto_off = millis() + autoOffMillis();
+  // typing (a setting, a conversation): the screen times out as any screen, each key starting
+  // it again; a setting's screen gets a minute at least (a pause in a long password). Dark,
+  // it comes back to the same screen, the text kept, when woken within 5 minutes.
   if (typing) {
     char c;
     while (curr == text_screen && (c = tdeckTakeChar())) {
       ((TextEntryScreen*)text_screen)->onChar(c);
+      _auto_off = millis() + (autoOffMillis() > 60000UL ? autoOffMillis() : 60000UL);
       _next_refresh = 0;
     }
     while (curr == conv_screen && conv_screen && (c = tdeckTakeChar())) {
