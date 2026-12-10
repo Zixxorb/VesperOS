@@ -118,28 +118,12 @@ void UITask::textDone(bool ok) {
   }
   if (ok && t->purpose() == TEXT_REGION) regionTyped(s);  // Region > Add by name (ui_regions.inc)
   if (ok && (t->purpose() == TEXT_SPAM_NAME || t->purpose() == TEXT_SPAM_WORD)) spamTyped(t->purpose(), s);  // ui_spam_menu.inc
-  if (ok && t->purpose() == TEXT_BT_NAME) {  // Settings > Bluetooth > Name (MeshCore 1.19's ble_name)
-    if (!AdvertDataParser::isValidName(s)) { showAlert("Not allowed: [ ] \\ : , ? *", 2000); return; }  // (MeshCore's rule)
-    if (strcmp(s, _node_prefs->ble_name) != 0) {
-      StrHelper::strncpy(_node_prefs->ble_name, s, sizeof(_node_prefs->ble_name));
-      the_mesh.savePrefs();
-      showAlert(s[0] ? "Saved: used from the next start" : "Default: from the next start", 2000);
-    }
-  }
-  if (ok && t->purpose() == TEXT_NODE_NAME) {  // About > Name: the node's name on the mesh
-    char nm[sizeof(_node_prefs->node_name)];
-    const char* p = s;
-    while (*p == ' ') p++;  // (no spaces at either end)
-    snprintf(nm, sizeof(nm), "%s", p);
-    for (int k = (int)strlen(nm) - 1; k >= 0 && nm[k] == ' '; k--) nm[k] = 0;
-    if (!nm[0]) { showAlert("A name is needed", 1500); return; }
-    if (!AdvertDataParser::isValidName(nm)) { showAlert("Not allowed: [ ] \\ : , ? *", 2000); return; }  // (MeshCore's rule)
-    if (strcmp(nm, _node_prefs->node_name) != 0) {
-      StrHelper::strncpy(_node_prefs->node_name, nm, sizeof(_node_prefs->node_name));
-      the_mesh.savePrefs();
-      board.logEvent("Name changed", NULL);
-      showAlert("Saved: sent in your next advert", 2500);  // (the Bluetooth name: from the next start)
-    }
+  if (ok && (t->purpose() == TEXT_BT_NAME || t->purpose() == TEXT_NODE_NAME)) {  // Bluetooth > Name, About > Name
+    bool bt = t->purpose() == TEXT_BT_NAME, changed = false;
+    const char* err = bt ? bleNameSet(s, &changed) : nodeNameSet(s, &changed);  // (the app's too: ui_vesper_cli.inc)
+    if (err) { showAlert(err, 2000); return; }
+    if (changed && bt) showAlert(_node_prefs->ble_name[0] ? "Saved: used from the next start" : "Default: from the next start", 2000);
+    if (changed && !bt) showAlert("Saved: sent in your next advert", 2500);  // (the Bluetooth name: from the next start)
   }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
   openMenu(_text_return_kind);

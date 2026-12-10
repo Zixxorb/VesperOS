@@ -94,6 +94,12 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
   Messages, Low power = Modes); the app's tabs. Later (not decided): the Back rows. (Switches
   and the T-Deck's name: done, below.)
+- **Typing in the Vesper app, 2026-12-10 (built, not on a board; 1.19 tree only):** text (`t`) and
+  list (`l`) settings in the app's protocol: node name (System), Bluetooth name (Connections),
+  region (Radio), the spam filter's blocked names and words (Messages). Checked by the same code
+  as the T-Deck's keyboard (nodeNameSet, bleNameSet, spamAdd, regionSet). To try on each board: a
+  name with spaces, one with a comma (refused), one too long (refused, the reason shown); a word
+  added and removed; a region set and set back to empty (None); an older app build skips them.
 - **T-Deck repeater and room server, 2026-12-10 (built, not flashed; 1.19 tree only):**
   `tdeck_repeater`, `tdeck_room_server` (tdeck/platformio.ini; CI packages tdeck-repeater.zip,
   tdeck-room_server.zip). To try: flash the repeater (ENV=tdeck_repeater ./flash.sh, data saved

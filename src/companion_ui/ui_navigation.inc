@@ -677,7 +677,7 @@ void UITask::menuAction(uint8_t action) {
 #ifdef VESPER_TDECK
       // (20 at most: a name too long for the advert makes an ESP32 show as "ESP32", MeshCore issue
       // 1769. Without "MeshCore-" the third-party MeshCore-Open app didn't list it: it matched names.)
-      openText(TEXT_BT_NAME, "Bluetooth name", "as phones see it; empty: default", 20, _node_prefs->ble_name);
+      openText(TEXT_BT_NAME, "Bluetooth name", "as phones see it; empty: default", BLE_NAME_MAX, _node_prefs->ble_name);
 #else
       char nm[48];
       if (_node_prefs->ble_name[0]) snprintf(nm, sizeof(nm), "%s", _node_prefs->ble_name);
@@ -799,7 +799,7 @@ void UITask::menuAction(uint8_t action) {
 #ifdef VESPER_TDECK
       openText(TEXT_NODE_NAME, "Name", "what others see on the mesh", sizeof(_node_prefs->node_name) - 1, _node_prefs->node_name);
 #else
-      showAlert("Set it in the phone app", 2000);  // (the SF32 has no keyboard)
+      showAlert("Set it in the Vesper app", 2000);  // (the SF32 has no keyboard: the app types it, ui_vesper_cli.inc)
 #endif
       break;
     case ACT_TIME_MENU: openMenu(MENU_TIME); break;

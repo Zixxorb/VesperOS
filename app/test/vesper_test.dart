@@ -78,6 +78,25 @@ void main() {
     expect(board.values['style'], 1);
   });
 
+  test('text and lists: read, typed, added and removed', () async {
+    final board = _TextBoard();
+    final v = Vesper(board);
+    final s = await v.loadSettings(3);
+    expect(s.map((x) => x.key), ['name', 'spam_words']); // key 2: a type this app doesn't know, skipped
+    expect(s[0].type, SettingType.text);
+    expect([s[0].text, s[0].max], ['My Node', 31]);
+    await v.setText(s[0], 'New name here');
+    expect([s[0].text, board.name], ['New name here', 'New name here']); // spaces and all
+    expect(v.setText(s[0], 'bad,name'), throwsA(isA<VesperException>()));
+    expect(s[1].type, SettingType.list);
+    expect(s[1].items, ['spam|word', 'buy now']); // (an item may hold a '|')
+    await v.addItem(s[1], 'free coins');
+    expect(s[1].items, ['spam|word', 'buy now', 'free coins']);
+    await v.removeItem(s[1], 0);
+    expect(s[1].items, ['buy now', 'free coins']);
+    expect(s[1].valueLabel, '2 of 16');
+  });
+
   test('an old board without the commands says so', () async {
     final v = Vesper(_OldBoard());
     expect(v.info(), throwsA(isA<VesperException>()));
@@ -88,4 +107,48 @@ class _OldBoard extends VesperLink {
   _OldBoard() : super('old');
   @override
   Future<String> cli(String command) async => 'Unknown command';
+}
+
+// a board with a text setting, a list, and a setting of a kind this app doesn't know
+class _TextBoard extends VesperLink {
+  _TextBoard() : super('text');
+  String name = 'My Node';
+  final words = ['spam|word', 'buy now'];
+  @override
+  Future<String> cli(String command) async {
+    final c = command.substring('vesper '.length);
+    final sp = c.indexOf(' ');
+    final verb = sp < 0 ? c : c.substring(0, sp);
+    final rest = sp < 0 ? '' : c.substring(sp + 1);
+    if (verb == 'key') {
+      switch (int.parse(rest)) {
+        case 0:
+          return '0|name|System|Node name|t|${name.length}|31';
+        case 1:
+          return '1|spam_words|Messages|Hidden words|l|${words.length}|16';
+        case 2:
+          return '2|future|Extras|Something new|z|0|0';
+      }
+    }
+    if (c == 'get name') return name;
+    if (verb == 'set' && rest.startsWith('name ')) {
+      final t = rest.substring(5).trim();
+      if (t.contains(',')) return 'err Not allowed: [ ] \\ : , ? *';
+      name = t;
+      return 'ok $name';
+    }
+    if (verb == 'item') {
+      final k = int.parse(rest.split(' ')[1]);
+      return '$k|${words[k]}';
+    }
+    if (verb == 'add' && rest.startsWith('spam_words ')) {
+      words.add(rest.substring(11));
+      return 'ok ${words.length}';
+    }
+    if (verb == 'del' && rest.startsWith('spam_words ')) {
+      words.removeAt(int.parse(rest.substring(11)));
+      return 'ok ${words.length}';
+    }
+    return 'err vesper: info, key, opt, get, set, item, add, del';
+  }
 }

@@ -4,7 +4,7 @@
 
 import 'link.dart';
 
-enum SettingType { toggle, choice, percent }
+enum SettingType { toggle, choice, percent, text, list }
 
 class Setting {
   final int index;
@@ -14,8 +14,10 @@ class Setting {
   final SettingType type;
   int value;
   final int min;
-  final int max; // choice: options - 1; toggle: 1; percent: the most
+  final int max; // choice: options - 1; toggle: 1; percent: the most; text: its most bytes; list: its most items
   List<String> options; // choice only
+  String text; // text only
+  List<String> items; // list only
 
   Setting({
     required this.index,
@@ -27,6 +29,8 @@ class Setting {
     required this.min,
     required this.max,
     this.options = const [],
+    this.text = '',
+    this.items = const [],
   });
 
   String get valueLabel {
@@ -37,6 +41,10 @@ class Setting {
         return '$value%';
       case SettingType.choice:
         return value >= 0 && value < options.length ? options[value] : '$value';
+      case SettingType.text:
+        return text.isEmpty ? 'None' : text;
+      case SettingType.list:
+        return items.isEmpty ? 'None' : '${items.length} of $max';
     }
   }
 }
@@ -107,6 +115,12 @@ class Vesper {
         final n = int.tryParse(f[6]) ?? 0;
         s = Setting(index: i, key: f[1], group: f[2], label: f[3], type: SettingType.choice,
             value: value, min: 0, max: n - 1, options: await _options(i, n));
+      } else if (t == 't') {
+        s = Setting(index: i, key: f[1], group: f[2], label: f[3], type: SettingType.text,
+            value: value, min: 0, max: int.tryParse(f[6]) ?? 0, text: await _cmd('get ${f[1]}'));
+      } else if (t == 'l') {
+        s = Setting(index: i, key: f[1], group: f[2], label: f[3], type: SettingType.list,
+            value: value, min: 0, max: int.tryParse(f[6]) ?? 0, items: await _items(i, value));
       } else {
         continue; // a kind this app doesn't know yet
       }
@@ -130,6 +144,19 @@ class Vesper {
     return opts;
   }
 
+  // A list's items, one question each (an item may hold any character).
+  Future<List<String>> _items(int index, int n) async {
+    final out = <String>[];
+    for (var k = 0; k < n; k++) {
+      final r = await _cmd('item $index $k');
+      final bar = r.indexOf('|');
+      if (bar < 0) throw VesperException('Unexpected reply: $r');
+      _checkEcho(r.substring(0, bar), k);
+      out.add(r.substring(bar + 1));
+    }
+    return out;
+  }
+
   // Replies start with what was asked for: a late reply to an earlier question (after its
   // timeout) must not be taken for this one's.
   static void _checkEcho(String got, int want) {
@@ -144,6 +171,26 @@ class Vesper {
   // A choice's option names read again (the night hours follow the 12 / 24 h format).
   Future<void> reloadOptions(Setting s) async {
     if (s.type == SettingType.choice) s.options = await _options(s.index, s.max + 1);
+  }
+
+  // Text: the board checks it as its own keyboard does (an "err" says why not); its text after.
+  Future<void> setText(Setting s, String text) async {
+    final r = await _cmd('set ${s.key} $text');
+    if (r != 'ok' && !r.startsWith('ok ')) throw VesperException('Unexpected reply: $r');
+    s.text = r.length > 3 ? r.substring(3) : '';
+  }
+
+  // A list: one added, or item k removed; the list read again after.
+  Future<void> addItem(Setting s, String text) async {
+    final r = await _cmd('add ${s.key} $text');
+    if (!r.startsWith('ok ')) throw VesperException('Unexpected reply: $r');
+    s.items = await _items(s.index, int.tryParse(r.substring(3)) ?? 0);
+  }
+
+  Future<void> removeItem(Setting s, int k) async {
+    final r = await _cmd('del ${s.key} $k');
+    if (!r.startsWith('ok ')) throw VesperException('Unexpected reply: $r');
+    s.items = await _items(s.index, int.tryParse(r.substring(3)) ?? 0);
   }
 
   // Changes a setting; the board's value after it.

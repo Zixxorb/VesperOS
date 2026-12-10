@@ -303,12 +303,8 @@ bool UITask::regionAction(uint8_t act) {
 
 #ifdef VESPER_TDECK
 void UITask::regionTyped(const char* s) {  // Add by name (textDone)
-  regionsLoad();
-  if (*s == '#') s++;
-  if (!regionNameOk(s)) { showAlert(*s == '$' ? "Private regions can't be added here" : "Not a region name", 1500); return; }
-  if (regionsAdd(s)) regionsSave();
-  regionUse(s);
-  board.logEvent("Region set", s);
+  const char* err = regionSet(*s ? s : "#");  // (the app's too: ui_vesper_cli.inc. Empty: not a name here)
+  if (err) { showAlert(err, 1500); return; }
   showAlert("Sends scoped to this region", 1500);
 }
 #endif

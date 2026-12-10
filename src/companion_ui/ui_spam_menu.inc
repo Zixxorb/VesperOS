@@ -84,9 +84,8 @@ bool UITask::spamAction(uint8_t act) {
 void UITask::spamTyped(uint8_t purpose, const char* s) {  // Add name / Add word (textDone)
   while (*s == ' ') s++;
   if (!*s) return;
-  bool ok = purpose == TEXT_SPAM_NAME ? spam_filter.blockName(s) : spam_filter.addWord(s);
-  if (!ok) { showAlert("The list is full", 1500); return; }
-  if (!spam_filter.on()) spam_filter.setOn(true);  // (a rule added: the filter on, or it does nothing)
+  const char* err = spamAdd(purpose == TEXT_SPAM_NAME, s);  // (the app's too: ui_vesper_cli.inc)
+  if (err) { showAlert(err, 1500); return; }
   showAlert(purpose == TEXT_SPAM_NAME ? "Blocked" : "Added", 1000);
 }
 #endif

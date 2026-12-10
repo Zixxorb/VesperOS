@@ -14,20 +14,32 @@
 //   vesper opt <i> <from> <from>|<label>;<label>;...  (as many as fit; ask again from the next one)
 //   vesper get <key>      <value>
 //   vesper set <key> <v>  ok <value>   (or "err ...")
+// Text and lists (2026-12-10: typing for a board with no keyboard, the SF32; any board answers):
+//                         type t: text; <value> is its length, <count> its most bytes. "get" gives
+//                         the text, "set <key> <text>" takes the rest of the line (empty allowed
+//                         where it means the default), "ok <text>" back.
+//                         type l: a list; <value> is how many, <count> the most.
+//   vesper item <i> <k>   <k>|<text>   (item k of list setting i)
+//   vesper add <key> <t>  ok <how many>
+//   vesper del <key> <k>  ok <how many>
+// (An app from before these skips types it doesn't know.) Text goes through the same checks as the
+// T-Deck's keyboard (nodeNameSet etc. below).
 //
 // Each change goes through what the board's own menu does for it (apply, save); the app sees the
 // new value in the reply. Left out on purpose: Bluetooth (it would cut the app's own link), SOS,
 // the bot (it sends), PC link, the time zone (MeshCore's prefs: later).
 
 enum VSetId : uint8_t {
-  VS_RESEND, VS_ADV_NEARBY, VS_ADV_MESH, VS_ADV_HOLD,
-  VS_ALERTS,
+  VS_RESEND, VS_ADV_NEARBY, VS_ADV_MESH, VS_ADV_HOLD, VS_REGION,
+  VS_BT_NAME,
+  VS_ALERTS, VS_SPAM_NAMES, VS_SPAM_WORDS,
   VS_VOLUME, VS_SND_THEME, VS_SND_DIRECT, VS_SND_CHANNEL, VS_SND_EVENTS, VS_TAPS,
   VS_BRIGHTNESS, VS_TIMEOUT, VS_AOD, VS_TAP_WAKE, VS_ROTATION, VS_COLOR, VS_STYLE, VS_BACKDROP, VS_TILT_LIGHT, VS_LIFT_WAKE, VS_FLIP_QUIET,
   VS_FACE, VS_FORMAT, VS_DST, VS_MESH_TIME,
   VS_NIGHT_DIM, VS_NIGHT_FROM, VS_NIGHT_UNTIL, VS_NIGHT_LEVEL, VS_NIGHT_DND, VS_LOW_POWER, VS_LP_AUTO,
   VS_BATT_SHOW, VS_BATT_GRAPH, VS_BATT_WARN, VS_CHG_LIMIT, VS_BATT_COLORS, VS_SLEEP,
   VS_PET_SOUND,
+  VS_NODE_NAME,
   VS_COUNT
 };
 
@@ -39,7 +51,11 @@ static const VSetting VSETTINGS[VS_COUNT] = {
   {"adv_nearby", "Radio", "Auto advert nearby", 'e'},
   {"adv_mesh", "Radio", "Auto advert mesh", 'e'},
   {"adv_hold", "Radio", "Advert icon hold", 'e'},
+  {"region", "Radio", "Region (empty: none)", 't'},
+  {"bt_name", "Connections", "Bluetooth name (empty: default)", 't'},
   {"alerts", "Messages", "Message alerts", 'e'},
+  {"spam_names", "Messages", "Spam filter: blocked names (* = anything)", 'l'},
+  {"spam_words", "Messages", "Spam filter: hidden words", 'l'},
   {"volume", "Sound", "Volume", 'e'},
   {"sound_theme", "Sound", "Sound theme", 'e'},
   {"chime_direct", "Sound", "Direct chime", 'e'},
@@ -75,6 +91,7 @@ static const VSetting VSETTINGS[VS_COUNT] = {
   {"batt_colors", "Battery", "Battery colors", 'b'},
   {"sleep", "Battery", "Sleep (screen off)", 'b'},
   {"starlit_sounds", "Extras", "Starlit sounds", 'b'},
+  {"name", "System", "Node name", 't'},
 };
 
 // Some menus list their options in an order other than how they're stored: index <-> stored value
@@ -120,6 +137,11 @@ int UITask::vsCount(int id) const {  // options (e), or the most (p)
     case VS_ADV_NEARBY: return NUM_ADV_NEARBY;
     case VS_ADV_MESH: return NUM_ADV_MESH;
     case VS_ADV_HOLD: return 2;
+    case VS_REGION: return REGION_NAME_LEN - 1;  // text: its most bytes
+    case VS_BT_NAME: return BLE_NAME_MAX;
+    case VS_NODE_NAME: return sizeof(_node_prefs->node_name) - 1;
+    case VS_SPAM_NAMES: return SPAM_BLOCKS;  // lists: their most
+    case VS_SPAM_WORDS: return SPAM_WORDS;
     default: return 2;  // on / off
   }
 }
@@ -209,8 +231,87 @@ int UITask::vsGet(int id) const {
     case VS_ADV_NEARBY: return p.adv_nearby % NUM_ADV_NEARBY;
     case VS_ADV_MESH: return p.adv_mesh % NUM_ADV_MESH;
     case VS_ADV_HOLD: return p.adv_page_mesh;
+    case VS_REGION: case VS_BT_NAME: case VS_NODE_NAME: { const char* t = vsText(id); return t ? strlen(t) : 0; }
+    case VS_SPAM_NAMES: return spam_filter.blockCount();
+    case VS_SPAM_WORDS: return spam_filter.wordCount();
   }
   return 0;
+}
+
+const char* UITask::vsText(int id) const {  // a text setting's text
+  switch (id) {
+    case VS_REGION: return regionInUse();
+    case VS_BT_NAME: return _node_prefs ? _node_prefs->ble_name : "";
+    case VS_NODE_NAME: return _node_prefs ? _node_prefs->node_name : "";
+  }
+  return NULL;
+}
+
+// ---- typed text: the T-Deck's keyboard (textDone etc.) and the app, the same checks ----
+// Trimmed (no spaces at either end) into out; false if longer than max bytes (the keyboard can't
+// type more; the app is told rather than the text cut short)
+static bool vsTrim(char* out, size_t max, const char* s) {
+  while (*s == ' ') s++;
+  size_t n = strlen(s);
+  while (n > 0 && s[n - 1] == ' ') n--;
+  if (n > max) return false;
+  memcpy(out, s, n);
+  out[n] = 0;
+  return true;
+}
+static char s_vs_err[32];
+static const char* vsTooLong(int max) { snprintf(s_vs_err, sizeof(s_vs_err), "Too long (%d bytes at most)", max); return s_vs_err; }
+
+const char* UITask::nodeNameSet(const char* s, bool* changed) {  // About > Name: the node's name on the mesh
+  *changed = false;
+  char nm[sizeof(_node_prefs->node_name)];
+  if (!vsTrim(nm, sizeof(nm) - 1, s)) return vsTooLong(sizeof(nm) - 1);
+  if (!nm[0]) return "A name is needed";
+  if (!AdvertDataParser::isValidName(nm)) return "Not allowed: [ ] \\ : , ? *";  // (MeshCore's rule)
+  if (strcmp(nm, _node_prefs->node_name) == 0) return NULL;
+  StrHelper::strncpy(_node_prefs->node_name, nm, sizeof(_node_prefs->node_name));
+  the_mesh.savePrefs();
+  board.logEvent("Name changed", NULL);
+  *changed = true;
+  return NULL;
+}
+
+const char* UITask::bleNameSet(const char* s, bool* changed) {  // Bluetooth > Name: from the next start
+  *changed = false;
+  char nm[BLE_NAME_MAX + 1];
+  if (!vsTrim(nm, BLE_NAME_MAX, s)) return vsTooLong(BLE_NAME_MAX);
+  if (!AdvertDataParser::isValidName(nm)) return "Not allowed: [ ] \\ : , ? *";
+  if (strcmp(nm, _node_prefs->ble_name) == 0) return NULL;
+  StrHelper::strncpy(_node_prefs->ble_name, nm, sizeof(_node_prefs->ble_name));
+  the_mesh.savePrefs();
+  *changed = true;
+  return NULL;
+}
+
+const char* UITask::spamAdd(bool name, const char* s) {  // Spam filter > Blocked / Words: Add
+  char t[SPAM_LEN];
+  if (!vsTrim(t, SPAM_LEN - 1, s)) return vsTooLong(SPAM_LEN - 1);
+  if (!t[0]) return "Empty";
+  bool ok = name ? spam_filter.blockName(t) : spam_filter.addWord(t);
+  if (!ok) return "The list is full";
+  if (!spam_filter.on()) spam_filter.setOn(true);  // (a rule added: the filter on, or it does nothing)
+  return NULL;
+}
+
+const char* UITask::regionSet(const char* s) {  // Region: Add by name (used at once), or "" for none
+  char t[REGION_NAME_LEN + 1];
+  if (!vsTrim(t, REGION_NAME_LEN, s)) return vsTooLong(REGION_NAME_LEN - 1);  // (one more: a leading '#')
+  if (!t[0]) {
+    if (regionInUse()[0]) { regionUse(NULL); board.logEvent("Region set", "none"); }
+    return NULL;
+  }
+  regionsLoad();
+  const char* nm = t[0] == '#' ? t + 1 : t;
+  if (!regionNameOk(nm)) return nm[0] == '$' ? "Private regions can't be added here" : "Not a region name";
+  if (regionsAdd(nm)) regionsSave();
+  regionUse(nm);
+  board.logEvent("Region set", nm);
+  return NULL;
 }
 
 // v already checked against the setting's range. As the board's own menu rows do, minus the
@@ -273,6 +374,11 @@ static int vsFind(const char* key, size_t len) {
 
 #define VS_REPLY_MAX 150  // MeshCore's reply_buf is 166, less a 3-byte "xx|" prefix it may echo
 
+void UITask::vsChanged() {  // after a change from the app
+  _next_refresh = 0;  // redraw with the new look
+  if (curr == menu) { ((MenuScreen*)menu)->keepScrollOnce(); openMenu(_menu_kind); }  // an open menu shows it
+}
+
 bool UITask::vesperCommand(const char* cmd, char* reply) {
   if (strcmp(cmd, "info") == 0) {
     // n: how many to ask "key" for (one not on this board answers "<i>|<key>|-")
@@ -280,6 +386,7 @@ bool UITask::vesperCommand(const char* cmd, char* reply) {
     return true;
   }
   int i, from;
+  const char* sp;
   if (sscanf(cmd, "key %d", &i) == 1) {
     if (i < 0 || i >= VS_COUNT) { strcpy(reply, "err no such setting"); return true; }
     const VSetting& s = VSETTINGS[i];
@@ -288,6 +395,32 @@ bool UITask::vesperCommand(const char* cmd, char* reply) {
     if (s.type == 'p') snprintf(cnt, sizeof(cnt), "%d-%d", BRIGHTNESS_MIN_PCT, vsCount(i));
     else snprintf(cnt, sizeof(cnt), "%d", vsCount(i));
     snprintf(reply, VS_REPLY_MAX, "%d|%s|%s|%s|%c|%d|%s", i, s.key, s.group, s.label, s.type, vsGet(i), cnt);
+    return true;
+  }
+  if (sscanf(cmd, "item %d %d", &i, &from) == 2) {  // a list's item: "<k>|<text>"
+    if (i < 0 || i >= VS_COUNT || VSETTINGS[i].type != 'l' || !vsShown(i)) { strcpy(reply, "err not a list"); return true; }
+    if (from < 0 || from >= vsGet(i)) { strcpy(reply, "err no such item"); return true; }
+    const char* t = "?";
+    if (i == VS_SPAM_NAMES) t = spam_filter.block(from).name[0] ? spam_filter.block(from).name : "?";
+    if (i == VS_SPAM_WORDS) t = spam_filter.word(from);
+    int n = snprintf(reply, VS_REPLY_MAX, "%d|%s", from, t);
+    if (i == VS_SPAM_NAMES && spam_filter.block(from).is_key && n < VS_REPLY_MAX - 7) strcat(reply, " (key)");  // (a direct-message sender, by key)
+    return true;
+  }
+  if ((strncmp(cmd, "add ", 4) == 0 || strncmp(cmd, "del ", 4) == 0) && (sp = strchr(cmd + 4, ' ')) != NULL) {
+    int id = vsFind(cmd + 4, sp - (cmd + 4));
+    if (id < 0 || VSETTINGS[id].type != 'l' || !vsShown(id)) { strcpy(reply, "err not a list"); return true; }
+    if (cmd[0] == 'a') {
+      const char* err = spamAdd(id == VS_SPAM_NAMES, sp + 1);
+      if (err) { snprintf(reply, VS_REPLY_MAX, "err %s", err); return true; }
+    } else {
+      char* end;
+      long k = strtol(sp + 1, &end, 10);
+      if (end == sp + 1 || *end || k < 0 || k >= vsGet(id)) { strcpy(reply, "err no such item"); return true; }
+      if (id == VS_SPAM_NAMES) spam_filter.unblock((int)k); else spam_filter.removeWord((int)k);
+    }
+    vsChanged();
+    sprintf(reply, "ok %d", vsGet(id));
     return true;
   }
   if (sscanf(cmd, "opt %d %d", &i, &from) == 2) {
@@ -302,16 +435,26 @@ bool UITask::vesperCommand(const char* cmd, char* reply) {
     }
     return true;
   }
-  const char* sp;
   if (strncmp(cmd, "get ", 4) == 0) {
     int id = vsFind(cmd + 4, strlen(cmd + 4));
     if (id < 0 || !vsShown(id)) { strcpy(reply, "err no such setting"); return true; }
-    sprintf(reply, "%d", vsGet(id));
+    if (VSETTINGS[id].type == 't') snprintf(reply, VS_REPLY_MAX, "%s", vsText(id));
+    else sprintf(reply, "%d", vsGet(id));
     return true;
   }
   if (strncmp(cmd, "set ", 4) == 0 && (sp = strchr(cmd + 4, ' ')) != NULL) {
     int id = vsFind(cmd + 4, sp - (cmd + 4));
     if (id < 0 || !vsShown(id)) { strcpy(reply, "err no such setting"); return true; }
+    if (VSETTINGS[id].type == 't') {  // the rest of the line, spaces and all
+      bool changed = false;
+      const char* err = id == VS_NODE_NAME ? nodeNameSet(sp + 1, &changed)
+                      : id == VS_BT_NAME ? bleNameSet(sp + 1, &changed) : regionSet(sp + 1);
+      if (err) { snprintf(reply, VS_REPLY_MAX, "err %s", err); return true; }
+      vsChanged();
+      snprintf(reply, VS_REPLY_MAX, "ok %s", vsText(id));
+      return true;
+    }
+    if (VSETTINGS[id].type == 'l') { strcpy(reply, "err a list: add, del"); return true; }
     char* end;
     long v = strtol(sp + 1, &end, 10);
     if (end == sp + 1 || *end) { strcpy(reply, "err not a number"); return true; }
@@ -319,12 +462,11 @@ bool UITask::vesperCommand(const char* cmd, char* reply) {
     long lo = t == 'p' ? BRIGHTNESS_MIN_PCT : 0, hi = t == 'p' ? vsCount(id) : t == 'b' ? 1 : vsCount(id) - 1;
     if (v < lo || v > hi) { snprintf(reply, VS_REPLY_MAX, "err %ld-%ld", lo, hi); return true; }
     vsSet(id, (int)v);
-    _next_refresh = 0;  // redraw with the new look
-    if (curr == menu) { ((MenuScreen*)menu)->keepScrollOnce(); openMenu(_menu_kind); }  // an open menu shows it
+    vsChanged();
     sprintf(reply, "ok %d", vsGet(id));
     return true;
   }
-  strcpy(reply, "err vesper: info, key, opt, get, set");
+  strcpy(reply, "err vesper: info, key, opt, get, set, item, add, del");
   return true;
 }
 

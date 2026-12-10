@@ -214,15 +214,74 @@ class _BoardScreenState extends State<BoardScreen> {
       case SettingType.percent:
         return _PercentRow(setting: s, enabled: enabled, onChanged: (v) => _change(s, v));
       case SettingType.choice:
+      case SettingType.text:
+      case SettingType.list:
         return ListTile(
           title: Text(s.label),
           subtitle: Text(s.valueLabel),
           trailing: busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.chevron_right),
-          onTap: enabled ? () => _pick(context, s) : null,
+              : Icon(s.type == SettingType.text ? Icons.edit : Icons.chevron_right),
+          onTap: !enabled
+              ? null
+              : s.type == SettingType.text
+                  ? () => _editText(context, s)
+                  : s.type == SettingType.list
+                      ? () => _openList(context, s)
+                      : () => _pick(context, s),
         );
     }
+  }
+
+  // Runs a change to a text or list setting: busy meanwhile, the board's "no" shown.
+  Future<bool> _send(Setting s, Future<void> Function() f) async {
+    setState(() => _busy.add(s.key));
+    try {
+      await f();
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${s.label}: $e')));
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy.remove(s.key));
+    }
+  }
+
+  Future<void> _editText(BuildContext context, Setting s) async {
+    final ctrl = TextEditingController(text: s.text);
+    final typed = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.label),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLength: s.max, // (characters; the board counts bytes and says if it's too long)
+          textInputAction: TextInputAction.done,
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(ctrl.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (typed == null || typed.trim() == s.text) return;
+    await _send(s, () => _vesper.setText(s, typed));
+  }
+
+  Future<void> _openList(BuildContext context, Setting s) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _ListScreen(
+        setting: s,
+        add: (t) => _send(s, () => _vesper.addItem(s, t)),
+        remove: (k) => _send(s, () => _vesper.removeItem(s, k)),
+      ),
+    ));
+    if (mounted) setState(() {}); // (its count, on the row)
   }
 
   Future<void> _pick(BuildContext context, Setting s) async {
@@ -293,6 +352,85 @@ class _PercentRowState extends State<_PercentRow> {
               }
             : null,
       ),
+    );
+  }
+}
+
+// A list setting (the spam filter's names, words): its items, each with a remove button, and a
+// field to add one. The board checks what's added, as its own keyboard does.
+class _ListScreen extends StatefulWidget {
+  final Setting setting;
+  final Future<bool> Function(String) add;
+  final Future<bool> Function(int) remove;
+  const _ListScreen({required this.setting, required this.add, required this.remove});
+
+  @override
+  State<_ListScreen> createState() => _ListScreenState();
+}
+
+class _ListScreenState extends State<_ListScreen> {
+  final _ctrl = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<bool> Function() f, {bool clear = false}) async {
+    setState(() => _busy = true);
+    final ok = await f();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok && clear) _ctrl.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.setting;
+    final full = s.items.length >= s.max;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.label)),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _ctrl,
+                enabled: !_busy && !full,
+                decoration: InputDecoration(hintText: full ? 'The list is full' : 'Add'),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (v) => v.trim().isEmpty ? null : _run(() => widget.add(v), clear: true),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Add',
+              icon: const Icon(Icons.add),
+              onPressed: _busy || full ? null : () => _ctrl.text.trim().isEmpty ? null : _run(() => widget.add(_ctrl.text), clear: true),
+            ),
+          ]),
+        ),
+        if (_busy) const LinearProgressIndicator(),
+        Expanded(
+          child: s.items.isEmpty
+              ? const Center(child: Text('None yet'))
+              : ListView(children: [
+                  for (var k = 0; k < s.items.length; k++)
+                    ListTile(
+                      title: Text(s.items[k]),
+                      trailing: IconButton(
+                        tooltip: 'Remove',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: _busy ? null : () => _run(() => widget.remove(k)),
+                      ),
+                    ),
+                ]),
+        ),
+      ]),
     );
   }
 }

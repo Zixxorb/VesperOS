@@ -395,6 +395,8 @@ private:
   void vsOptLabel(int id, int k, char* out) const;
   int vsGet(int id) const;
   void vsSet(int id, int v);
+  const char* vsText(int id) const;
+  void vsChanged();
   void vesperCliBegin();
 public:
   bool vesperCommand(const char* cmd, char* reply);  // "vesper <cmd>" from MeshCore's CLI (the app, USB)
@@ -499,12 +501,25 @@ public:
   void buildSpamMenu(MenuScreen& m, uint8_t kind);  // Settings > Spam filter (ui_spam_menu.inc)
   bool spamAction(uint8_t act);
   void spamTyped(uint8_t purpose, const char* s);
+  // Typed text, checked and saved the same way from the T-Deck's keyboard and the Vesper app (any
+  // board): each returns NULL when done, else why not (ui_vesper_cli.inc)
+  const char* nodeNameSet(const char* s, bool* changed);
+  const char* bleNameSet(const char* s, bool* changed);
+  const char* spamAdd(bool name, const char* s);
+  const char* regionSet(const char* s);  // "": none; a name: added to the list and used
   void spamHideSender();
   void openHidden();  // Spam filter > Hidden: the Logs screen, listing what was hidden
   bool regionAction(uint8_t act);
   void regionLoop();
 #ifdef VESPER_TDECK
   void regionTyped(const char* s);
+#endif
+// the Bluetooth name's most (a custom one, or "MeshCore-" + the node's name): T-Deck: 20 (longer, an
+// ESP32 shows as "ESP32": MeshCore issue 1769); SF32: 29 (its scan response, SF32SerialBLEInterface)
+#ifdef VESPER_TDECK
+  #define BLE_NAME_MAX 20
+#else
+  #define BLE_NAME_MAX 29
 #endif
   bool onUnhandledResponse(const ContactInfo &from, uint32_t tag, const uint8_t* data, uint8_t len) override;  // SF32: My Nodes
   void onRawDataRecv(mesh::Packet* pkt) override;  // SF32: Starlits meeting (ui_meet.inc)

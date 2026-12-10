@@ -357,7 +357,7 @@ settings are switches: tap the row to flip it (a row that opens more settings sh
 | **System** | **SD card** | The card's size and free space (or Retry), Logs on / off, Daily backup on / off, Back up now: see [microSD card](#everything-else) |
 |  | **Logs** | The last 20 events; tap one for a board snapshot |
 |  | **Reboot / off** | Reboot, power off |
-|  | **About** | **Name** (what others see on the mesh: typed on the T-Deck; on the SF32 the phone app sets it), **Device** (versions, board, chip, CPU, flash, PSRAM, screen, radio, GPS on the T-Deck Plus, free RAM, up time), **Storage** (used and left on the flash and on the SD card; the T-Deck adds messages, contacts and an earlier firmware's old files), **Credits** |
+|  | **About** | **Name** (what others see on the mesh: typed on the T-Deck; on the SF32 the Vesper app or the MeshCore app sets it), **Device** (versions, board, chip, CPU, flash, PSRAM, screen, radio, GPS on the T-Deck Plus, free RAM, up time), **Storage** (used and left on the flash and on the SD card; the T-Deck adds messages, contacts and an earlier firmware's old files), **Credits** |
 
 A page's swipe-up menu has that page's actions, and a "... menu" row for its settings
 (the same submenu as in Settings; Back returns to where you came from).
