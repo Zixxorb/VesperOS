@@ -34,7 +34,7 @@ the code and is still built.
   Wi-Fi, the motion sensor.
 - Every board's targets are built for each change:
   - SF32: companion (also `SF32_REMOTE_TOUCH=1`), repeater, room server
-  - T-Deck: `tdeck_companion`, `tdeck_debug`
+  - T-Deck: `tdeck_companion`, `tdeck_debug`, `tdeck_repeater`, `tdeck_room_server`
   - `tdeck_pm`, `tdeck_pm_debug`
 - A new port brings over every existing feature and lists any gaps.
 

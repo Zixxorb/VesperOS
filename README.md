@@ -81,7 +81,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | Radio | SX1262, 915 MHz | SX1262, 915 MHz |
 | GPS | No | Plus only (u-blox M10) |
 | Wi-Fi | No | Yes (clock, time zone, remote access, updates) |
-| Firmwares | Companion, repeater, room server | Companion |
+| Firmwares | Companion, repeater, room server | Companion, repeater, room server |
 | Messaging on the device | No (the phone does it) | Yes, on the keyboard |
 | microSD | Built in, not yet tried with a card | Yes (FAT32, MBR) |
 | Flashing | `sf32-flash.py` (below) | Web flasher or esptool: [FLASHING-TDECK.md](docs/FLASHING-TDECK.md) |
@@ -149,11 +149,12 @@ messages, GPS, Wi-Fi, storage, power) are in **[tdeck/README.md](tdeck/README.md
 | Firmware | Use it for |
 |---|---|
 | **Companion** (both boards) | Your own node: pairs with the MeshCore phone app over Bluetooth, full touch UI |
-| **Repeater** (SF32) | Extending the mesh. Configure with [config.meshcore.io](https://config.meshcore.io) |
-| **Room server** (SF32) | A shared message board on the mesh |
+| **Repeater** (both boards) | Extending the mesh. Configure with [config.meshcore.io](https://config.meshcore.io) |
+| **Room server** (both boards) | A shared message board on the mesh |
 
-On the SF32 all three share the node identity and settings on the board's flash, which
-survive reflashing, so you can switch between them.
+On both boards all three share the node identity and settings on the board's flash, which
+survive reflashing, so you can switch between them. (T-Deck: `tdeck-repeater.zip` and
+`tdeck-room_server.zip` on the release, flashed like the companion: [FLASHING-TDECK.md](docs/FLASHING-TDECK.md).)
 
 > [!IMPORTANT]
 > **Battery switch:** the red I/O switch on the board disconnects the battery. On **O** the
@@ -746,23 +747,27 @@ The T-Display-SF32 (the T-Deck's: [tdeck/README.md](tdeck/README.md#power)).
 ## Repeater and room server
 
 Configure them with [config.meshcore.io](https://config.meshcore.io) (Chrome/Edge, USB, the
-CH343P port): the board speaks MeshCore's stock serial CLI at 115200 baud. Over LoRa, use
+CH343P port on the SF32, the USB-C port on the T-Deck): the board speaks MeshCore's stock serial CLI at 115200 baud. Over LoRa, use
 Remote Management in the MeshCore app.
 
 | Default | Value |
 |---|---|
 | Radio | USA/Canada preset: 910.525 MHz, BW 62.5, SF7, CR 4/5, 22 dBm |
-| Names | Repeater "SF32 Repeater", room server "SF32 Room" (room password "hello") |
+| Names | Repeater "SF32 Repeater" / "T-Deck Repeater", room server "SF32 Room" / "T-Deck Room" (room password "hello") |
 | Admin password | **"password"**: change it |
 
 > [!WARNING]
 > Repeaters and room servers ship with MeshCore's default admin password (`password`).
 > Anyone in range who knows it can manage your node, so change it after flashing.
 
-The screen shows MeshCore's repeater/room screen and turns off after 20 s. Button **A**
-turns it on; holding A for 1 s powers off. To power on, press **D** (the charger's button
+The screen shows MeshCore's repeater/room screen and turns off after 20 s. **SF32:** button
+**A** turns it on; holding A for 1 s powers off. To power on, press **D** (the charger's button
 on the bottom edge, below the antenna) or plug in USB. The touchscreen isn't used here: its
-controller is put to sleep at boot, which saves battery.
+controller is put to sleep at boot, which saves battery. **T-Deck:** a trackball click turns
+the screen on; holding it powers off, and holding it a second powers on again. The keyboard
+isn't used. The battery protection (power off at empty), the battery log and the GPS's clock
+setting work as in the companion; Wi-Fi (sync, remote access, updates over Wi-Fi) is the
+companion's only, so go back to it over USB. MeshCore's `start ota` (a Wi-Fi hotspot) is off.
 
 <details>
 <summary><b>Board-specific CLI commands</b></summary>

@@ -28,5 +28,12 @@ extern TDeckGPS sensors;  // the T-Deck Plus's GPS (none on the original T-Deck:
   #endif
 #endif
 
+#if defined(DISPLAY_CLASS) && defined(VESPER_SERVER)
+  // the repeater and room server (MeshCore 1.19's screen task, src/helpers/ui/server; made in
+  // server/TDeckServer.cpp). The companion's UI is our own (src/companion_ui).
+  #include <helpers/ui/server/UITask.h>
+  extern UITask ui_task;
+#endif
+
 bool radio_init();
 mesh::LocalIdentity radio_new_identity();

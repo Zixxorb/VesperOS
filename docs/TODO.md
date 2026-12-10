@@ -94,6 +94,13 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
   Messages, Low power = Modes); the app's tabs. Later (not decided): the Back rows. (Switches
   and the T-Deck's name: done, below.)
+- **T-Deck repeater and room server, 2026-12-10 (built, not flashed; 1.19 tree only):**
+  `tdeck_repeater`, `tdeck_room_server` (tdeck/platformio.ini; CI packages tdeck-repeater.zip,
+  tdeck-room_server.zip). To try: flash the repeater (ENV=tdeck_repeater ./flash.sh, data saved
+  first); the same public key as the companion (identity shared); MeshCore's screen readable on
+  the 320x240 LCD, trackball click wakes it, hold powers off and on; config.meshcore.io over
+  USB; a login from the phone; then the companion back (its contacts and settings still there).
+  Not in tdeck-pm (no light sleep for them yet).
 - **T-Deck Battery Usage, 2026-12-10 (built, not flashed; 1.19 tree only):** Settings > Battery >
   Usage on the T-Deck too, from its own table of currents (ui_usage.inc), with GPS and Wi-Fi rows.
   The T-Deck's numbers are estimates: calibrate them with the USB power meter and the unplugged

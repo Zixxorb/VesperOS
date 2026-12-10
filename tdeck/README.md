@@ -8,6 +8,7 @@ The same companion firmware as the SF32 (src/companion_ui), on the LilyGo T-Deck
 
 ```
 ./build.sh            # PlatformIO (normal firmware: tdeck_companion)
+./build.sh -e tdeck_repeater      # MeshCore's repeater (or tdeck_room_server): ENV=tdeck_repeater ./flash.sh
 ./flash.sh            # saves the data partition first (what changed since the last copy: ~40 s), then flashes
 ```
 

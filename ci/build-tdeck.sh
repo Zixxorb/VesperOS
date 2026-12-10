@@ -2,7 +2,9 @@
 # Build Vesper for the LilyGo T-Deck / T-Deck Plus on a clean machine: GitHub Actions runs this
 # (.github/workflows/build.yml, release.yml), and it works the same locally.
 #
-#   ci/build-tdeck.sh   -> dist/tdeck.zip:
+#   ci/build-tdeck.sh   -> dist/tdeck.zip (the companion), dist/tdeck-repeater.zip and
+#                          dist/tdeck-room_server.zip (the same files, MeshCore's repeater and room
+#                          server: they share the companion's identity), each:
 #     tdeck-full.bin     everything up to the program (bootloader, partition table, boot_app0, the
 #                        program), one file to write at 0x0: a first install. The data partition
 #                        (identity, contacts, settings) is past its end, but NVS (the phone's
@@ -43,11 +45,14 @@ pio_py="$(dirname "$(readlink -f "$(command -v pio)")")/python"  # (PlatformIO's
 [ -x "$pio_py" ] || pio_py=python3
 core="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
 
-echo "== Build"
 # the build date shown in About: the commit's, so a rebuild of the same commit is the same
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
-pio run -d tdeck -e tdeck_companion
-out="tdeck/.pio/build/tdeck_companion"
+
+package() {  # env zip-name
+local env="$1" name="$2"
+echo "== Build $env"
+pio run -d tdeck -e "$env"
+out="tdeck/.pio/build/$env"
 
 # the same checks as tdeck/flash.sh: a LittleFS firmware (an older one would format the data and
 # make a new identity), and never the debug tools (screenshots, remote control over USB)
@@ -56,9 +61,9 @@ syms="$("$nm" "$out/firmware.elf")"
 grep -q tdeckStorageBegin <<<"$syms" || { echo "not a LittleFS firmware: refusing"; exit 1; }
 if grep -q tdeck_shot_poll <<<"$syms"; then echo "a debug build: refusing"; exit 1; fi
 
-echo "== Package"
-stage="dist/tdeck"
-rm -rf "$stage" dist/tdeck.zip
+echo "== Package $name.zip"
+stage="dist/$name"
+rm -rf "$stage" "dist/$name.zip"
 mkdir -p "$stage"
 # the layout PlatformIO's upload writes (pio run -t upload -v): bootloader 0x0, partitions 0x8000,
 # boot_app0 0xe000, the program 0x10000; dio / 80 MHz / 16 MB as it passes them
@@ -95,9 +100,14 @@ tc="$core/packages/toolchain-xtensa-esp32s3/share/licenses"
 for f in gcc/COPYING.RUNTIME gcc/COPYING3 gcc/COPYING3.LIB newlib/COPYING.NEWLIB; do
   if [ -f "$tc/$f" ]; then cp "$tc/$f" "$tl/toolchain-$(echo "$f" | tr '/' '-')"; fi
 done
-for d in tdeck/.pio/libdeps/tdeck_companion/*/; do
+for d in "tdeck/.pio/libdeps/$env"/*/; do
   copy_licenses "$(basename "$d" | tr ' ' '_')" "$d"
 done
 ls "$tl"
-(cd dist && python3 -m zipfile -c tdeck.zip tdeck && rm -rf tdeck)
-echo "dist/tdeck.zip"
+(cd dist && python3 -m zipfile -c "$name.zip" "$name" && rm -rf "$name")
+echo "dist/$name.zip"
+}
+
+package tdeck_companion tdeck
+package tdeck_repeater tdeck-repeater
+package tdeck_room_server tdeck-room_server

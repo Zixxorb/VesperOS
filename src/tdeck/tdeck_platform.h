@@ -20,6 +20,6 @@
 // internal RAM, 2026-12-01). The linker here can't place static data in PSRAM, so it's made
 // there at start-up (vesper.py builds MeshCore's main.cpp with that one line changed) and this
 // turns every use, MeshCore's "extern MyMesh the_mesh;" included, into the pointer.
-#if defined(__cplusplus) && defined(VESPER_TDECK)
+#if defined(__cplusplus) && defined(VESPER_TDECK) && !defined(VESPER_SERVER)  // (the repeater and room server: MeshCore's own)
 #define the_mesh (*the_mesh_p)
 #endif

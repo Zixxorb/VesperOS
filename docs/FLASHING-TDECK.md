@@ -28,6 +28,14 @@ Vesper keeps its data on LittleFS, in the partition stock MeshCore uses.
 
 Erasing makes a new node: a new identity, no contacts or channels.
 
+## Repeater and room server
+
+`tdeck-repeater.zip` and `tdeck-room_server.zip` hold the same files for MeshCore's repeater and
+room server: flash them the same way. They share the companion's identity and keep its data
+(contacts, channels, settings), so you can switch back to the companion with its
+`tdeck-update.bin`. Change the admin password ("password") after flashing: see the README's
+[Repeater and room server](../README.md#repeater-and-room-server).
+
 ## In the browser (Chrome or Edge, nothing to install)
 
 1. Open Espressif's web flasher: <https://espressif.github.io/esptool-js/>
