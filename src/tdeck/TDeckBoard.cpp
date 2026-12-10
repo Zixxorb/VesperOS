@@ -538,9 +538,10 @@ int TDeckBoard::chipTempC() {
   return t;
 }
 
-// ---- event log (Settings > Logs): the SF32's format and file, the last 40 (the SF32: 20) ----
+// ---- event log (Settings > Logs): the SF32's format and file, the last 20 as the SF32's (40 until
+// 2026-12-10: the user's choice to match; the microSD card's events.log keeps them all) ----
 #define LOG_FILE "/sf32_log"
-#define LOG_MAX  40
+#define LOG_MAX  20
 #define LOG_LINE 160
 #define LOG_SEP  '\x1f'
 

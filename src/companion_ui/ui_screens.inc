@@ -339,11 +339,7 @@ void UITask::closeAbout() {
 
 // ---- SF32: Settings > Logs (the board's event log, newest first) ----
 
-#ifdef VESPER_TDECK
-#define LOG_SHOW 40  // (the list's layer holds ~40 entries at the T-Deck's scale; 20 at the SF32's)
-#else
-#define LOG_SHOW 20
-#endif
+#define LOG_SHOW 20  // both boards (the user's choice, 2026-12-10: the T-Deck showed 40, its layer holds that many)
 class LogScreen : public UIScreen {
 public:
   LogScreen(UITask* task) : _task(task) {}

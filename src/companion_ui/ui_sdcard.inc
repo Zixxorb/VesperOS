@@ -218,7 +218,7 @@ static void sdWriteReadme() {
   if (sdcard::size(SD_README) > 0) return;
   static const char txt[] =
     "Vesper's folder on this card (VesperOS).\n\n"
-    "events.log   every event-log line (the device itself keeps the last 20; a T-Deck 40)\n"
+    "events.log   every event-log line (the device itself keeps the last 20)\n"
     "battery.csv  the battery once a minute: time, uptime, mV, %, USB, screen on\n"
     "lora.csv     LoRa networks the finder heard (Radio page > LoRa networks)\n"
     "backup/      a copy of the contacts, channels and settings each day, the last 7 days\n\n"
