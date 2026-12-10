@@ -226,7 +226,7 @@ clock moves each minute.
 
 ## Power and sleep
 
-- **Light sleep** (companion; Settings > Sleep, on by default): RT-Thread's power
+- **Light sleep** (companion; Settings > Battery > Sleep, on by default): RT-Thread's power
   manager (`CONFIG_BSP_USING_PM`) light-sleeps the chip whenever it's idle with the screen
   off (always-on counts as on), the audio off and the first minute after boot over. The
   policy is light sleep only (SF32Board.cpp overrides the SDK's weak `pm_policy[]`: the 52x
@@ -283,7 +283,7 @@ clock moves each minute.
   and i2c4 are empty. No vibration motor and no light sensor on this board.
 - **Logs**: `/sf32_boot` records why the board last stopped (power-off reason, reboot, or
   "running" left over = power lost or a reset; flashing looks like the latter). Events go to
-  `/sf32_log` (last 20, about 3 KB), shown in Settings > Logs. Each entry stores a snapshot
+  `/sf32_log` (last 20, about 3 KB), shown in Settings > System > Logs. Each entry stores a snapshot
   after a 0x1F byte: uptime, battery mV, USB/charge state, chip temperature, free heap and
   its low point, CPU MHz; starts add the power-on mode and PMU wake status.
 
@@ -296,7 +296,7 @@ clock moves each minute.
   as auth 0x09 (no MITM bit), so "connected" means encrypted with Secure Connections. A
   phone counts as connected only once paired, so the PIN stays on screen until then.
 - The BLE CCCD must stay unencrypted, or Android never enables notifications.
-- **PC link** (Settings > PC link; `SF32UsbInterface`): MeshCore's `<` / `>` framing over the console UART,
+- **PC link** (Settings > Connections > PC link; `SF32UsbInterface`): MeshCore's `<` / `>` framing over the console UART,
   alongside Bluetooth. It counts as connected only after a valid frame arrives (MeshCore's
   stock serial interface is always "connected", which would hide the BLE PIN); console logs
   are paused while connected, and it disconnects when USB power goes away.

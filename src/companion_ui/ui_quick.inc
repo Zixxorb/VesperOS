@@ -242,7 +242,7 @@ void UITask::quickTap(uint8_t t) {
       saveUIPrefs();
       showAlert(_ui_prefs.alerts == 2 ? "Quiet: no message alerts" : "Message alerts back on", 1200);
       break;
-    case QT_LOWPOWER:  // (as Settings > Power > Low power)
+    case QT_LOWPOWER:  // (as Settings > Modes > Low power)
       if (lowPower()) { if (_ui_prefs.low_power == 2) _lp_declined = true; setLowPower(0); }
       else setLowPower(1);
       break;
@@ -268,8 +268,9 @@ void UITask::quickHold(uint8_t t) {  // that setting's own page (Back: here agai
   switch (t) {
     case QT_LIGHT: openFlashlight(); return;
     case QT_BT: openMenu(MENU_BLUETOOTH); return;
-    case QT_SOUND: case QT_QUIET: openMenu(MENU_SOUND); return;
-    case QT_LOWPOWER: openMenu(MENU_G_POWER); return;  // (low power's rows: Settings > Power)
+    case QT_SOUND: openMenu(MENU_SOUND); return;
+    case QT_QUIET: openMenu(MENU_G_MSGS); return;  // (alerts, muted channels: Settings > Messages)
+    case QT_LOWPOWER: openMenu(MENU_G_MODES); return;  // (low power's rows: Settings > Modes)
     case QT_AOD: openMenu(MENU_DISPLAY); return;
 #ifdef VESPER_TDECK
     case QT_WIFI: openMenu(MENU_WIFI); return;

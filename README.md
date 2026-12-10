@@ -59,7 +59,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | Feature | What it does |
 |---|---|
 | **7 clock faces** | Color, Sun (sun and moon on the sky's arc), Starlit, Digital, Analog, Big, Info. Hold the clock to switch |
-| **microSD card** | Logs every event, the battery each minute and the LoRa networks heard; daily backup of contacts, channels and settings (never the private key). Settings > SD card |
+| **microSD card** | Logs every event, the battery each minute and the LoRa networks heard; daily backup of contacts, channels and settings (never the private key). Settings > System > SD card |
 | **Signal tools** | Signal tester, repeater **finder** (warmer/colder), 902-928 MHz **band scan**, **LoRa networks** nearby (Meshtastic, MeshCore, LoRaWAN) |
 | **Mesh at a glance** | Activity graph, heard nodes, **My Nodes**, one **card per node** (details, path-hash size, battery on request, ping a repeater) |
 | **Battery** | 48 h history graph, time left, what used it (Usage), low-battery protection |
@@ -283,7 +283,7 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 | **Hold** the clock | The clock face picker (a ring fills; at 0.6 s it opens with a pop) |
 | **Triple-press A** | Mesh SOS |
 
-Button **A** wakes a dark screen (taps too, with Settings > Screen > Display > **Tap to wake** on).
+Button **A** wakes a dark screen (taps too, with Settings > Display > **Tap to wake** on).
 Woken within 10 s, it comes back where it was; after that, on the clock. Long lists follow
 your finger and glide after a flick.
 
@@ -308,7 +308,7 @@ your finger and glide after a flick.
 | **Starlit** | Your Starlit, its needs and its line (mood, device state, today's finds). Stroke it, tap it, hold it to play; its menu has **Friends**. See [Starlits](#starlits) |
 | **Power** | Hold the icon for quick settings (Power: reboot / off) |
 
-Pages can be hidden in **Settings > Screen > Pages** (the clock always shows).
+Pages can be hidden in **Settings > Display > Pages** (the clock always shows).
 
 **Status icons**, left of the battery % on the clock and every page header, in one style:
 bolt (USB power), leaf (low power mode), moon (night: do not disturb), envelope (unread
@@ -322,30 +322,41 @@ space is short the bolt, leaf and moon come before the %, mail and Bluetooth aft
 <details>
 <summary><b>All the menus</b></summary>
 
-Settings has seven sections: **Screen**, **Sound**, **Power**, **Mesh**, **Starlit**, **Logs** and **SD card**. Swipe right (or Back) goes up one level, onto the row you came from.
+Settings has eleven groups, each one tap away (laid out like a Galaxy watch's, with the radio
+first as other mesh firmwares do): **Radio**, **Connections**, **Messages**, **Sound**,
+**Display**, **Clock**, **Modes**, **Battery**, **Safety**, **Extras** and **System**. A swipe
+right from the left edge (or Back) goes up one level, onto the row you came from.
 
-| Section | Menu | Contains |
+| Group | Row | Contains |
 |---|---|---|
-| **Screen** | **Theme** | Style (Normal / Glass), Color (each style keeps its own), Backdrop for Glass (Aurora / Dunes / Blend / None), Tilt light for Glass (a glint of light on the glass that follows how you tilt the board; on by default, uses the motion sensor only while the screen is on, off in low power mode), Battery (Color: red / yellow / green by charge, or Plain) |
-|  | **Display** | Brightness, timeout, always-on, tap to wake, rotation (Normal / Auto / Right / Flipped / Left) |
-|  | **Clock** | Face, zone, daylight saving (off/US/EU), 12/24 h, mesh time, reset clock |
-|  | **Pages** | Show or hide each home page; **Order**: tap a page to pick it up, then tap where it goes (the clock stays first), or reset the order |
-|  | **Night** | From, until, dim and how far, do not disturb |
-|  | **Motion** | Lift to wake, flip to quiet |
-| **Sound** | **Sound** | Volume, new-message alerts (all / direct / off), taps (click / pop / tick / thump / bubble / chirp / type / the theme's), **Theme** (Classic / Soft / Retro / Nature: all the sounds together), **Direct** and **Channel** message chimes (the theme's, or one of 10), **Events** (advert sent, phone connected or gone, charger in or out, low battery, bot replied, a Starlit visit; quiet in do not disturb), **Channels** (mute single channels) |
-| **Power** | **Battery** | Show (icon + % / % only), graph span (6/12/24/48 h), low alert (10/15/20/30 % / off), charge to (100/90/80 %), **Usage**: what used the battery since it was unplugged (screen, system, radio listening and sending, tap to wake, kept awake, Bluetooth) as shares, and the average draw. An estimate: time in each state times a typical current |
-|  | **Low power** | Mode on / off, and Auto at (off / 10 / 15 / 20 / 30 % battery): see [Battery and power](#battery-and-power) |
-|  | **Sleep** | Let the chip sleep with the screen off (on by default) |
-|  | **Reboot / off** | Reboot, power off |
-| **Mesh** | **Bluetooth** | On / off (remembered), **Pair phone** (the Status page shows the PIN and the time left; on the SF32 a new phone can pair only for 2 min after this, or in the first 5 min after start while none is paired, and one wrong PIN closes it; the T-Deck accepts a pairing whenever the PIN is right; the PIN is random at each restart unless a fixed one is set in the app), **Forget phones** |
-|  | **PC link** | The app protocol over the USB cable as well, for PC tools (off by default) |
+| **Radio** | **Edit radio** | Frequency, bandwidth, spreading factor, coding rate, power: review, then apply (also on the Radio page's menu) |
+|  | **RX gain** | Boost (hears weaker signals, a little more current) or Normal |
+|  | **Region** | The region your messages are scoped to (MeshCore's flood scopes; None by default): Find nearby, add by name |
 |  | **Adverts** | Nearby every 1/3/6/12 h, mesh every 12/24/48 h (both off by default), what the Advert page's hold sends |
 |  | **Resend** | Off / 1x / 2x / 3x (Off by default): a channel message that no repeater was heard passing on is sent again, the same packet, so repeaters that already passed it on drop it |
-|  | **Bot** | Auto-reply, to DMs, channels, daily max (5/10/20/50), repeat per sender (12 h / 24 h / 7 d), gap between replies (1/5/15 min) |
-|  | **SOS to** | The channel Mesh SOS goes to (#emergency by default) |
-| **Starlit** | **Starlit** | Random events (off / rare / normal / often), the free roll (when), seasons, the Journal, its sounds, reset (fresh needs, the same look) |
-| **Logs** | **Logs** | The last 20 events; tap one for a board snapshot |
-| **SD card** | **SD card** | The card's size and free space (or Retry), Logs on / off, Daily backup on / off, Back up now: see [microSD card](#everything-else) |
+| **Connections** | **Bluetooth** | On / off (remembered), **Pair phone** (the Status page shows the PIN and the time left; on the SF32 a new phone can pair only for 2 min after this, or in the first 5 min after start while none is paired, and one wrong PIN closes it; the T-Deck accepts a pairing whenever the PIN is right; the PIN is random at each restart unless a fixed one is set in the app), **Forget phones**, **Name** |
+|  | **Wi-Fi**, **GPS** | T-Deck only: see [tdeck/README.md](tdeck/README.md) |
+|  | **PC link** | The app protocol over the USB cable as well, for PC tools (off by default) |
+| **Messages** | **Alerts** | Which new messages chime and wake it: all / direct / off |
+|  | **Muted** | Mute single channels (no sound, wake or unread) |
+|  | **Spam filter** | Blocked senders, words, repeats, the hidden list |
+| **Sound** | **Sound** | Volume, **Theme** (Classic / Soft / Retro / Nature: all the sounds together), **Direct** and **Channel** message chimes (the theme's, or one of 10), **Events** (advert sent, phone connected or gone, charger in or out, low battery, bot replied, a Starlit visit; quiet in do not disturb), taps (click / pop / tick / thump / bubble / chirp / type / the theme's) |
+| **Display** | **Display** | Brightness, timeout, always-on (SF32), tap to wake, rotation (SF32: Normal / Auto / Right / Flipped / Left) |
+|  | **Theme** | Style (Normal / Glass), Color (each style keeps its own), Backdrop for Glass (Aurora / Dunes / Blend / Petals / Arcane / None), Tilt light for Glass (SF32: a glint of light on the glass that follows how you tilt the board; uses the motion sensor only while the screen is on, off in low power mode) |
+|  | **Pages** | Show or hide each home page; **Order**: tap a page to pick it up, then tap where it goes (the clock stays first), or reset the order |
+|  | **Motion** | SF32: lift to wake, flip to quiet |
+| **Clock** | **Clock** | Face, zone, daylight saving (off/US/EU), 12/24 h, mesh time, reset clock |
+| **Modes** | **Night** | From, until, dim and how far, do not disturb |
+|  | **Low power** | Mode on / off, and Auto at (off / 10 / 15 / 20 / 30 % battery): see [Battery and power](#battery-and-power) |
+| **Battery** | **Battery** | Show (icon + % / % only), graph span (6/12/24/48 h), low alert (10/15/20/30 % / off), charge to (100/90/80 %), **Usage**: what used the battery since it was unplugged (screen, system, radio listening and sending, tap to wake, kept awake, Bluetooth) as shares, and the average draw (an estimate: time in each state times a typical current), **Colors** (red / yellow / green by charge, or Plain), **Sleep** (let the chip sleep with the screen off; on by default) |
+| **Safety** | **SOS** | **SOS to**: the channel Mesh SOS goes to (#emergency by default); **3 presses: SOS** on / off |
+| **Extras** | **Bot** | Auto-reply, to DMs, channels, daily max (5/10/20/50), repeat per sender (12 h / 24 h / 7 d), gap between replies (1/5/15 min) |
+|  | **Starlit** | Random events (off / rare / normal / often), the free roll (when), seasons, the Journal, its sounds, reset (fresh needs, the same look) |
+| **System** | **SD card** | The card's size and free space (or Retry), Logs on / off, Daily backup on / off, Back up now: see [microSD card](#everything-else) |
+|  | **Storage** | T-Deck only: what the flash holds, RAM, old files |
+|  | **Logs** | The last 20 events; tap one for a board snapshot |
+|  | **Reboot / off** | Reboot, power off |
+|  | **About** | Version, board, credits |
 
 A page's swipe-up menu has that page's actions, and a "... menu" row for its settings
 (the same submenu as in Settings; Back returns to where you came from).
@@ -375,7 +386,7 @@ Click a feature to expand it.
   device: asleep at night, holding mail, and so on), and its line under it: its state or mood,
   then today's finds. It animates gently (about 12 frames a second).
 
-Switch by holding the clock, or Settings > Screen > Clock > Face (also via the clock page's menu > Clock menu).
+Switch by holding the clock, or Settings > Clock > Face (also via the clock page's menu > Clock menu).
 The time comes from the phone app when it connects; until then the clock shows `--:--`.
 
 </details>
@@ -383,7 +394,7 @@ The time comes from the phone app when it connects; until then the clock shows `
 <details>
 <summary><b>Time zone</b></summary>
 
-Settings > Screen > Clock > Zone: **-** / **+**, **Done** (button A: click = +1 h, double
+Settings > Clock > Zone: **-** / **+**, **Done** (button A: click = +1 h, double
 click = -1 h, long press = done). The phone can't set it: MeshCore's companion protocol only
 sends UTC. With **Daylight saving** set to US or EU, the zone is your standard time (e.g.
 UTC-5 for US Eastern) and summer time is added automatically. It's MeshCore's own
@@ -397,7 +408,7 @@ UTC-5 for US Eastern) and summer time is added automatically. It's MeshCore's ow
 While the clock isn't known (battery ran flat, battery switch, fresh flash), the times in
 received adverts set it once 3 different nodes agree within 5 minutes. The clock shows
 "(mesh)" after the date until the phone syncs. Only nodes already in your contacts count;
-outliers are ignored. **Reset clock** (Settings > Screen > Clock, tap twice) sets the clock back to
+outliers are ignored. **Reset clock** (Settings > Clock, tap twice) sets the clock back to
 "unknown", the way out of a wrong time ahead (MeshCore only moves the clock forward).
 
 </details>
@@ -408,15 +419,15 @@ outliers are ignored. **Reset clock** (Settings > Screen > Clock, tap twice) set
 <summary><b>Messages</b></summary>
 
 The device shows messages but doesn't send them: no typing or replies, by design. A new
-message that alerts (Settings > Sound > Alerts) shows a banner at the top for 6 s with the
+message that alerts (Settings > Messages > Alerts) shows a banner at the top for 6 s with the
 sender and the start of the text. Tap the envelope on the clock to read; swipe left for the
 next, right to go back. Messages count as read once the phone app downloads them, or when
-viewed on the device. **Do not disturb** (Settings > Screen > Night) keeps them silent and dark.
+viewed on the device. **Do not disturb** (Settings > Modes > Night) keeps them silent and dark.
 
 The ~120 most used emoji show in colour (the rest as a small block); curly quotes, dashes
 and accented letters show as their plain versions.
 
-**Muted channels** (Settings > Sound > Channels): a muted channel's messages make no sound,
+**Muted channels** (Settings > Messages > Muted): a muted channel's messages make no sound,
 don't light the screen and aren't kept as unread on the device; the phone still gets them.
 The app's own channel mute stays on the phone (MeshCore doesn't send it to the device), so
 mute a channel in both places. The list shows up to 19 channels.
@@ -428,7 +439,7 @@ mute a channel in both places. The list shows up to 19 channels.
 
 Triple-press button A, or swipe down and hold **SOS**. After a 5 s countdown with beeps (Cancel,
 or press A), it sends "SOS! I need help. Location: lat,lon. Battery N%." to the channel in
-Settings > Mesh > SOS to (default: **#emergency**, the shared hashtag channel, added to the channel
+Settings > Safety > SOS to (default: **#emergency**, the shared hashtag channel, added to the channel
 list when an SOS needs it; a chosen channel that has gone falls back to it), and repeats
 every 5 min, 6 times in all, until you **hold Stop** (a tap only reminds you, and button A
 doesn't stop it, so a stray press can't). It runs in the background: swipe away to read
@@ -444,7 +455,7 @@ out (MeshCore has no free packet), the screen says "SOS retrying" and it tries a
 
 > [!CAUTION]
 > An SOS is real: it goes out over the mesh to everyone on that channel (#emergency is
-> shared). To try it, set **Settings > Mesh > SOS to** a private channel of your own first.
+> shared). To try it, set **Settings > Safety > SOS to** a private channel of your own first.
 
 ### Starlits
 
@@ -503,7 +514,7 @@ and its build: about 345,000 different Starlits.
   bubble in Friends ("nudged" on its card), and when it moves up to 2-byte, today's finds say
   so ("upgraded to 2-byte: NAME").
 - **Gentle by design**: it never dies or nags. It's saved on the board and survives
-  reflashing. Sounds and Reset are in Settings > Starlit.
+  reflashing. Sounds and Reset are in Settings > Extras > Starlit.
 
 </details>
 
@@ -599,7 +610,7 @@ menu > Advert menu > **Hold** picks what its icon hold sends.
 
 With a microSD card in (FAT32 with an MBR partition table, as cards come from the shop; the
 SF32 also reads exFAT), Vesper keeps a folder **`vesper`** on it and touches nothing else. It
-never formats a card. Settings > SD card shows its size and free space; a card put in later
+never formats a card. Settings > System > SD card shows its size and free space; a card put in later
 is found when that page opens (or with Retry).
 
 - **Logs** (on by default): `events.log` has every event-log line (the board itself keeps the
@@ -624,7 +635,7 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
   scan (`meshcore://contact/add?...`).
 - **Flashlight** (quick settings: Light): the whole panel at full brightness, white or red (tap
   switches; red keeps night vision), 5 min unless touched.
-- **Rotation** (Settings > Screen > Display): Normal, Right, Flipped, Left, or **Auto** (the way
+- **Rotation** (Settings > Display): Normal, Right, Flipped, Left, or **Auto** (the way
   it's held, from the accelerometer; lying flat keeps the last). Touches turn with it.
 
 </details>
@@ -632,7 +643,7 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
 <details>
 <summary><b>Display, sound and motion options</b></summary>
 
-- **Glass style** (Settings > Screen > Theme): a wallpaper in the theme's colours (Aurora, Dunes or
+- **Glass style** (Settings > Display > Theme): a wallpaper in the theme's colours (Aurora, Dunes or
   Blend) or plain black (None), with cards as frosted panes and popups that blur what's
   behind them. It lights more of the screen than Normal, so it uses more power while the
   screen is on. The always-on clock stays on black. **Tilt light**: a glint on the glass
@@ -641,12 +652,12 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
   Rainbow (every page in its own hue), and ChattaMesh ([chattamesh.com](https://chattamesh.com)'s
   colours in full: navy background, periwinkle, gold and green; the navy lights the whole
   panel, so it uses a little more power with the screen on than the black-background themes).
-- **Tap to wake** (Settings > Screen > Display, Off by default): taps wake a dark screen. Off, the
+- **Tap to wake** (Settings > Display, Off by default): taps wake a dark screen. Off, the
   touch controller sleeps while the screen is dark and only button A wakes it: in a night
   test that cut the screen-off battery drain by about 60%.
 - **Always-on**: instead of going dark, the time, date and an unread envelope on black at
   6 % brightness, moved each minute (burn-in care).
-- **Night** (Settings > Screen > Night): a lower brightness between two hours and/or do not disturb
+- **Night** (Settings > Modes > Night): a lower brightness between two hours and/or do not disturb
   (silent, dark, and your Starlit sleeps). There's no light sensor for auto brightness.
 - **Timeout**: 15 s, 30 s, 1 min, 5 min, or never while on USB (then it dims after a minute).
 - **Sound** (Settings > Sound): volume off / low / medium / high, a sound theme (Classic, Soft,
@@ -661,7 +672,7 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
 <details>
 <summary><b>PC link (PC tools and observer, over USB)</b></summary>
 
-Settings > Mesh > PC link (off by default): the MeshCore app protocol over the USB serial port as
+Settings > Connections > PC link (off by default): the MeshCore app protocol over the USB serial port as
 well as Bluetooth, both at once. Use it with PC apps (meshcore-cli, the Python library) or
 as an **observer**: every packet heard is pushed raw with its SNR / RSSI
 (`PUSH_CODE_LOG_RX_DATA`), for logging or an MQTT bridge on the PC. 115200 baud on the
@@ -673,7 +684,7 @@ CH343 port; flashing still works. Nothing is written until an app sends a frame.
 <summary><b>Bot (optional)</b></summary>
 
 Off by default; hold the Bot page's icon to turn it on. It auto-replies to messages sent with
-**1-byte path hashes**, asking the sender to switch to 2-byte. Settings > Mesh > Bot (or the
+**1-byte path hashes**, asking the sender to switch to 2-byte. Settings > Extras > Bot (or the
 page's menu > Bot menu): **Auto-reply**, **To DMs**, and **Channels** (off / DM / post in
 the channel), and its limits: by default each sender gets it at most once a day (**Repeat**),
 at most one reply a minute (**Gap**) and 20 a day in all (**Daily max**); never to
@@ -698,11 +709,11 @@ The T-Display-SF32 (the T-Deck's: [tdeck/README.md](tdeck/README.md#power)).
   480 mAh battery (about 29 mV per hour overnight, roughly 16-17 mA, measured with Bluetooth
   off; a connected phone and a busy mesh add roughly 10 %). With regular use, about a day
   (a full charge lasted about 21 hours in real use, with the bot on). With the screen off,
-  the touch controller sleeps (unless Settings > Screen > Display > Tap to wake is on), the
+  the touch controller sleeps (unless Settings > Display > Tap to wake is on), the
   audio chip powers down and the main loop waits for something to happen (a packet, a touch,
   a button, Bluetooth) instead of checking 40 times a second; the LoRa radio keeps listening
   all the time (about 5 mA of that).
-- **Low power mode** (quick settings, or Settings > Power > Low power): for when only the mesh matters,
+- **Low power mode** (quick settings, or Settings > Modes > Low power): for when only the mesh matters,
   say someone lost. The clock page becomes a minimal one (dimmer time on black, "Low power"
   under the date) and a small green leaf shows in the status icons. It turns off tap and
   swipe sounds (message chimes stay), the auto-reply bot, the motion sensor (button A wakes
@@ -724,7 +735,7 @@ The T-Display-SF32 (the T-Deck's: [tdeck/README.md](tdeck/README.md#power)).
 - **Charge shown**: from the battery voltage, with 0 % at the power-off below. While charging (which lifts the voltage) it
   carries on from the reading before USB at the charger's pace, and shows 100 % only when
   the charger reports done.
-- **Warnings** (Settings > Power > Battery > Low alert): a popup at 20 % by default; at 10 % a
+- **Warnings** (Settings > Battery > Low alert): a popup at 20 % by default; at 10 % a
   second one wakes the screen (at 5 % when the first is set to 10 %).
 - **Protection**: on battery below 3.55 V for 30 s the board powers off (same threshold as
   LilyGo's factory firmware). Started again on battery before it's charged (the D key), it
@@ -786,7 +797,7 @@ Working: all three firmwares, Bluetooth pairing, touch UI, sleep, sound, motion,
 - **WiFi**: needs the T-SF32-Keyboard expansion's ESP32-C6 (per LilyGo).
 - Noise floor reads about -103 to -106 dBm vs -115 on a T1000-E nearby (broadband; a spur at
   912 MHz from the board's own clock).
-- **microSD on the SF32**: built in (Settings > SD card, SPI SD + FAT/exFAT) but not yet tried
+- **microSD on the SF32**: built in (Settings > System > SD card, SPI SD + FAT/exFAT) but not yet tried
   with a card in the board; the T-Deck's is tested.
 
 ## Development

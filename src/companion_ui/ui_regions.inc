@@ -1,5 +1,5 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
-// Regions (MeshCore's flood scopes), both boards: Settings > Mesh > Region.
+// Regions (MeshCore's flood scopes), both boards: Settings > Radio > Region.
 //
 // A region scopes flooded packets: repeaters set up for regions pass on a flood only when its
 // transport code matches a region they allow ("*" in a repeater's list: unscoped floods too). The
@@ -228,7 +228,7 @@ static void regionScanText(char* out, size_t n) {
   }
 }
 
-// ---- Settings > Mesh > Region ----
+// ---- Settings > Radio > Region ----
 void UITask::buildRegionMenu(MenuScreen& m) {
   regionsLoad();
   char v[40];

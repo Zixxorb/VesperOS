@@ -134,73 +134,105 @@ void UITask::openMenu(MenuKind kind) {
     setCurrScreen(menu);
     return;
   } else if (kind == MENU_SETTINGS) {
-    // a few sections, each one tap away (19 rows in one list took five screens of scrolling)
+    // Galaxy-style groups, one tap each (the user's choice, 2026-12-10, after comparing Wear OS,
+    // Galaxy, Meshtastic and other MeshCore firmwares): the radio first, as those do; then what
+    // reaches you, how it looks and sounds, the clock, modes, battery; System (and About) last
     m->begin("Settings");
-    // (the user's order, 2026-12-09: related things together; the device's purpose (Mesh) high;
-    // the radios together; storage together; Logs (diagnostic) and About last, as phones do)
-    m->add("Screen", ACT_G_SCREEN);   // theme, display, pages, night, motion
-    m->add("Sound", ACT_SOUND_MENU);  // volume, alerts, muted, theme, chimes, events, taps
-    m->add("Spam filter", ACT_SPAM_MENU, spam_filter.on() ? "On" : "Off");  // blocked senders, words, repeats (ui_spam_menu.inc)
-    m->add("Power", ACT_G_POWER);     // battery, low power, sleep, reboot / off
-    m->add("Clock", ACT_TIME_MENU);   // face, zone, DST, format, mesh time (was under Screen)
-    m->add("Mesh", ACT_G_MESH);       // region, PC link, adverts, resend, bot, SOS
-    // Bluetooth on its own (the user's call, 2026-12-03: under Mesh it was clunky); Wi-Fi beside it
-    m->add("Bluetooth", ACT_BT_MENU, isBluetoothEnabled() ? "On" : "Off");  // on / off, pair a phone, forget phones
-#ifdef VESPER_TDECK
-    m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet (ui_wifi.inc)
-    if (sensors.isGPSDetected()) m->add("GPS", ACT_GPS_MENU);  // the T-Deck Plus's (ui_gps.inc)
-#endif
-    m->add("Starlit", ACT_GAMES_MENU);
-    m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
-#ifdef VESPER_TDECK
-    m->add("Storage", ACT_STORAGE_MENU);  // what the flash holds, RAM, old files (ui_storage.inc)
-#endif
-    m->add("Logs", ACT_LOGS);
-    m->add("About", ACT_ABOUT);       // (Back from it: here again)
-  } else if (kind == MENU_G_SCREEN) {
-    m->begin("Screen");
-    m->add("Theme", ACT_THEME_MENU);
-    m->add("Display", ACT_DISPLAY_MENU);  // brightness, timeout, always-on, tap to wake, rotation
-    m->add("Pages", ACT_PAGES_MENU);  // which pages to show, their order
-    m->add("Night mode", ACT_NIGHT_MENU);  // hours, dim, do not disturb
-#ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
-    m->add("Motion", ACT_MOTION_MENU);
-#endif
-    m->add("Back", ACT_MENU_BACK);
-    m->setSelected(keep_sel);
-    setCurrScreen(menu);
-    return;
-  } else if (kind == MENU_G_POWER) {
-    m->begin("Power");
-    m->add("Battery", ACT_BATT_MENU);
-    // low power mode, right here (its own 2-row menu went 2026-12-09): on now, or by itself at a level
-    m->add("Low power", ACT_LOW_POWER, lowPower() ? "On" : "Off");
-    { int at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
-      if (at) sprintf(tmp, "%d%%", at); else strcpy(tmp, "Off");
-      m->add("Auto at", ACT_LP_AUTO, tmp); }  // on by itself at this battery level (off again on USB)
-    if (board.sleepSupported()) m->add("Sleep", ACT_POWER_SAVE, _ui_prefs.power_save ? "On" : "Off");
-    m->add("Reboot / off", ACT_POWER_OFF_MENU);
-    m->add("Back", ACT_MENU_BACK);
-    m->setSelected(keep_sel);
-    setCurrScreen(menu);
-    return;
-  } else if (kind == MENU_G_MESH) {
-    m->begin("Mesh");
+    static const struct { const char* label; uint8_t kind; } GROUPS[] = {
+      {"Radio", MENU_G_RADIO},         // edit radio, RX gain, region, adverts, resend
+      {"Connections", MENU_G_CONN},   // Bluetooth, Wi-Fi, GPS, PC link
+      {"Messages", MENU_G_MSGS},      // alerts, muted channels, spam filter
+      {"Sound", MENU_SOUND},          // volume, sound theme, chimes, events, taps
+      {"Display", MENU_DISPLAY},      // brightness, timeout, ..., theme, pages, motion
+      {"Clock", MENU_TIME},           // face, zone, DST, format, mesh time
+      {"Modes", MENU_G_MODES},        // night (dim, do not disturb), low power
+      {"Battery", MENU_BATTERY},      // icon, colors, graph, alert, charge, usage, sleep
+      {"Safety", MENU_G_SAFETY},      // SOS
+      {"Extras", MENU_G_EXTRAS},      // bot, Starlit
+      {"System", MENU_G_SYSTEM},      // SD card, storage, logs, reboot / off, about
+    };
+    _settings_n = 0;
+    for (const auto& g : GROUPS) {
+      _settings_rows[_settings_n++] = g.kind;
+      m->add(g.label, ACT_SETTINGS_ROW);
+    }
+  } else if (kind == MENU_G_RADIO) {  // Settings > Radio (was "Mesh")
+    m->begin("Radio");
+    m->add("Edit radio", ACT_RADIO_EDIT);  // frequency, bandwidth, SF, CR, power (also the Radio page's menu)
+    m->add("RX gain", ACT_RX_GAIN, rxBoost() ? "Boost" : "Normal");
     { const char* rg = regionInUse(); m->add("Region", ACT_REGION_MENU, rg[0] ? rg : "None"); }  // flood scope (ui_regions.inc)
-#if !defined(VESPER_TDECK) || !defined(TDECK_SHOT)  // (T-Deck debug builds: the port is the debug tools')
-    m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable (PC tools, observer)
-#endif
     m->add("Adverts", ACT_ADVERTS_MENU);  // scheduled adverts, what the Advert page's hold sends
     {
       static const char* const RESEND_NAMES[NUM_RESEND] = {"Off", "1x", "2x", "3x"};
       m->add("Resend", ACT_SET_RESEND, RESEND_NAMES[_ui_prefs.resend % NUM_RESEND]);  // channel messages no repeater passed on (ui_echo.inc)
     }
-    m->add("Bot", ACT_BOT_MENU);
-    {
-      ChannelDetails ch;
-      m->add("SOS to", ACT_SOS_CHAN, sosChannelName(_ui_prefs.sos_chan, ch));
-      m->add("3 presses: SOS", ACT_SOS_PRESS, _ui_prefs.sos_press ? "On" : "Off");  // (off: only the menus start one)
-    }
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_G_CONN) {
+    m->begin("Connections");
+    m->add("Bluetooth", ACT_BT_MENU, isBluetoothEnabled() ? "On" : "Off");  // on / off, pair a phone, forget phones, name
+#ifdef VESPER_TDECK
+    m->add("Wi-Fi", ACT_WIFI_MENU);   // the clock from the internet, remote access (ui_wifi.inc)
+    if (sensors.isGPSDetected()) m->add("GPS", ACT_GPS_MENU);  // the T-Deck Plus's (ui_gps.inc)
+#endif
+#if !defined(VESPER_TDECK) || !defined(TDECK_SHOT)  // (T-Deck debug builds: the port is the debug tools')
+    m->add("PC link", ACT_USB_APP, _ui_prefs.usb_app ? "On" : "Off");  // the app protocol over the USB cable
+#endif
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_G_MSGS) {
+    static const char* const ALERT_NAMES[] = {"All", "Direct", "Off"};
+    m->begin("Messages");
+    m->add("Alerts", ACT_SET_ALERTS, ALERT_NAMES[_ui_prefs.alerts % 3]);  // which messages chime and wake it
+    int muted = channel_mutes.count();
+    if (muted) snprintf(tmp, sizeof(tmp), "%d", muted); else strcpy(tmp, "None");
+    m->add("Muted", ACT_MUTE_MENU, tmp);  // muted channels: no sound, wake or unread
+    m->add("Spam filter", ACT_SPAM_MENU, spam_filter.on() ? "On" : "Off");  // blocked senders, words, repeats (ui_spam_menu.inc)
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_G_MODES) {
+    m->begin("Modes");
+    m->add("Night", ACT_NIGHT_MENU, (_ui_prefs.night_on || _ui_prefs.night_dnd) ? "On" : "Off");  // hours: dim, do not disturb
+    m->add("Low power", ACT_LOW_POWER, lowPower() ? "On" : "Off");
+    { int at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
+      if (at) sprintf(tmp, "%d%%", at); else strcpy(tmp, "Off");
+      m->add("Auto at", ACT_LP_AUTO, tmp); }  // on by itself at this battery level (off again on USB)
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_G_SAFETY) {
+    m->begin("Safety");
+    ChannelDetails ch;
+    m->add("SOS to", ACT_SOS_CHAN, sosChannelName(_ui_prefs.sos_chan, ch));
+    m->add("3 presses: SOS", ACT_SOS_PRESS, _ui_prefs.sos_press ? "On" : "Off");  // (off: only the menus start one)
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_G_EXTRAS) {
+    m->begin("Extras");
+    m->add("Bot", ACT_BOT_MENU, _ui_prefs.bot_on ? "On" : "Off");
+    m->add("Starlit", ACT_GAMES_MENU);
+    m->add("Back", ACT_MENU_BACK);
+    m->setSelected(keep_sel);
+    setCurrScreen(menu);
+    return;
+  } else if (kind == MENU_G_SYSTEM) {
+    m->begin("System");
+    m->add("SD card", ACT_SD_MENU);   // logs and daily backups on a microSD card (ui_sdcard.inc)
+#ifdef VESPER_TDECK
+    m->add("Storage", ACT_STORAGE_MENU);  // what the flash holds, RAM, old files (ui_storage.inc)
+#endif
+    m->add("Logs", ACT_LOGS);
+    m->add("Reboot / off", ACT_POWER_OFF_MENU);
+    m->add("About", ACT_ABOUT);       // (Back from it: here again)
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -216,14 +248,15 @@ void UITask::openMenu(MenuKind kind) {
       m->add("Tilt light", ACT_GLASS_LIGHT, _ui_prefs.glass_light ? "On" : "Off");  // a glint that follows the tilt
 #endif
     }
-    m->add("Battery", ACT_BATT_COLORS, _ui_prefs.batt_colors ? "Color" : "Plain");  // short: longer rows scroll
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
     return;
   } else if (kind == MENU_BATTERY) {
     m->begin("Battery");
-    addBatteryRows(*m);
+    addBatteryRows(*m);  // how it shows, graph, low alert, charge, usage
+    m->add("Colors", ACT_BATT_COLORS, _ui_prefs.batt_colors ? "Color" : "Plain");  // (was Theme > Battery)
+    if (board.sleepSupported()) m->add("Sleep", ACT_POWER_SAVE, _ui_prefs.power_save ? "On" : "Off");  // the chip, screen off
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
     setCurrScreen(menu);
@@ -242,6 +275,11 @@ void UITask::openMenu(MenuKind kind) {
     static const char* const ROT_NAMES[] = {"Normal", "Flipped", "Auto", "Right", "Left"};  // by stored value
 #ifndef VESPER_TDECK  // (the T-Deck's screen turns one way only)
     m->add("Rotation", ACT_ROTATION, ROT_NAMES[_ui_prefs.rotation % 5]);
+#endif
+    m->add("Theme", ACT_THEME_MENU);  // style, color, backdrop
+    m->add("Pages", ACT_PAGES_MENU);  // which pages to show, their order
+#ifndef VESPER_TDECK  // (the T-Deck has no motion sensor)
+    m->add("Motion", ACT_MOTION_MENU);  // lift to wake, flip to quiet
 #endif
     m->add("Back", ACT_MENU_BACK);
     m->setSelected(keep_sel);
@@ -299,14 +337,8 @@ void UITask::openMenu(MenuKind kind) {
   } else if (kind == MENU_SOUND) {
     static const char* const SOUND_NAMES[] = {"Off", "Low", "High", "Mid"};  // by stored value
     static const char* const TAP_NAMES[] = {"Off", "Click", "Pop", "Tick", "Thump", "Bubble", "Chirp", "Type", "Theme"};
-    static const char* const ALERT_NAMES[] = {"All", "Direct", "Off"};
-    m->begin("Sound");
+    m->begin("Sound");  // (which messages chime, muted channels: Settings > Messages)
     m->add("Volume", ACT_SET_SOUND, SOUND_NAMES[_ui_prefs.sound % 4]);
-    m->add("Alerts", ACT_SET_ALERTS, ALERT_NAMES[_ui_prefs.alerts % 3]);  // which messages chime
-    // (the user's order, 2026-12-09: what reaches you, then the chimes, touch feedback last)
-    int muted = channel_mutes.count();
-    if (muted) snprintf(tmp, sizeof(tmp), "%d", muted); else strcpy(tmp, "None");
-    m->add("Muted", ACT_MUTE_MENU, tmp);  // muted channels: no sound, wake or unread (was "Channels", beside "Channel")
     m->add("Theme", ACT_SND_THEME, SF32Sound::themeName(_snd_theme));  // all the sounds together (ui_sounds.inc)
     m->add("Direct", ACT_SND_DIRECT, SF32Sound::chimeName(_snd_direct));  // its chime ("Theme": the theme's)
     m->add("Channel", ACT_SND_CHANNEL, SF32Sound::chimeName(_snd_channel));
@@ -420,7 +452,7 @@ void UITask::openMenu(MenuKind kind) {
     if (_menu_return == msg_preview) {
       m->begin("Message");
       m->add("Mark all read", ACT_MSG_CLEAR);
-      m->add("Mute channels", ACT_MUTE_MENU);  // = Settings > Sound > Channels (the SF32 has no Messages page)
+      m->add("Mute channels", ACT_MUTE_MENU);  // = Settings > Messages > Muted (the SF32 has no Messages page)
       if (((MsgPreviewScreen*)msg_preview)->unreadCount()) m->add("Hide sender", ACT_SPAM_HIDE);  // this message's: Settings > Spam filter
     } else {
       ((HomeScreen*)home)->buildContextMenu(*m);
@@ -484,7 +516,7 @@ void UITask::screenOff() {
 void UITask::menuAction(uint8_t action) {
   HomeScreen* h = (HomeScreen*)home;
   if (spamAction(action)) return;  // Settings > Spam filter's own rows (first: they reuse list codes)
-  if (action >= ACT_CHAN_MUTE && action < ACT_CHAN_MUTE + _mute_n) {  // Settings > Sound > Channels
+  if (action >= ACT_CHAN_MUTE && action < ACT_CHAN_MUTE + _mute_n) {  // Settings > Messages > Muted
     ChannelDetails cd;
     if (the_mesh.getChannel(_mute_rows[action - ACT_CHAN_MUTE], cd) && cd.name[0]) channel_mutes.toggle(cd.channel);
     openMenu(MENU_MUTE);  // the new value
@@ -497,7 +529,7 @@ void UITask::menuAction(uint8_t action) {
     openMenu(MENU_PAGE_ORDER);
     return;
   }
-  if (action >= ACT_REGION_USE && action < ACT_REGION_USE + REGION_MAX) { regionAction(action); return; }  // Settings > Mesh > Region
+  if (action >= ACT_REGION_USE && action < ACT_REGION_USE + REGION_MAX) { regionAction(action); return; }  // Settings > Radio > Region
 #ifdef VESPER_TDECK
   if (action >= ACT_WIFI_SAVED && action < ACT_WIFI_FOUND + WIFI_FOUND_ROWS) { wifiAction(action); return; }  // Wi-Fi lists
 #endif
@@ -536,9 +568,11 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_ADVERTS_MENU: openMenu(MENU_ADVERTS); break;
     case ACT_BT_MENU: openMenu(MENU_BLUETOOTH); break;
-    case ACT_G_SCREEN: openMenu(MENU_G_SCREEN); break;
-    case ACT_G_POWER: openMenu(MENU_G_POWER); break;
-    case ACT_G_MESH: openMenu(MENU_G_MESH); break;
+    case ACT_SETTINGS_ROW: {  // Settings: the group on this row
+      int r = ((MenuScreen*)menu)->selected();
+      if (r >= 0 && r < _settings_n) openMenu((MenuKind)_settings_rows[r]);
+      break;
+    }
     case ACT_MUTE_MENU: openMenu(MENU_MUTE); break;
     case ACT_BATT_USE: openMenu(MENU_BATT_USE); break;
     case ACT_PAGE_ORDER_MENU: openMenu(MENU_PAGE_ORDER); break;
@@ -696,7 +730,11 @@ void UITask::menuAction(uint8_t action) {
       saveUIPrefs();
       openMenu(_menu_kind);
       break;
-    case ACT_RADIO_EDIT: openRadioEditor(); break;
+    case ACT_RADIO_EDIT:  // from Settings > Radio: done or discarded, back there (from the Radio page: the page)
+      _radio_from_settings = curr == menu && _menu_kind == MENU_G_RADIO;
+      if (_radio_from_settings) _menu_return_theme = _menu_return;
+      openRadioEditor();
+      break;
     case ACT_THEME: openTheme(); break;
     case ACT_THEME_MENU: openMenu(MENU_THEME); break;
     case ACT_THEME_BG:
@@ -733,8 +771,8 @@ void UITask::menuAction(uint8_t action) {
       saveUIPrefs();
       openMenu(_menu_kind);
       break;
-    case ACT_ABOUT:  // from Settings: Back comes here again (from a page menu: the page)
-      _about_to_settings = curr == menu && _menu_kind == MENU_SETTINGS;
+    case ACT_ABOUT:  // from Settings > System: Back comes here again (from a page menu: the page)
+      _about_to_settings = curr == menu && _menu_kind == MENU_G_SYSTEM;
       if (_about_to_settings) _menu_return_theme = _menu_return;
       openAbout();
       break;
@@ -848,7 +886,7 @@ void UITask::menuAction(uint8_t action) {
       bool on_emergency = cur < 0 || strcasecmp(ch.name, SOS_EMERGENCY_NAME) == 0;
       _ui_prefs.sos_chan = nextSosChannel(on_emergency ? SOS_CHAN_EMERGENCY : cur);
       saveUIPrefs();
-      openMenu(MENU_SETTINGS);
+      openMenu(_menu_kind);  // (Settings > Safety)
       break;
     }
     case ACT_SIG_TOGGLE:
@@ -912,7 +950,7 @@ void UITask::menuAction(uint8_t action) {
       }
       openMenu(_menu_kind);
       break;
-    case ACT_LP_MENU: openMenu(MENU_G_POWER); break;  // (low power's rows are in Settings > Power now)
+    case ACT_LP_MENU: openMenu(MENU_G_MODES); break;  // (low power's rows: Settings > Modes)
     case ACT_GAMES_MENU: openMenu(MENU_GAMES); break;
     case ACT_PET_SOUND:
       _ui_prefs.pet_sound = !_ui_prefs.pet_sound;

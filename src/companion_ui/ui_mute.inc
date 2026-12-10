@@ -1,5 +1,5 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
-// Muted channels (Settings > Sound > Channels): a message on a muted channel makes no sound,
+// Muted channels (Settings > Messages > Muted): a message on a muted channel makes no sound,
 // doesn't light the screen, shows no banner and isn't counted as unread on the board. The
 // phone still gets it. The phone app's own mute stays on the phone (the companion protocol
 // doesn't carry it), so the board keeps its own list in /sf32_mute.

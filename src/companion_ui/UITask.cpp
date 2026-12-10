@@ -153,7 +153,7 @@ public:
 #include "ui_battery.inc"  // battery history (Battery page graph)
 #include "ui_finds.inc"  // today's finds (Starlit page): counted from the mesh and the signal tools
 #include "ui_echo.inc"  // heard repeats of what we send, and resending (Settings > Resend)
-#include "ui_mute.inc"  // muted channels (Settings > Sound > Channels): no sound, wake or unread
+#include "ui_mute.inc"  // muted channels (Settings > Messages > Muted): no sound, wake or unread
 #include "ui_spam.inc"  // spam filter (Settings > Spam filter): blocked senders, words, repeats; what was hidden
 #include "ui_signal.inc"  // signal tester (Signal page)
 #include "ui_meshtime.inc"  // time from the mesh (adverts) while the clock is unknown
@@ -449,7 +449,7 @@ static uint32_t findsToday() {
 #include "ui_gps.inc"  // T-Deck Plus: the GPS's page and menu
 #include "ui_storage.inc"  // T-Deck: Settings > Storage
 #include "ui_wifi.inc"  // T-Deck: Settings > Wi-Fi (the clock from the internet), typing
-#include "ui_regions.inc"  // Settings > Mesh > Region: MeshCore's flood scopes (both boards)
+#include "ui_regions.inc"  // Settings > Radio > Region: MeshCore's flood scopes (both boards)
 #include "ui_spam_menu.inc"  // Settings > Spam filter: its menus, Hide sender (the rules: ui_spam.inc)
 #include "ui_tidy.inc"  // T-Deck: the data partition tidied (old contact files)
 #include "ui_lora.inc"  // LoRa networks (Radio page): which LoRa networks are on the air
@@ -647,7 +647,7 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
   // hops, as the preview shows them (path_len's top bits are the path-hash size: on a 2-byte-hash
   // mesh a 2-hop message showed "(66)"; MeshCore 1.19's fix to its UI, which ours came from)
   uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
-  // SF32: a muted channel (Settings > Sound > Channels): no sound, no wake, no banner, not unread
+  // SF32: a muted channel (Settings > Messages > Muted): no sound, no wake, no banner, not unread
   bool muted = channel_mutes.muted(channel_details.channel);
   bool was_on = _display != NULL && _display->isOn();  // (a wake for this message stays brief)
 #ifdef VESPER_TDECK
@@ -1246,7 +1246,7 @@ void UITask::loop() {
   #endif
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
     if (_ui_prefs.sos_press) openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first;
-    c = 0;                               // Settings > Mesh > "3 presses: SOS" turns it off)
+    c = 0;                               // Settings > Safety > "3 presses: SOS" turns it off)
   }
   #endif  
 #endif

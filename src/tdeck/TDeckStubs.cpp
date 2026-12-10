@@ -16,7 +16,7 @@ void SF32Motion::poll() {}
 bool SF32Motion::takePickup() { return false; }
 void SF32Motion::setActive(bool on) { _active = on; }
 
-// ---- the USB app link (Settings > Mesh > PC link) ----
+// ---- the USB app link (Settings > Connections > PC link) ----
 // The MeshCore app protocol over the USB serial port, beside Bluetooth (MultiSerialInterface sends
 // every frame to both), as the SF32's SF32UsbInterface.cpp: it only counts as connected once an
 // app has sent a frame (until USB power goes); until then nothing is written, so the port is just

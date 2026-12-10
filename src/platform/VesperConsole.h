@@ -1,6 +1,6 @@
 #pragma once
 // Console text (USB serial). On the T-Deck it pauses while a PC app talks the MeshCore protocol
-// over the same port (Settings > Mesh > PC link, TDeckStubs.cpp): a log line landing in the
+// over the same port (Settings > Connections > PC link, TDeckStubs.cpp): a log line landing in the
 // middle of an app's frame would break it. (Debug builds' tools use the port themselves, so PC
 // link is off there and these always print. The SF32 pauses its console its own way: log_pause.)
 #include <Arduino.h>

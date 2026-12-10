@@ -334,7 +334,7 @@ void UITask::openAbout() {
   setCurrScreen(about_screen);  // _menu_return still says where the menu was opened
 }
 void UITask::closeAbout() {
-  if (_about_to_settings) { _about_to_settings = false; closeToMenu(MENU_SETTINGS); return; }  // Settings > About
+  if (_about_to_settings) { _about_to_settings = false; closeToMenu(MENU_G_SYSTEM); return; }  // Settings > System > About
   UIScreen* back = _menu_return ? _menu_return : home;
   _menu_return = NULL;
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
@@ -574,7 +574,7 @@ void UITask::openLogs() {
   setCurrScreen(logs_screen);
 }
 void UITask::closeLogs() {  // Settings > Logs (or Spam filter > Hidden)
-  closeToMenu(((LogScreen*)logs_screen)->hiddenList() ? MENU_SPAM : MENU_SETTINGS);
+  closeToMenu(((LogScreen*)logs_screen)->hiddenList() ? MENU_SPAM : MENU_G_SYSTEM);  // (Settings > System > Logs)
 }
 void UITask::openHidden() {
   ((LogScreen*)logs_screen)->reloadHidden();

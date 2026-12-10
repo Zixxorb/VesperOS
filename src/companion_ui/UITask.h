@@ -100,7 +100,7 @@ struct SF32UIPrefs {
   uint8_t glass_light = 1;     // Glass: a glint of light that follows the board's tilt (motion sensor, screen on)
   uint8_t pet_sound = 1;       // the pet chirps when petted / played with (Settings > Games)
   uint8_t resend = 0;          // channel messages with no repeat heard: RESEND_TRIES index (0 off)
-  uint8_t sos_press = 1;       // a triple press of button A (the T-Deck's trackball) starts a Mesh SOS (Settings > Mesh)
+  uint8_t sos_press = 1;       // a triple press of button A (the T-Deck's trackball) starts a Mesh SOS (Settings > Safety)
 };
 // the settings file's older version (SFUK) is read by size: these must stay where they were
 static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && sizeof(SF32UIPrefs) == 56, "SF32UIPrefs layout");
@@ -202,6 +202,9 @@ class UITask : public AbstractUITask {
   bool backScreen();  // a screen a swipe right leaves (back): not the pages
   void backDrag();
   UIScreen* _menu_return_theme = NULL;
+  uint8_t _settings_rows[12];  // Settings: each row's group (MenuKind), ACT_SETTINGS_ROW
+  int _settings_n = 0;
+  bool _radio_from_settings = false;  // the radio editor opened from Settings > Radio: it goes back there
   bool _about_to_settings = false;  // About opened from Settings: closing it goes back there
   UIScreen* radio_review = NULL;
   unsigned long _display_off_at = 0;
@@ -275,9 +278,10 @@ public:
 
   // SF32: menus and settings
   enum MenuKind { MENU_POWER, MENU_PAGE, MENU_SETTINGS, MENU_TIME, MENU_NIGHT, MENU_SOUND, MENU_DISPLAY, MENU_MOTION, MENU_PAGES, MENU_ADVERTS, MENU_THEME, MENU_BATTERY, MENU_BOT, MENU_POWER_OFF, MENU_LOW_POWER, MENU_GAMES, MENU_MUTE, MENU_BATT_USE, MENU_PAGE_ORDER,
-                  MENU_G_SCREEN, MENU_G_POWER, MENU_G_MESH,  // Settings' sections
+                  MENU_G_RADIO,  // Settings > Radio
                   MENU_SDCARD, MENU_WIFI, MENU_WIFI_NETS, MENU_WIFI_SCAN,
-                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS, MENU_FACES };  // (the last two: the T-Deck's messaging, ui_messages.inc)
+                  MENU_MESSAGES, MENU_MSG_NEW, MENU_GPS, MENU_BLUETOOTH, MENU_STORAGE, MENU_REGION, MENU_JOURNAL, MENU_BOT_LIMITS, MENU_SPAM, MENU_SPAM_BLOCKS, MENU_SPAM_WORDS, MENU_FACES,
+                  MENU_G_CONN, MENU_G_MSGS, MENU_G_MODES, MENU_G_SAFETY, MENU_G_EXTRAS, MENU_G_SYSTEM };  // Settings' groups (2026-12-10)
   void openMenu(MenuKind kind);
   void closeMenu();
   void menuAction(uint8_t action);
@@ -379,7 +383,7 @@ private:
   MenuKind _menu_stack[6];
   int _menu_sel[6];
   int _menu_depth = 0;
-  uint8_t _mute_rows[24];               // Settings > Sound > Channels: each row's channel index (MAX_ITEMS)
+  uint8_t _mute_rows[24];               // Settings > Messages > Muted: each row's channel index (MAX_ITEMS)
   int _mute_n = 0;
   // sounds (ui_sounds.inc): theme, message chimes (0: the theme's), event sounds on
   uint8_t _snd_theme = 0, _snd_direct = 0, _snd_channel = 0, _snd_events = 1;
@@ -488,7 +492,7 @@ public:
   void onQueueSizeChanged(int offline_queue_size) override;
   void onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path_len, const uint8_t* path) override;
   void onControlDataRecv(const mesh::Packet* pkt) override;
-  // Settings > Mesh > Region (ui_regions.inc): MeshCore's flood scopes
+  // Settings > Radio > Region (ui_regions.inc): MeshCore's flood scopes
   void buildRegionMenu(MenuScreen& m);
   void buildSpamMenu(MenuScreen& m, uint8_t kind);  // Settings > Spam filter (ui_spam_menu.inc)
   bool spamAction(uint8_t act);

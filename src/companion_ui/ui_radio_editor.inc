@@ -375,6 +375,11 @@ void UITask::leaveRadioEditor() {  // swipe up/down on the overview
 }
 void UITask::discardRadio() {
   ((RadioEditScreen*)radio_edit)->load();
+  if (_radio_from_settings) {  // opened from Settings > Radio: back there
+    _radio_from_settings = false;
+    closeToMenu(MENU_G_RADIO);
+    return;
+  }
   ((HomeScreen*)home)->showRadio();
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
   setCurrScreen(home);
@@ -407,6 +412,6 @@ void UITask::applyRadio() {
   the_mesh.savePrefs();
   radio_driver.setParams(_node_prefs->freq, _node_prefs->bw, _node_prefs->sf, _node_prefs->cr);
   radio_driver.setTxPower(_node_prefs->tx_power_dbm);
-  discardRadio();  // back to the Radio page (nothing left to discard)
+  discardRadio();  // back to the Radio page or Settings > Radio (nothing left to discard)
   showAlert("Radio settings applied", 1500);
 }

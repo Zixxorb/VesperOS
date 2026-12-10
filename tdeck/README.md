@@ -23,7 +23,7 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
   (tap: on / off, hold: their page) for the light, Bluetooth, sound, Quiet, low power, Wi-Fi clock
   and GPS; Screen off, Power (reboot / off), SOS (hold; from the keys, Enter twice). The trackball
   moves a ring over them. Swipe up or Backspace closes it.
-- **Bluetooth**: Settings > Bluetooth (on / off, Pair phone, Forget phones). A new phone
+- **Bluetooth**: Settings > Connections > Bluetooth (on / off, Pair phone, Forget phones). A new phone
   can pair only while Pair phone's 2-minute window is open (or in the first 5 minutes after
   start-up while no phone is paired, as on the SF32); outside it the Bluetooth stack holds a
   random PIN nobody is shown, so even the right PIN fails. Phones already paired reconnect as
@@ -41,7 +41,7 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 Messaging without the phone, on the keyboard. The **Messages** page shows the four latest
 conversations (unread counts in colour); tap one to open it, press the trackball for all of them.
 Swipe up there for **New message** (a channel, a favourite (*) or a recently heard contact) and
-**All conversations**. (Hidden in Settings > Pages, it's still in every page's swipe-up menu.) In a conversation the keys type straight into the line at the bottom, **Enter** sends,
+**All conversations**. (Hidden in Settings > Display > Pages, it's still in every page's swipe-up menu.) In a conversation the keys type straight into the line at the bottom, **Enter** sends,
 **Backspace** deletes (on an empty line: back to the list), the trackball scrolls back through
 the history. From a new-message banner or the message view, **Enter** replies.
 
@@ -67,7 +67,7 @@ the history. From a new-message banner or the message view, **Enter** replies.
 - The other way can't be done: the app's link has no way to tell it "this node sent a message",
   only "a message came in", so messages sent from the T-Deck aren't in the app's history.
 
-## Regions (Settings > Mesh > Region)
+## Regions (Settings > Radio > Region)
 
 MeshCore's regions (flood scopes): repeaters set up for regions pass on a flood only when it's
 marked for a region they allow. **In use** is the node's default region (the one the phone app's
@@ -82,7 +82,7 @@ be worked out from its name. The same page is on the SF32 (without typing).
 
 The Plus's GPS is a u-blox MIA-M10Q (GPS, Galileo, BeiDou, GLONASS). Its page (the last one;
 not shown on a T-Deck without one) shows the fix, the satellites used and heard (received, not just expected), the strongest signal, the position and
-altitude, and when it last set the clock. Swipe up there, or Settings > GPS:
+altitude, and when it last set the clock. Swipe up there, or Settings > Connections > GPS:
 
 - **GPS** on / off. Off, the module is put in its backup sleep (it has no power switch: before
   this firmware it ran all the time). On, it runs at full power: its own power-save mode was tried
@@ -107,7 +107,7 @@ altitude, and when it last set the clock. Swipe up there, or Settings > GPS:
 - **Keyboard light**: Alt+B. (A setting for it was tried, 2026-11-29: this T-Deck's keyboard
   firmware ignores the brightness command, which only LilyGo's firmware from December 2024 has.)
 
-## Wi-Fi: the clock and time zone (Settings > Wi-Fi)
+## Wi-Fi: the clock and time zone (Settings > Connections > Wi-Fi)
 
 Wi-Fi is off except for a few seconds while it's used. It sets the clock from the internet:
 
@@ -125,7 +125,7 @@ Wi-Fi is off except for a few seconds while it's used. It sets the clock from th
 Saved networks and passwords are in `/sf32_wifi` on the device; they are not in the SD card's
 backups.
 
-## Remote access over Wi-Fi (Settings > Wi-Fi > Remote access)
+## Remote access over Wi-Fi (Settings > Connections > Wi-Fi > Remote access)
 
 For reaching the T-Deck from a PC on the same network when USB isn't available (a busy or
 flaky cable). Off unless switched on there, and never on after a restart. While it's on, the
@@ -162,14 +162,14 @@ card, backup, reboot.)
 ## microSD card
 
 **Optional**: nothing needs a card. Without one, the device keeps its own 20-line event log
-(Settings > Logs), and the coverage log stays off. With one: logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32
+(Settings > System > Logs), and the coverage log stays off. With one: logs and daily backups, as on the SF32 (main README, "microSD card"). The card must be FAT32
 with an MBR partition table: the T-Deck reads neither exFAT nor GPT. The daily backup runs only while
 the screen is off (it waits, and pauses if the screen comes on), so it never slows the screen;
 with the screen set never to go off, it waits until it does.
 
 ## Storage
 
-**Settings > Storage** shows what the 3.3 MB data partition holds (used, messages, contacts), the
+**Settings > System > Storage** shows what the 3.3 MB data partition holds (used, messages, contacts), the
 RAM free, and whether there's a card; the numbers are worked out in the background (LittleFS keeps
 no running total: counting takes ~4 s), so the page opens at once. **Old files** lists what an
 earlier firmware left (its message store, Lua apps, crash dump and so on: ~210 KB on this T-Deck);

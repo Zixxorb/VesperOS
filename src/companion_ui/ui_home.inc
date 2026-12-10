@@ -971,7 +971,7 @@ public:
         m.begin("Messages");
         m.add("New message", ACT_MSG_NEW);
         m.add("All conversations", ACT_MSGS);
-        m.add("Mute channels", ACT_MUTE_MENU);  // = Settings > Sound > Channels (was 5 steps deep)
+        m.add("Mute channels", ACT_MUTE_MENU);  // = Settings > Messages > Muted (was 5 steps deep)
         break;
       case HomePage::GPS_PAGE:
         _task->buildGpsMenu(m);  // (on / off, adverts)
@@ -980,7 +980,7 @@ public:
 #ifndef UI_NO_HIBERNATE
       case HomePage::SHUTDOWN:
         m.begin("Power");
-        m.add("Reboot / off", ACT_POWER_OFF_MENU);  // as Settings > Power and quick settings' power button
+        m.add("Reboot / off", ACT_POWER_OFF_MENU);  // as Settings > System and quick settings' power button
         break;
 #endif
       default:

@@ -83,6 +83,17 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   and during an SOS countdown (cancel, not Home). Galaxy layout (the user's choice): swipe up stays
   menu + Settings; pages don't wrap; swipe right on the clock = messages (SF32: unread, or "No new
   messages"; T-Deck: Messages). To try: both ends of the pages, a slow and a quick swipe right on the clock.
+- **Settings regrouped, 2026-12-10 (both boards, built, not flashed; 1.19 tree only):** after
+  comparing Galaxy / Pixel watches, Meshtastic (BaseUI, MUI), MeshCore UIs (stock, Ultra, Meck),
+  Flipper, Garmin: eleven groups, one tap each (the user's choices): Radio (Edit radio, RX gain,
+  Region, Adverts, Resend), Connections (Bluetooth, Wi-Fi, GPS, PC link), Messages (Alerts, Muted,
+  Spam filter), Sound, Display (+ Theme, Pages, Motion), Clock, Modes (Night, Low power),
+  Battery (+ Colors, Sleep), Safety (SOS), Extras (Bot, Starlit), System (SD card, Storage, Logs,
+  Reboot / off, About). The Vesper app's tabs follow (the board's list, same groups and order).
+  To try: every group opens and Back lands on its row; Edit radio from Settings > Radio returns
+  there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
+  Messages, Low power = Modes); the app's tabs. Later rounds (not decided): Back rows, switches
+  drawn for On/Off rows, the node name editable on the T-Deck.
 - **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
   from a conversation's Messages list looped into the conversation; a conversation kept the
   screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice
