@@ -92,8 +92,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Reboot / off, About). The Vesper app's tabs follow (the board's list, same groups and order).
   To try: every group opens and Back lands on its row; Edit radio from Settings > Radio returns
   there (saved and discarded); About and Logs return to System; Quick settings' holds (Quiet =
-  Messages, Low power = Modes); the app's tabs. Later rounds (not decided): Back rows, switches
-  drawn for On/Off rows, the node name editable on the T-Deck.
+  Messages, Low power = Modes); the app's tabs. Later (not decided): the Back rows. (Switches
+  and the T-Deck's name: done, below.)
 - **Switches, About, node name, 2026-12-10 (both boards, built, not flashed; 1.19 tree only):**
   on / off rows that flip on a tap are drawn as switches (the knob slides); rows that open a
   submenu keep On / Off as text (the user's choice). Settings > System > About is a menu: Name
@@ -103,6 +103,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   To try: a switch flipping (the slide, both themes and Glass), long labels beside a switch,
   muted channels and Pages as switches; the name typed (empty, a bad character, too long),
   then an advert carrying it; Device's two-line values; Storage's numbers against the phone app's.
+  The T-Deck's Bluetooth name ("MeshCore-" + the node's) is cut at 20 bytes now (MeshCore issue
+  1769: longer, phones listed it as "ESP32"): try a long name, then a restart and a phone scan.
 - **T-Deck navigation fixes, 2026-12-09 (built, not flashed; also in the frozen 1.18 tree):** Back
   from a conversation's Messages list looped into the conversation; a conversation kept the
   screen on forever (counted as typing); Backspace twice quickly = Home clock (the user's choice

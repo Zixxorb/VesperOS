@@ -138,7 +138,7 @@ void UITask::textDone(bool ok) {
       StrHelper::strncpy(_node_prefs->node_name, nm, sizeof(_node_prefs->node_name));
       the_mesh.savePrefs();
       board.logEvent("Name changed", NULL);
-      showAlert("Saved: others see it from your next advert", 2500);
+      showAlert("Saved: sent in your next advert", 2500);  // (the Bluetooth name: from the next start)
     }
   }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);

@@ -170,6 +170,16 @@ def generate_ble(src_file, out_dir, tx_task=False):
     the debug build's `blegap N`), and its frames to the phone sent by a task of their own
     (BLE_TX_TASK above), not from the main loop."""
     t = open(src_file).read()
+    # the name phones see: 20 bytes at most, cut on a character boundary. "MeshCore-" + a long node
+    # name (About > Name takes 31) didn't fit the advert: phones listed the board as "ESP32"
+    # (MeshCore issue 1769). The mesh name itself is untouched.
+    t = _once(t, '  sprintf(dev_name, "%s%s", prefix, name);\n',
+              '  sprintf(dev_name, "%s%s", prefix, name);\n'
+              '  if (strlen(dev_name) > 20) {  // (Vesper: the advert holds 20, MeshCore issue 1769)\n'
+              '    int k = 20;\n'
+              '    while (k > 0 && (dev_name[k] & 0xC0) == 0x80) k--;\n'
+              '    dev_name[k] = 0;\n'
+              '  }\n', "SerialBLEInterface.cpp name cap")
     if not tx_task:  # (the sender task: the debug build only until it's passed the phone test)
         t = _once(t, '#include "SerialBLEInterface.h"', '#include <helpers/esp32/SerialBLEInterface.h>', "SerialBLEInterface.cpp include")
         t = _once(t, "#define  BLE_WRITE_MIN_INTERVAL   60",
