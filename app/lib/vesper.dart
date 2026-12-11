@@ -163,6 +163,32 @@ class Vesper {
     if (int.tryParse(got) != want) throw VesperException('Mixed-up reply from the board: read again');
   }
 
+  // A setting as the board has it now (changed on the board itself meanwhile): its value, a
+  // text's text, a list's items. True if anything differs from what was shown.
+  Future<bool> refresh(Setting s) async {
+    final was = '${s.value}|${s.text}|${s.items.join('\u0001')}';
+    switch (s.type) {
+      case SettingType.toggle:
+      case SettingType.percent:
+      case SettingType.choice:
+        s.value = int.tryParse(await _cmd('get ${s.key}')) ?? s.value;
+        break;
+      case SettingType.text:
+        s.text = await _cmd('get ${s.key}');
+        s.value = s.text.length;
+        break;
+      case SettingType.list:
+        final f = (await _cmd('key ${s.index}')).split('|');
+        _checkEcho(f.first, s.index);
+        if (f.length >= 7) {
+          s.value = int.tryParse(f[5]) ?? s.value;
+          s.items = await _items(s.index, s.value);
+        }
+        break;
+    }
+    return was != '${s.value}|${s.text}|${s.items.join('\u0001')}';
+  }
+
   // A setting's value read again (another one changed it: Style picks which Color shows).
   Future<void> reloadValue(Setting s) async {
     s.value = int.tryParse(await _cmd('get ${s.key}')) ?? s.value;

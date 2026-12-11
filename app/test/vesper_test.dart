@@ -47,6 +47,7 @@ class FakeBoard extends VesperLink {
       values[p[1]] = int.parse(p[2]);
       return 'ok ${p[2]}';
     }
+    if (p[0] == 'get' && values.containsKey(p[1])) return '${values[p[1]]}';
     return 'err vesper: info, key, opt, get, set';
   }
 }
@@ -70,7 +71,20 @@ void main() {
     expect(s[3].valueLabel, 'On');
   });
 
-  test('changes a setting', () async {
+  test('reads a setting again after it was changed on the board', () async {
+    final board = FakeBoard();
+    final v = Vesper(board);
+    final s = await v.loadSettings(4);
+    expect(await v.refresh(s[2]), false); // unchanged
+    board.values['brightness'] = 40; // changed on the board itself
+    board.values['aod'] = 0;
+    expect(await v.refresh(s[2]), true);
+    expect(s[2].value, 40);
+    expect(await v.refresh(s[3]), true);
+    expect(s[3].valueLabel, 'Off');
+  });
+
+    test('changes a setting', () async {
     final board = FakeBoard();
     final v = Vesper(board);
     final s = await v.loadSettings(4);

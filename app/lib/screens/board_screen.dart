@@ -16,7 +16,7 @@ class BoardScreen extends StatefulWidget {
   State<BoardScreen> createState() => _BoardScreenState();
 }
 
-class _BoardScreenState extends State<BoardScreen> {
+class _BoardScreenState extends State<BoardScreen> with WidgetsBindingObserver {
   late final Vesper _vesper = Vesper(widget.link);
   String? _name;
   VesperInfo? _info;
@@ -26,6 +26,9 @@ class _BoardScreenState extends State<BoardScreen> {
   int _done = 0, _total = 0;
   final Set<String> _busy = {}; // settings being sent
   StreamSubscription<void>? _lost;
+  TabController? _tabs; // (its listener: the tab shown is read again)
+  List<String> _groups = const [];
+  bool _refreshing = false;
 
   @override
   void initState() {
@@ -33,13 +36,56 @@ class _BoardScreenState extends State<BoardScreen> {
     _lost = widget.link.onDisconnected.listen((_) {
       if (mounted) setState(() => _error = 'The board disconnected.');
     });
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _tabs?.removeListener(_tabChanged);
     _lost?.cancel();
     super.dispose();
+  }
+
+  // Back in the app (settings may have been changed on the board meanwhile): the tab shown, again
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshShown();
+  }
+
+  void _tabChanged() {
+    if (_tabs != null && !_tabs!.indexIsChanging) _refreshShown();
+  }
+
+  Future<void> _refreshShown() async {
+    final t = _tabs;
+    if (t == null || t.index >= _groups.length) return;
+    await _refreshGroup(_groups[t.index]);
+  }
+
+  // The settings of one tab as the board has them now: what was changed on the board itself shows
+  // (the board doesn't tell the app; the app asks when a tab comes up, the app comes back to the
+  // front, or the list is pulled down). A setting being sent is left alone.
+  Future<void> _refreshGroup(String group) async {
+    final settings = _settings;
+    if (settings == null || _refreshing || !widget.link.isOpen) return;
+    _refreshing = true;
+    var hours = false;
+    try {
+      for (final s in settings.where((s) => s.group == group)) {
+        if (_busy.contains(s.key)) continue;
+        final changed = await _vesper.refresh(s);
+        if (changed && s.key == 'format') hours = true; // the night hours' labels follow 12 / 24 h
+      }
+      if (hours) await _reloadHourOptions();
+      _battery = await widget.link.battery();
+    } catch (_) {
+      // (a missed reading: the next tab or pull reads again; a lost link shows its own banner)
+    } finally {
+      _refreshing = false;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _load() async {
@@ -140,9 +186,16 @@ class _BoardScreenState extends State<BoardScreen> {
         body: Center(child: _status(context)),
       );
     }
+    _groups = groups;
     return DefaultTabController(
       length: groups.length,
-      child: Scaffold(
+      child: Builder(builder: (context) {
+        final tabs = DefaultTabController.of(context);
+        if (!identical(tabs, _tabs)) {
+          _tabs?.removeListener(_tabChanged);
+          _tabs = tabs..addListener(_tabChanged);
+        }
+        return Scaffold(
         appBar: AppBar(
           title: title,
           actions: [
@@ -165,17 +218,23 @@ class _BoardScreenState extends State<BoardScreen> {
               child: TabBarView(
                 children: [
                   for (final g in groups)
-                    ListView(
-                      children: [
-                        for (final s in settings.where((s) => s.group == g)) _row(context, s),
-                      ],
+                    RefreshIndicator(
+                      // pull down: this tab read again from the board
+                      onRefresh: () => _refreshGroup(g),
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          for (final s in settings.where((s) => s.group == g)) _row(context, s),
+                        ],
+                      ),
                     ),
                 ],
               ),
             ),
           ],
         ),
-      ),
+        );
+      }),
     );
   }
 
