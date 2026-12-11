@@ -158,7 +158,20 @@ class VesperLink {
   Stream<Uint8List> get pushes => _pushes.stream;
 
   Future<void> open() async {
-    await UniversalBle.connect(deviceId, timeout: const Duration(seconds: 15));
+    // Android's GATT error 133 (a link the phone or the board still thinks is open, e.g. the app
+    // updated while connected: 2026-12-11) usually goes on a second try after a moment.
+    for (var tries = 1;; tries++) {
+      try {
+        await UniversalBle.connect(deviceId, timeout: const Duration(seconds: 15));
+        break;
+      } catch (e) {
+        if (tries >= 3 || !'$e'.contains('133')) rethrow;
+        try {
+          await UniversalBle.disconnect(deviceId);
+        } catch (_) {}
+        await Future<void>.delayed(Duration(milliseconds: 1500 * tries));
+      }
+    }
     _conn = UniversalBle.connectionStream(deviceId).listen((up) {
       if (!up) _lost();
     });
