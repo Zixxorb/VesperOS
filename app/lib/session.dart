@@ -16,6 +16,9 @@ const settingsGroups = [
   'Extras', 'System',
 ];
 
+// The groups that hold MeshCore's own settings (the radio, position, adding contacts)
+const meshGroups = ['Radio', 'Connections', 'Messages'];
+
 class BoardSession extends ChangeNotifier {
   final VesperLink link;
   final String fallbackName;
@@ -46,6 +49,7 @@ class BoardSession extends ChangeNotifier {
   List<String> get groups {
     final out = <String>[];
     final have = {for (final s in settings ?? <Setting>[]) s.group};
+    if (self != null) have.addAll(meshGroups); // (MeshCore's own rows: settings_screen.dart)
     for (final g in settingsGroups) {
       if (have.contains(g)) out.add(g);
     }
@@ -158,6 +162,41 @@ class BoardSession extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // ---- MeshCore's own settings (the node's, not Vesper's): sent, then SELF_INFO read again ----
+  Future<void> _mesh(Future<void> Function() f) async {
+    try {
+      await f();
+    } finally {
+      try {
+        self = await link.appStart();
+      } catch (_) {}
+      notifyListeners();
+    }
+  }
+
+  Future<void> setRadio({required int freqKhz, required int bwHz, required int sf, required int cr, required int txPower}) =>
+      _mesh(() async {
+        final me = self!;
+        if (freqKhz != me.freqKhz || bwHz != me.bwHz || sf != me.sf || cr != me.cr) {
+          await link.setRadio(freqKhz, bwHz, sf, cr, device?.repeat ?? 0);
+        }
+        if (txPower != me.txPower) await link.setTxPower(txPower);
+      });
+
+  Future<void> setPosition(int latE6, int lonE6) => _mesh(() => link.setPosition(latE6, lonE6));
+
+  Future<void> setOther({bool? autoAdd, bool? sharePosition}) => _mesh(() {
+        final me = self!;
+        return link.setOtherParams(
+          manualAddContacts: autoAdd == null ? me.manualAddContacts : (autoAdd ? me.manualAddContacts & ~1 : me.manualAddContacts | 1),
+          telemetryModes: me.telemetryModes,
+          advertLocPolicy: sharePosition == null ? me.advertLocPolicy : (sharePosition ? 1 : 0),
+          multiAcks: me.multiAcks,
+        );
+      });
+
+  Future<void> sendAdvert({required bool flood}) => link.sendAdvert(flood: flood);
 
   Future<void> _reloadValue(String key) async {
     for (final s in settings ?? <Setting>[]) {

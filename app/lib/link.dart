@@ -16,6 +16,11 @@ const nusTx = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // the board notifies
 
 // MeshCore companion protocol (examples/companion_radio/MyMesh.cpp)
 const cmdAppStart = 1;
+const cmdSendSelfAdvert = 7;
+const cmdSetRadioParams = 11;
+const cmdSetRadioTxPower = 12;
+const cmdSetAdvertLatLon = 14;
+const cmdSetOtherParams = 38;
 const cmdGetBattAndStorage = 20;
 const cmdDeviceQuery = 22;
 const cmdRunCliCommand = 66; // v14+ (MeshCore 1.18 and later)
@@ -37,7 +42,10 @@ class DeviceInfo {
   final int protocolVersion;
   final String firmwareVersion; // MeshCore's
   final String manufacturer;
-  DeviceInfo(this.protocolVersion, this.firmwareVersion, this.manufacturer);
+  final int maxContacts, maxChannels;
+  final int repeat; // client repeat on (1) / off (0): echoed when the radio is set (left out = off)
+  DeviceInfo(this.protocolVersion, this.firmwareVersion, this.manufacturer,
+      {this.maxContacts = 0, this.maxChannels = 0, this.repeat = 0});
 }
 
 class SelfInfo {
@@ -175,7 +183,11 @@ class VesperLink {
     final ver = r.length > 1 ? r[1] : 0;
     final manufacturer = r.length > 20 ? _cString(r, 20, 40) : '';
     final fw = r.length > 60 ? _cString(r, 60, 20) : '';
-    return DeviceInfo(ver, fw, manufacturer);
+    // (bytes 4-7 hold the board's PIN: never read here)
+    return DeviceInfo(ver, fw, manufacturer,
+        maxContacts: r.length > 2 ? r[2] * 2 : 0,
+        maxChannels: r.length > 3 ? r[3] : 0,
+        repeat: r.length > 80 ? r[80] : 0);
   }
 
   Future<SelfInfo> appStart() async {
@@ -206,6 +218,44 @@ class VesperLink {
     final r = await request([cmdGetBattAndStorage], {respBattAndStorage});
     final mv = r.length >= 3 ? ByteData.sublistView(r).getUint16(1, Endian.little) : 0;
     return Battery(mv);
+  }
+
+  // ---- MeshCore's node settings (docs/companion-protocol.md section 6) ----
+
+  // Frequency in kHz, bandwidth in Hz, SF 5-12, CR 5-8; [repeat] as the board has it (DEVICE_INFO).
+  Future<void> setRadio(int freqKhz, int bwHz, int sf, int cr, int repeat) async {
+    final b = ByteData(12)
+      ..setUint8(0, cmdSetRadioParams)
+      ..setUint32(1, freqKhz, Endian.little)
+      ..setUint32(5, bwHz, Endian.little)
+      ..setUint8(9, sf)
+      ..setUint8(10, cr)
+      ..setUint8(11, repeat);
+    await request(b.buffer.asUint8List(), {respOk});
+  }
+
+  Future<void> setTxPower(int dbm) async {
+    await request([cmdSetRadioTxPower, dbm & 0xFF], {respOk});
+  }
+
+  // An advert: to the nodes in range only, or [flood]: across the mesh.
+  Future<void> sendAdvert({bool flood = false}) async {
+    await request(flood ? [cmdSendSelfAdvert, 1] : [cmdSendSelfAdvert], {respOk});
+  }
+
+  // Millionths of a degree (0, 0: none).
+  Future<void> setPosition(int latE6, int lonE6) async {
+    final b = ByteData(9)
+      ..setUint8(0, cmdSetAdvertLatLon)
+      ..setInt32(1, latE6, Endian.little)
+      ..setInt32(5, lonE6, Endian.little);
+    await request(b.buffer.asUint8List(), {respOk});
+  }
+
+  // All four together (each is applied only if present: send them all, the others as they are).
+  Future<void> setOtherParams(
+      {required int manualAddContacts, required int telemetryModes, required int advertLocPolicy, required int multiAcks}) async {
+    await request([cmdSetOtherParams, manualAddContacts, telemetryModes, advertLocPolicy, multiAcks], {respOk});
   }
 
   // A MeshCore CLI command; the board's text reply.

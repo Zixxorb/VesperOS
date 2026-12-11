@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../session.dart';
 import '../vesper.dart';
+import 'radio_screen.dart';
 
 IconData groupIcon(String g) {
   switch (g) {
@@ -61,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
                       title: Text(g),
                       // what's in it, as Galaxy's Settings shows under each group
                       subtitle: Text(
-                        session.inGroup(g).map((s) => _short(s.label)).take(3).join(', '),
+                        [...?_meshLabels[g], ...session.inGroup(g).map((s) => _short(s.label))].take(3).join(', '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -74,6 +75,13 @@ class SettingsScreen extends StatelessWidget {
       },
     );
   }
+
+  // MeshCore's own rows in a group (SettingsGroupScreen._meshRows), named first under it
+  static const _meshLabels = {
+    'Radio': ['Radio', 'Send advert'],
+    'Connections': ['Position'],
+    'Messages': ['Adding contacts'],
+  };
 
   // a label without its explanation in brackets ("Region (empty: none)": "Region")
   static String _short(String label) {
@@ -110,7 +118,10 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
     super.dispose();
   }
 
-  Future<void> _refresh() => _s.refreshGroup(widget.group);
+  Future<void> _refresh() async {
+    if (meshGroups.contains(widget.group)) await _s.refreshSelf();
+    await _s.refreshGroup(widget.group);
+  }
 
   void _say(Setting s, Object e) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${s.label}: $e')));
@@ -147,13 +158,147 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
               onRefresh: _refresh,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: [for (final s in _s.inGroup(widget.group)) _row(context, s)],
+                children: [
+                  ..._meshRows(context),
+                  for (final s in _s.inGroup(widget.group)) _row(context, s),
+                ],
               ),
             ),
           ),
         ]),
       ),
     );
+  }
+
+  // MeshCore's own settings, first in their group (where the board has them: the radio under
+  // Radio, the position under Connections, adding contacts under Messages)
+  List<Widget> _meshRows(BuildContext context) {
+    final me = _s.self;
+    if (me == null) return const [];
+    final on = _s.link.isOpen;
+    Future<void> run(String what, Future<void> Function() f) async {
+      try {
+        await f();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what: $e')));
+      }
+    }
+
+    switch (widget.group) {
+      case 'Radio':
+        return [
+          ListTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Radio'),
+            subtitle: Text('${mhz(me.freqKhz)} MHz · ${khz(me.bwHz)} kHz · SF${me.sf} · CR${me.cr} · ${me.txPower} dBm'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: !on
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RadioScreen(session: _s))),
+          ),
+          ListTile(
+            leading: const Icon(Icons.campaign_outlined),
+            title: const Text('Send advert'),
+            subtitle: const Text('Let other nodes know this one is here'),
+            onTap: !on ? null : () => _advert(context, run),
+          ),
+        ];
+      case 'Connections':
+        final has = me.latE6 != 0 || me.lonE6 != 0;
+        return [
+          ListTile(
+            leading: const Icon(Icons.place_outlined),
+            title: const Text('Position'),
+            subtitle: Text(has ? 'Set' : 'Not set'), // (the numbers only inside: screenshots)
+            trailing: const Icon(Icons.edit),
+            onTap: !on ? null : () => _position(context, run),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.share_location_outlined),
+            title: const Text('Share position in adverts'),
+            value: me.advertLocPolicy != 0,
+            onChanged: !on ? null : (v) => run('Share position', () => _s.setOther(sharePosition: v)),
+          ),
+        ];
+      case 'Messages':
+        return [
+          SwitchListTile(
+            secondary: const Icon(Icons.person_add_alt),
+            title: const Text('Add new contacts automatically'),
+            subtitle: const Text('Off: nodes heard are offered, not added'),
+            value: me.manualAddContacts & 1 == 0,
+            onChanged: !on ? null : (v) => run('Add contacts', () => _s.setOther(autoAdd: v)),
+          ),
+        ];
+    }
+    return const [];
+  }
+
+  Future<void> _advert(BuildContext context, Future<void> Function(String, Future<void> Function()) run) async {
+    final flood = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.wifi_tethering),
+            title: const Text('Nearby'),
+            subtitle: const Text('Nodes in range only (zero hop)'),
+            onTap: () => Navigator.of(ctx).pop(false),
+          ),
+          ListTile(
+            leading: const Icon(Icons.public),
+            title: const Text('Whole mesh'),
+            subtitle: const Text('Passed on by repeaters (flood)'),
+            onTap: () => Navigator.of(ctx).pop(true),
+          ),
+        ]),
+      ),
+    );
+    if (flood == null) return;
+    await run('Advert', () => _s.sendAdvert(flood: flood));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(flood ? 'Advert sent to the mesh' : 'Advert sent nearby')));
+    }
+  }
+
+  Future<void> _position(BuildContext context, Future<void> Function(String, Future<void> Function()) run) async {
+    final me = _s.self!;
+    String deg(int e6) => (e6 / 1e6).toStringAsFixed(6);
+    final has = me.latE6 != 0 || me.lonE6 != 0;
+    final lat = TextEditingController(text: has ? deg(me.latE6) : '');
+    final lon = TextEditingController(text: has ? deg(me.lonE6) : '');
+    const kb = TextInputType.numberWithOptions(decimal: true, signed: true);
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Position'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: lat, keyboardType: kb, decoration: const InputDecoration(labelText: 'Latitude', hintText: '-90 to 90')),
+          TextField(controller: lon, keyboardType: kb, decoration: const InputDecoration(labelText: 'Longitude', hintText: '-180 to 180')),
+        ]),
+        actions: [
+          if (has) TextButton(onPressed: () => Navigator.of(ctx).pop('clear'), child: const Text('Clear')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop('save'), child: const Text('Save')),
+        ],
+      ),
+    );
+    final a = double.tryParse(lat.text.trim().replaceAll(',', '.'));
+    final o = double.tryParse(lon.text.trim().replaceAll(',', '.'));
+    lat.dispose();
+    lon.dispose();
+    if (r == 'clear') {
+      await run('Position', () => _s.setPosition(0, 0));
+    } else if (r == 'save') {
+      if (a == null || o == null || a.abs() > 90 || o.abs() > 180) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Position: latitude -90 to 90, longitude -180 to 180')));
+        }
+        return;
+      }
+      await run('Position', () => _s.setPosition((a * 1e6).round(), (o * 1e6).round()));
+    }
   }
 
   Widget _row(BuildContext context, Setting s) {
