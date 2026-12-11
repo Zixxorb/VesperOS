@@ -79,8 +79,11 @@ class BoardSession extends ChangeNotifier {
     try {
       device = await link.deviceQuery();
       self = await link.appStart();
+      // the chats first (what the user is waiting for; its progress shows on the dashboard and in
+      // Chats), then Vesper's settings. (Read after the settings, the sync had usually finished
+      // unseen by the time Chats was opened, 2026-12-11.)
       try {
-        await chats.openStore(self!); // (the chats kept on the phone show while the rest is read)
+        await chats.start(self!, device);
       } catch (_) {}
       final i = await vesper.info();
       if (i.api > Vesper.supportedApi) {
@@ -100,8 +103,6 @@ class BoardSession extends ChangeNotifier {
       error = '$e';
     }
     notifyListeners();
-    // then the chats (a plain MeshCore board, without Vesper's commands, still has them)
-    if (self != null && link.isOpen) unawaited(chats.start(self!, device));
   }
 
   // The board's own details again: name, radio, battery (the dashboard, coming back to it).

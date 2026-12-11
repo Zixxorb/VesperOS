@@ -4,6 +4,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
@@ -69,14 +71,48 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
     }
   }
 
-  // Android 13+ asks the user once a run (on connecting to a board); a no is kept quietly.
-  Future<void> askPermission() async {
-    if (!_android || _asked) return;
-    _asked = true;
+  // Android 13+: asked once a run (the first screen); a no is kept quietly. Settings > Messages
+  // shows whether they're allowed and opens Android's page for them.
+  bool? allowed; // null: not known yet
+
+  Future<bool> checkPermission() async {
+    if (!_android) return true;
     try {
-      await _plugin
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-          ?.requestNotificationsPermission();
+      allowed = await FlutterForegroundTask.checkNotificationPermission() == NotificationPermission.granted;
+    } catch (_) {
+      try {
+        allowed = await _plugin
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.areNotificationsEnabled();
+      } catch (_) {}
+    }
+    notifyListeners();
+    return allowed ?? false;
+  }
+
+  Future<void> askPermission({bool again = false}) async {
+    if (!_android || (_asked && !again)) return;
+    _asked = true;
+    if (await checkPermission()) return;
+    try {
+      // (the foreground service package's request: answers with the result, unlike a request
+      // made while another permission prompt was still open)
+      await FlutterForegroundTask.requestNotificationPermission();
+    } catch (_) {
+      try {
+        await _plugin
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.requestNotificationsPermission();
+      } catch (_) {}
+    }
+    await checkPermission();
+  }
+
+  // Android's notification page for this app (after a refusal Android won't ask again)
+  static const _system = MethodChannel('vesper/system');
+  Future<void> openSettings() async {
+    try {
+      await _system.invokeMethod('openNotificationSettings');
     } catch (_) {}
   }
 

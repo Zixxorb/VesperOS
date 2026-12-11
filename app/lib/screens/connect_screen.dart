@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../link.dart';
+import '../notifications.dart';
 import 'home_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -51,6 +52,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
     });
     try {
       await UniversalBle.requestPermissions();
+      // (asked here, on the first screen: asked later it could meet the pairing prompt and be lost)
+      await Notifications.instance.askPermission();
       final state = await UniversalBle.getBluetoothAvailabilityState();
       if (state == AvailabilityState.poweredOff) {
         setState(() => _error = 'Bluetooth is off on this phone.');

@@ -88,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               IconButton(tooltip: 'Read again', icon: const Icon(Icons.refresh), onPressed: _s.load),
             ],
+            bottom: _syncBar(context),
           ),
           body: RefreshIndicator(
             onRefresh: _s.refreshSelf,
@@ -145,6 +146,31 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+
+  // What's being read from the board, under the title: the chats (contacts, channels, messages),
+  // then Vesper's settings. Nothing when it's all read.
+  PreferredSizeWidget? _syncBar(BuildContext context) {
+    final c = _s.chats;
+    String? label;
+    double? value;
+    if (c.syncLabel != null) {
+      label = c.syncLabel;
+      value = c.syncFraction;
+    } else if (_s.settings == null && _s.error == null && !_s.lost) {
+      label = _s.total > 0 ? 'Settings ${_s.done} / ${_s.total}' : 'Connecting…';
+      value = _s.total > 0 ? _s.done / _s.total : null;
+    }
+    if (label == null) return null;
+    final theme = Theme.of(context);
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(26),
+      child: Column(children: [
+        Text('Syncing: $label', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        LinearProgressIndicator(value: value),
+      ]),
     );
   }
 

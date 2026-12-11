@@ -1,5 +1,7 @@
 // Settings: the board's groups (as on the board itself), each opening its own page.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications.dart';
@@ -120,6 +122,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
   }
 
   Future<void> _refresh() async {
+    if (widget.group == 'Messages') unawaited(Notifications.instance.checkPermission());
     if (meshGroups.contains(widget.group)) await _s.refreshSelf();
     await _s.refreshGroup(widget.group);
   }
@@ -246,6 +249,16 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
         );
     return [
       sub('On this phone'),
+      if (n.allowed == false)
+        ListTile(
+          leading: Icon(Icons.notifications_off_outlined, color: Theme.of(context).colorScheme.error),
+          title: const Text('Notifications are off for this app'),
+          subtitle: const Text('Tap to allow them (needed to stay connected in the background too)'),
+          onTap: () async {
+            await n.askPermission(again: true);
+            if (n.allowed == false) await n.openSettings(); // (refused before: Android's own page)
+          },
+        ),
       SwitchListTile(
         secondary: const Icon(Icons.notifications_outlined),
         title: const Text('Notify: direct messages'),
