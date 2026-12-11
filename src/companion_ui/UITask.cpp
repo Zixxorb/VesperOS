@@ -1261,6 +1261,15 @@ void UITask::loop() {
     if (_display != NULL && _display->isOn() && touch_input.backEdgeStart()) goBack();
     rotaryEv = RotaryInputEvent::None;
   }
+  // Messages that go back to the clock (opened by a swipe right on it): a swipe left anywhere goes
+  // back, the clock sliding in from the right, as Galaxy's notifications (the user, 2026-12-11).
+  // The edge back swipe, Back and Backspace still work too.
+  if (rotaryEv == RotaryInputEvent::Next && curr == menu && _menu_kind == MENU_MESSAGES && _menu_depth == 0 &&
+      (_menu_return == home || _menu_return == NULL) && ((HomeScreen*)home)->onClockPage() && _display != NULL && _display->isOn()) {
+    goBack();  // (its swish already played: the swipe's touch feedback came first, still on Messages)
+    ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
+    rotaryEv = RotaryInputEvent::None;
+  }
   if (rotaryEv == RotaryInputEvent::Next && curr == msg_preview && _display != NULL && _display->isOn()) {
     c = KEY_NEXT;  // SF32: in the messages, swipe left = the next one
   }
