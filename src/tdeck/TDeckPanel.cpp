@@ -530,8 +530,15 @@ extern "C" void tdeck_panel_prep_wait() {
 #endif
   }
 }
+static void tx_idle();
 static void draw_rect_async(const char* pixels, int x1, int y1, int x2, int y2) {
   if (!s_tx) { draw_rect(pixels, x1, y1, x2, y2); return; }  // (no task: as before)
+  // A slide's strip (tdeck_panel_reveal on): sent here and now, not handed to core 0. Handed over,
+  // it went out after the slide had turned reveal off again, so draw_rect put the scroll back to 0
+  // and the panel showed its memory unscrolled (the incoming columns at the wrong edge) until the
+  // next step: a flicker each step, and a doubled screen while a slow drag paused (2026-12-10).
+  // Its timing matters too: written in the gap SF32Display::slideTo waited for.
+  if (s_reveal) { tx_idle(); draw_rect(pixels, x1, y1, x2, y2); return; }
   s_tx_px = pixels;
   s_tx_busy = true;
   xSemaphoreGive(s_tx_go);
