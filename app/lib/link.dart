@@ -1,13 +1,16 @@
 // The Bluetooth link to a Vesper board: MeshCore's companion protocol over the Nordic UART
 // service (one write = one frame to the board, one notification = one frame back).
 //
-// The Vesper app only asks the board things (device info, battery, and the "vesper ..." CLI
-// commands). It never syncs messages: those stay on the board for the official MeshCore app.
+// The app asks the board things (device info, battery, the "vesper ..." CLI commands) and runs
+// the chats: it syncs the board's waiting messages, reads contacts and channels, and sends text
+// (only when the user presses Send). One command is in flight at a time (the board drops frames
+// when flooded); pushes (0x80 and up) come out on [VesperLink.pushes].
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:universal_ble/universal_ble.dart';
 
 const nusService = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
@@ -16,20 +19,53 @@ const nusTx = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // the board notifies
 
 // MeshCore companion protocol (examples/companion_radio/MyMesh.cpp)
 const cmdAppStart = 1;
+const cmdSendTxtMsg = 2;
+const cmdSendChannelTxtMsg = 3;
+const cmdGetContacts = 4;
+const cmdSetDeviceTime = 6;
 const cmdSendSelfAdvert = 7;
+const cmdSyncNextMessage = 10;
 const cmdSetRadioParams = 11;
 const cmdSetRadioTxPower = 12;
+const cmdResetPath = 13;
 const cmdSetAdvertLatLon = 14;
+const cmdGetContactByKey = 30;
+const cmdGetChannel = 31;
 const cmdSetOtherParams = 38;
 const cmdGetBattAndStorage = 20;
 const cmdDeviceQuery = 22;
 const cmdRunCliCommand = 66; // v14+ (MeshCore 1.18 and later)
 const respOk = 0;
 const respErr = 1;
+const respContactsStart = 2;
+const respContact = 3;
+const respEndOfContacts = 4;
 const respSelfInfo = 5;
+const respSent = 6;
+const respContactMsgRecv = 7;
+const respChannelMsgRecv = 8;
+const respNoMoreMessages = 10;
 const respBattAndStorage = 12;
 const respDeviceInfo = 13;
+const respContactMsgRecvV3 = 16;
+const respChannelMsgRecvV3 = 17;
+const respChannelInfo = 18;
+const respChannelDataRecv = 27;
 const respCliReply = 29;
+const pushAdvert = 0x80; // [pubkey]: a contact in the table advertised (or was just auto-added)
+const pushPathUpdated = 0x81; // [pubkey]
+const pushSendConfirmed = 0x82; // [ack 4][round trip ms 4]
+const pushMsgWaiting = 0x83;
+const pushNewAdvert = 0x8A; // a full contact record: heard, not stored
+const pushContactDeleted = 0x8F; // [pubkey]: the oldest was overwritten
+
+const errIllegalArg = 6;
+
+// The replies SYNC_NEXT_MESSAGE can give (one queued frame, or none left)
+const syncReplies = {
+  respContactMsgRecv, respChannelMsgRecv, respContactMsgRecvV3, respChannelMsgRecvV3, respChannelDataRecv,
+  respNoMoreMessages,
+};
 
 class LinkException implements Exception {
   final String message;
@@ -73,6 +109,23 @@ class SelfInfo {
   double get bwKhz => bwHz / 1000.0;
 }
 
+// SEND_TXT_MSG's reply: how it went out, the ack to look for, the board's time estimate.
+class SentInfo {
+  final bool flood;
+  final int expectedAck; // uint32 (0: none expected)
+  final int timeoutMs;
+  SentInfo(this.flood, this.expectedAck, this.timeoutMs);
+}
+
+// GET_CONTACTS: the board's total (all contacts, not only the changed ones), the records, and the
+// newest lastmod among them (0: none sent).
+class ContactsReply {
+  final int total;
+  final List<Uint8List> records;
+  final int mostRecentLastmod;
+  ContactsReply(this.total, this.records, this.mostRecentLastmod);
+}
+
 class Battery {
   final int millivolts;
   Battery(this.millivolts);
@@ -90,16 +143,19 @@ class VesperLink {
   final String deviceId;
   StreamSubscription<Uint8List>? _notes;
   StreamSubscription<bool>? _conn;
-  Completer<Uint8List>? _waiting;
-  Set<int> _waitingFor = {};
+  _Waiter? _waiting;
   Future<void> _queue = Future.value(); // one request at a time
   final _disconnected = StreamController<void>.broadcast();
+  final _pushes = StreamController<Uint8List>.broadcast();
   bool _open = false;
 
   VesperLink(this.deviceId);
 
   Stream<void> get onDisconnected => _disconnected.stream;
   bool get isOpen => _open;
+
+  // The board's unsolicited frames (0x80 and up), as they come.
+  Stream<Uint8List> get pushes => _pushes.stream;
 
   Future<void> open() async {
     await UniversalBle.connect(deviceId, timeout: const Duration(seconds: 15));
@@ -137,40 +193,59 @@ class VesperLink {
   void _lost() {
     if (!_open) return;
     _open = false;
-    _waiting?.completeError(LinkException('The board disconnected'));
+    _waiting?.fail(LinkException('The board disconnected'));
     _waiting = null;
     _disconnected.add(null);
   }
 
   void _onFrame(Uint8List f) {
     if (f.isEmpty) return;
-    // pushes (0x80 and up: new message waiting, adverts heard, ...) aren't ours to handle
-    if (f[0] >= 0x80) return;
-    final w = _waiting;
-    if (w != null && (_waitingFor.contains(f[0]) || f[0] == respErr)) {
-      _waiting = null;
-      w.complete(f);
+    if (f[0] >= 0x80) {
+      _pushes.add(f); // (a new message waiting, an ack, an advert heard, ...)
+      return;
     }
+    final w = _waiting;
+    if (w != null && w.take(f)) _waiting = null;
   }
 
+  // A frame from the board as if it came over the air (tests).
+  @visibleForTesting
+  void injectFrame(Uint8List f) => _onFrame(f);
+
+  // Writes one frame to the board (tests replace this to answer as a board would).
+  @visibleForTesting
+  Future<void> writeFrame(Uint8List frame) => UniversalBle.write(deviceId, nusService, nusRx, frame);
+
+  @visibleForTesting
+  set openForTest(bool v) => _open = v;
+
   // Sends a frame and waits for the reply with one of [expect] (or an error frame).
-  Future<Uint8List> request(List<int> frame, Set<int> expect,
-      {Duration timeout = const Duration(seconds: 6)}) {
+  Future<Uint8List> request(List<int> frame, Set<int> expect, {Duration timeout = const Duration(seconds: 6)}) async {
+    final frames = await exchange(frame, (f) => expect.contains(f[0]) ? true : null,
+        idleTimeout: timeout, okErr: expect.contains(respErr));
+    return frames.last;
+  }
+
+  // Sends a frame and collects the replies until [accept] says done: it returns true (the last
+  // one), false (keep it, more to come) or null (not ours: left alone). An error frame ends it
+  // (thrown, unless [okErr]). The queue stays held until the end so no other command cuts in
+  // (APP_START would stop a contacts listing half way). [idleTimeout] counts from the last frame.
+  Future<List<Uint8List>> exchange(List<int> frame, bool? Function(Uint8List f) accept,
+      {Duration idleTimeout = const Duration(seconds: 6), bool okErr = false}) {
     final run = _queue.then((_) async {
       if (!_open) throw LinkException('Not connected');
-      final c = Completer<Uint8List>();
-      _waiting = c;
-      _waitingFor = expect;
-      await UniversalBle.write(deviceId, nusService, nusRx, Uint8List.fromList(frame));
+      final w = _Waiter(accept, idleTimeout);
+      _waiting = w;
       try {
-        final r = await c.future.timeout(timeout);
-        if (r[0] == respErr && !expect.contains(respErr)) {
-          throw LinkException('The board refused the command (error ${r.length > 1 ? r[1] : '?'})');
+        await writeFrame(Uint8List.fromList(frame));
+        final r = await w.done.future;
+        if (r.last[0] == respErr && !okErr) {
+          throw LinkException('The board refused the command (error ${r.last.length > 1 ? r.last[1] : '?'})');
         }
         return r;
-      } on TimeoutException {
-        if (identical(_waiting, c)) _waiting = null;
-        throw LinkException('No answer from the board');
+      } finally {
+        w.stop();
+        if (identical(_waiting, w)) _waiting = null;
       }
     });
     _queue = run.then((_) {}, onError: (_) {});
@@ -258,9 +333,130 @@ class VesperLink {
     await request([cmdSetOtherParams, manualAddContacts, telemetryModes, advertLocPolicy, multiAcks], {respOk});
   }
 
+  // ---- Chats (docs/companion-protocol.md sections 7-9) ----
+
+  // The board's clock; one earlier than the board's own is refused (ERR 6: it never goes back), fine.
+  Future<void> setDeviceTime(int unixSeconds) async {
+    final b = ByteData(5)
+      ..setUint8(0, cmdSetDeviceTime)
+      ..setUint32(1, unixSeconds, Endian.little);
+    final r = await request(b.buffer.asUint8List(), {respOk, respErr});
+    if (r[0] == respErr && (r.length < 2 || r[1] != errIllegalArg)) {
+      throw LinkException('The board refused the time (error ${r.length > 1 ? r[1] : '?'})');
+    }
+  }
+
+  // The contacts changed since [since] (the board's lastmod clock; 0: all). Other pushes may come
+  // in between; each record waits up to 6 s (350 contacts take about 20 s on the SF32).
+  Future<ContactsReply> getContacts({int since = 0}) async {
+    final b = ByteData(since > 0 ? 5 : 1)..setUint8(0, cmdGetContacts);
+    if (since > 0) b.setUint32(1, since, Endian.little);
+    final frames = await exchange(b.buffer.asUint8List(), (f) {
+      switch (f[0]) {
+        case respContactsStart:
+        case respContact:
+          return false;
+        case respEndOfContacts:
+          return true;
+      }
+      return null;
+    });
+    var total = 0, lastmod = 0;
+    final records = <Uint8List>[];
+    for (final f in frames) {
+      final d = ByteData.sublistView(f);
+      if (f[0] == respContactsStart && f.length >= 5) total = d.getUint32(1, Endian.little);
+      if (f[0] == respContact) records.add(f);
+      if (f[0] == respEndOfContacts && f.length >= 5) lastmod = d.getUint32(1, Endian.little);
+    }
+    return ContactsReply(total, records, lastmod);
+  }
+
+  // One contact's record (RESP_CONTACT), or null if the board doesn't have it.
+  Future<Uint8List?> getContactByKey(List<int> publicKey) async {
+    final r = await request([cmdGetContactByKey, ...publicKey], {respContact, respErr});
+    return r[0] == respContact ? r : null;
+  }
+
+  // CHANNEL_INFO for slot [index].
+  Future<Uint8List> getChannel(int index) => request([cmdGetChannel, index], {respChannelInfo});
+
+  // The next waiting message frame (7, 8, 16, 17 or 27), or NO_MORE_MESSAGES (10).
+  Future<Uint8List> syncNextMessage() => request([cmdSyncNextMessage], syncReplies);
+
+  // A direct message (txt_type 0) to the contact with this key prefix (6 bytes used). [attempt]
+  // 0..3 (2 bits on air); the same [unixSeconds] for every attempt of one message.
+  Future<SentInfo> sendText(List<int> keyPrefix, String text, {required int attempt, required int unixSeconds}) async {
+    final b = ByteData(13)
+      ..setUint8(0, cmdSendTxtMsg)
+      ..setUint8(1, 0)
+      ..setUint8(2, attempt)
+      ..setUint32(3, unixSeconds, Endian.little);
+    final frame = [...b.buffer.asUint8List(0, 7), ...keyPrefix.take(6), ...utf8.encode(text)];
+    final r = await request(frame, {respSent});
+    if (r.length < 10) throw LinkException('A short reply from the board');
+    final d = ByteData.sublistView(r);
+    return SentInfo(r[1] == 1, d.getUint32(2, Endian.little), d.getUint32(6, Endian.little));
+  }
+
+  // A channel message (the board puts "<node name>: " in front). OK once it is on its way: no ack.
+  Future<void> sendChannelText(int channel, String text, {required int unixSeconds}) async {
+    final b = ByteData(7)
+      ..setUint8(0, cmdSendChannelTxtMsg)
+      ..setUint8(1, 0)
+      ..setUint8(2, channel)
+      ..setUint32(3, unixSeconds, Endian.little);
+    await request([...b.buffer.asUint8List(), ...utf8.encode(text)], {respOk});
+  }
+
+  // Forgets the contact's path: the next message floods.
+  Future<void> resetPath(List<int> publicKey) async {
+    await request([cmdResetPath, ...publicKey], {respOk});
+  }
+
   // A MeshCore CLI command; the board's text reply.
   Future<String> cli(String command) async {
     final r = await request([cmdRunCliCommand, ...utf8.encode(command)], {respCliReply});
     return utf8.decode(r.sublist(1), allowMalformed: true);
   }
+}
+
+// The one command in flight: its replies so far, ended by its last one, an error, or a quiet spell.
+class _Waiter {
+  final bool? Function(Uint8List f) accept;
+  final Duration idle;
+  final done = Completer<List<Uint8List>>();
+  final frames = <Uint8List>[];
+  Timer? _timer;
+
+  _Waiter(this.accept, this.idle) {
+    _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = Timer(idle, () => fail(LinkException('No answer from the board')));
+  }
+
+  // true when this was the last frame for it
+  bool take(Uint8List f) {
+    if (done.isCompleted) return true;
+    final a = f[0] == respErr ? true : accept(f);
+    if (a == null) return false; // (not ours)
+    frames.add(f);
+    if (!a) {
+      _arm();
+      return false;
+    }
+    stop();
+    done.complete(frames);
+    return true;
+  }
+
+  void fail(Object e) {
+    stop();
+    if (!done.isCompleted) done.completeError(e);
+  }
+
+  void stop() => _timer?.cancel();
 }

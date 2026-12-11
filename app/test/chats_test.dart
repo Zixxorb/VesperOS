@@ -1,0 +1,454 @@
+// The chats: frames parsed as the 1.19 firmware sends them (docs/companion-protocol.md), the
+// link's multi-frame replies with pushes in between, a direct message's retries, and the history
+// kept on the phone.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vesper/chats.dart';
+import 'package:vesper/link.dart';
+import 'package:vesper/mesh.dart';
+import 'package:vesper/store.dart';
+
+// made-up keys: 32 bytes starting with [first]
+Uint8List key(int first) => Uint8List.fromList([first, ...List.generate(31, (i) => (i * 7 + first) & 0xFF)]);
+
+Uint8List contactRecord(Uint8List pub, String name,
+    {int type = contactChat, int pathLen = 2, int lastAdvert = 1000, int lastmod = 5000, int code = respContact}) {
+  final b = ByteData(148);
+  b.setUint8(0, code);
+  final f = b.buffer.asUint8List();
+  f.setRange(1, 33, pub);
+  f[33] = type;
+  f[34] = 0x01;
+  f[35] = pathLen;
+  final n = utf8.encode(name);
+  f.setRange(100, 100 + n.length, n);
+  b.setUint32(132, lastAdvert, Endian.little);
+  b.setInt32(136, 12345678, Endian.little);
+  b.setInt32(140, -7654321, Endian.little);
+  b.setUint32(144, lastmod, Endian.little);
+  return f;
+}
+
+Uint8List channelInfo(int i, String name, {bool secret = true}) {
+  final f = Uint8List(50);
+  f[0] = respChannelInfo;
+  f[1] = i;
+  final n = utf8.encode(name);
+  f.setRange(2, 2 + n.length, n);
+  if (secret) f.setRange(34, 50, List.generate(16, (k) => k + 1));
+  return f;
+}
+
+Uint8List u32(int v) => (ByteData(4)..setUint32(0, v, Endian.little)).buffer.asUint8List();
+
+// 7 / 16: a direct message
+Uint8List dmFrame(List<int> prefix, String text,
+    {bool v3 = true, int pathLen = 1, int type = txtPlain, int time = 1700000000, List<int>? author, int snr4 = -22}) {
+  return Uint8List.fromList([
+    if (v3) ...[respContactMsgRecvV3, snr4 & 0xFF, 0, 0] else respContactMsgRecv,
+    ...prefix.take(6),
+    pathLen,
+    type,
+    ...u32(time),
+    ...?author,
+    ...utf8.encode(text),
+  ]);
+}
+
+// 8 / 17: a channel message
+Uint8List chFrame(int channel, String text, {bool v3 = true, int pathLen = 3, int time = 1700000000, int snr4 = 26}) {
+  return Uint8List.fromList([
+    if (v3) ...[respChannelMsgRecvV3, snr4 & 0xFF, 0, 0] else respChannelMsgRecv,
+    channel,
+    pathLen,
+    txtPlain,
+    ...u32(time),
+    ...utf8.encode(text),
+  ]);
+}
+
+Uint8List ackPush(int ack, int rtt) => Uint8List.fromList([pushSendConfirmed, ...u32(ack), ...u32(rtt)]);
+
+// A board as the controller sees it (the link's commands answered here, pushes injected).
+class FakeChatBoard extends VesperLink {
+  FakeChatBoard() : super('fake') {
+    openForTest = true;
+  }
+
+  final log = <String>[];
+  final contacts = <Uint8List>[];
+  final channels = <int, Uint8List>{};
+  final waiting = <Uint8List>[];
+  bool floodPath = false; // no path known: SEND_TXT_MSG floods
+  void Function(int attempt, int ack)? onSent;
+  int nextAck = 0x1000;
+
+  @override
+  Future<void> setDeviceTime(int unixSeconds) async => log.add('time');
+
+  @override
+  Future<ContactsReply> getContacts({int since = 0}) async {
+    log.add('contacts $since');
+    return ContactsReply(contacts.length, [for (final c in contacts) if (Contact.parse(c)!.lastmod > since) c],
+        contacts.isEmpty ? 0 : 5000);
+  }
+
+  @override
+  Future<Uint8List> getChannel(int index) async => channels[index] ?? channelInfo(index, '', secret: false);
+
+  @override
+  Future<Uint8List> syncNextMessage() async =>
+      waiting.isEmpty ? Uint8List.fromList([respNoMoreMessages]) : waiting.removeAt(0);
+
+  @override
+  Future<Uint8List?> getContactByKey(List<int> publicKey) async {
+    for (final c in contacts) {
+      if (hexOf(c.sublist(1, 33)) == hexOf(publicKey)) return c;
+    }
+    return null;
+  }
+
+  @override
+  Future<SentInfo> sendText(List<int> keyPrefix, String text, {required int attempt, required int unixSeconds}) async {
+    final ack = nextAck++;
+    log.add('send $attempt');
+    final cb = onSent;
+    if (cb != null) Timer(const Duration(milliseconds: 5), () => cb(attempt, ack));
+    return SentInfo(floodPath, ack, 30);
+  }
+
+  @override
+  Future<void> sendChannelText(int channel, String text, {required int unixSeconds}) async =>
+      log.add('channel $channel $text');
+
+  @override
+  Future<void> resetPath(List<int> publicKey) async {
+    log.add('reset');
+    floodPath = true;
+  }
+}
+
+void main() {
+  late Directory tmp;
+  setUp(() async => tmp = await Directory.systemTemp.createTemp('vesper_chats'));
+  tearDown(() async => tmp.delete(recursive: true));
+
+  group('parsing', () {
+    test('a contact record (148 bytes)', () {
+      final pub = key(0xA1);
+      final c = Contact.parse(contactRecord(pub, 'Base camp', type: contactRoom, pathLen: 0x42))!;
+      expect(c.publicKey, pub);
+      expect(c.name, 'Base camp');
+      expect(c.type, contactRoom);
+      expect(c.flags, 1);
+      expect(c.outPathLen, 0x42);
+      expect(c.lastAdvert, 1000);
+      expect(c.lastmod, 5000);
+      expect(c.canChat, true);
+      expect(Contact.parse(Uint8List(100)), isNull);
+      // the same through JSON (the cache)
+      final back = Contact.fromJson(c.toJson());
+      expect([back.keyHex, back.name, back.type, back.outPathLen, back.lastmod], [c.keyHex, c.name, c.type, c.outPathLen, c.lastmod]);
+    });
+
+    test('CHANNEL_INFO: used, unused, secret only', () {
+      final ch = Channel.parse(channelInfo(0, 'Public'))!;
+      expect([ch.index, ch.name], [0, 'Public']);
+      expect(Channel.parse(channelInfo(5, '', secret: false)), isNull);
+      expect(Channel.parse(channelInfo(7, '', secret: true))!.name, 'Channel 7');
+      // strcpy'd name: read to the first 0, junk after it ignored
+      final f = channelInfo(2, '#zixx');
+      f[2 + 6] = 0x41;
+      expect(Channel.parse(f)!.name, '#zixx');
+    });
+
+    test('frames 7 and 16: a direct message, SNR, path', () {
+      final pre = key(0xB2).sublist(0, 6);
+      final a = Received.parse(dmFrame(pre, 'hello there', v3: false, pathLen: 2))!;
+      expect([a.isChannel, a.txtType, a.time, a.text, a.hops, a.direct], [false, 0, 1700000000, 'hello there', 2, false]);
+      expect(a.keyPrefix, pre);
+      expect(a.snr, isNull);
+      final b = Received.parse(dmFrame(pre, 'ok', pathLen: 0xFF, snr4: -22))!;
+      expect(b.direct, true);
+      expect(b.snr, -5.5);
+      expect(b.text, 'ok');
+    });
+
+    test('frames 7 / 16, txt_type 2: a room post with its author', () {
+      final room = key(0xC3).sublist(0, 6);
+      final author = key(0xD4).sublist(0, 4);
+      for (final v3 in [false, true]) {
+        final r = Received.parse(dmFrame(room, 'meeting at 6', v3: v3, type: txtSignedPlain, author: author))!;
+        expect(r.txtType, txtSignedPlain);
+        expect(r.author, author);
+        expect(r.text, 'meeting at 6');
+      }
+    });
+
+    test('frames 8 and 17: a channel message; 27 skipped', () {
+      final a = Received.parse(chFrame(3, 'Ann: hi all', v3: false, pathLen: 0x43))!;
+      expect([a.isChannel, a.channel, a.hops, a.text, a.snr], [true, 3, 3, 'Ann: hi all', null]);
+      final b = Received.parse(chFrame(0, 'Bob: x', snr4: 26))!;
+      expect([b.channel, b.snr, b.time], [0, 6.5, 1700000000]);
+      expect(Received.parse(Uint8List.fromList([respChannelDataRecv, 0, 0, 0, 1, 0xFF, 1, 0, 2, 9, 9])), isNull);
+      expect(Received.parse(Uint8List.fromList([respChannelMsgRecvV3, 0, 0])), isNull); // too short
+    });
+
+    test('"Sender: message" split at the first ": "', () {
+      expect(splitSender('Ann: hi: there'), ('Ann', 'hi: there'));
+      expect(splitSender('no sender here'), (null, 'no sender here'));
+      expect(splitSender(': odd'), (null, ': odd'));
+      expect(splitSender('Bob:no space'), (null, 'Bob:no space'));
+    });
+  });
+
+  group('link', () {
+    test('GET_CONTACTS collects 2, N x 3, 4 with pushes in between', () async {
+      final link = _ScriptedLink();
+      final pushes = <int>[];
+      link.pushes.listen((f) => pushes.add(f[0]));
+      link.script = (frame) => [
+            Uint8List.fromList([respContactsStart, ...u32(2)]),
+            Uint8List.fromList([0x88, 1, 2, 3]),
+            contactRecord(key(1), 'One'),
+            Uint8List.fromList([pushMsgWaiting]),
+            contactRecord(key(2), 'Two', lastmod: 7000),
+            Uint8List.fromList([respEndOfContacts, ...u32(7000)]),
+          ];
+      final r = await link.getContacts(since: 100);
+      expect(link.written.single.sublist(0, 1), [cmdGetContacts]);
+      expect(link.written.single.length, 5); // with since
+      expect(r.total, 2);
+      expect(r.records.map((f) => Contact.parse(f)!.name), ['One', 'Two']);
+      expect(r.mostRecentLastmod, 7000);
+      await Future<void>.delayed(Duration.zero);
+      expect(pushes, [0x88, pushMsgWaiting]);
+    });
+
+    test('SYNC_NEXT_MESSAGE takes any message frame; SET_DEVICE_TIME takes ERR 6', () async {
+      final link = _ScriptedLink();
+      link.script = (frame) => [chFrame(1, 'A: b')];
+      expect((await link.syncNextMessage())[0], respChannelMsgRecvV3);
+      link.script = (frame) => [Uint8List.fromList([respNoMoreMessages])];
+      expect((await link.syncNextMessage())[0], respNoMoreMessages);
+      link.script = (frame) => [Uint8List.fromList([respErr, errIllegalArg])];
+      await link.setDeviceTime(5); // (no throw)
+      link.script = (frame) => [Uint8List.fromList([respErr, 3])];
+      expect(link.setDeviceTime(5), throwsA(isA<LinkException>()));
+    });
+  });
+
+  group('direct message retries', () {
+    Future<(FakeChatBoard, ChatsController, Conversation)> setup() async {
+      final board = FakeChatBoard()..contacts.add(contactRecord(key(0x11), 'Friend'));
+      final c = ChatsController(board, storeRoot: tmp, ackMargin: const Duration(milliseconds: 20));
+      await c.start(SelfInfo('Me', key(0x99)), null);
+      board.log.clear();
+      return (board, c, c.conversationForContact(c.store!.contacts.single));
+    }
+
+    test('no ack: three tries on the path, then reset path and once by flood', () async {
+      final (board, c, conv) = await setup();
+      await c.send(conv, 'are you there?');
+      expect(board.log, ['send 0', 'send 1', 'send 2', 'reset', 'send 3']);
+      expect(conv.messages.single.status, MsgStatus.failed);
+      expect(conv.messages.single.attempt, 3);
+      c.dispose();
+    });
+
+    test('an ack stops the tries: delivered', () async {
+      final (board, c, conv) = await setup();
+      board.onSent = (attempt, ack) {
+        if (attempt == 1) board.injectFrame(ackPush(ack, 1234));
+      };
+      await c.send(conv, 'hi');
+      expect(board.log, ['send 0', 'send 1']);
+      expect(conv.messages.single.status, MsgStatus.delivered);
+      expect(conv.messages.single.roundTripMs, 1234);
+      c.dispose();
+    });
+
+    test('an earlier try\'s ack counts too, even after it failed', () async {
+      final (board, c, conv) = await setup();
+      final acks = <int>[];
+      board.onSent = (attempt, ack) => acks.add(ack);
+      await c.send(conv, 'late one');
+      expect(conv.messages.single.status, MsgStatus.failed);
+      board.injectFrame(ackPush(acks.first, 9000));
+      await Future<void>.delayed(Duration.zero);
+      expect(conv.messages.single.status, MsgStatus.delivered);
+      c.dispose();
+    });
+
+    test('no path known: two tries, both flood (floods capped at two)', () async {
+      final (board, c, conv) = await setup();
+      board.floodPath = true;
+      await c.send(conv, 'x');
+      expect(board.log, ['send 0', 'send 1']);
+      expect(conv.messages.single.status, MsgStatus.failed);
+      c.dispose();
+    });
+
+    test('a failed one sent again: a new message with a new try', () async {
+      final (board, c, conv) = await setup();
+      board.floodPath = true;
+      await c.send(conv, 'again');
+      board.log.clear();
+      board.onSent = (attempt, ack) => board.injectFrame(ackPush(ack, 10));
+      await c.resend(conv, conv.messages.single);
+      expect(board.log, ['send 0']);
+      expect(conv.messages.single.status, MsgStatus.delivered);
+      c.dispose();
+    });
+
+    test('a channel message: sent once the board says OK', () async {
+      final (board, c, _) = await setup();
+      final ch = c.conversationForChannel(Channel(2, '#zixx'));
+      expect(c.maxBytesFor(ch), 160 - 4); // "Me: "
+      await c.send(ch, 'radio check');
+      expect(board.log, ['channel 2 radio check']);
+      expect(ch.messages.single.status, MsgStatus.sent);
+      c.dispose();
+    });
+  });
+
+  group('receiving', () {
+    test('sync on connect, a push drains again, unread counts, room authors, CLI replies left out', () async {
+      final friend = key(0x21), room = key(0x22), author = key(0x23);
+      final board = FakeChatBoard()
+        ..contacts.addAll([
+          contactRecord(friend, 'Friend'),
+          contactRecord(room, 'The Room', type: contactRoom),
+          contactRecord(author, 'Poster'),
+        ])
+        ..channels[0] = channelInfo(0, 'Public')
+        ..channels[4] = channelInfo(4, '#zixx')
+        ..waiting.addAll([
+          chFrame(4, 'Ann: hello'),
+          dmFrame(friend, 'hey', pathLen: 0xFF),
+          dmFrame(friend, 'reply text', type: txtCliData),
+          dmFrame(room, 'post', type: txtSignedPlain, author: author.sublist(0, 4)),
+          Uint8List.fromList([respChannelDataRecv, 0, 0, 0, 4, 0xFF, 1, 0, 1, 7]),
+        ]);
+      final c = ChatsController(board, storeRoot: tmp);
+      await c.start(SelfInfo('Me', key(0x99)), DeviceInfo(14, 'v1.19', 'x', maxChannels: 8));
+      expect(c.store!.channels.map((x) => x.name), ['Public', '#zixx']);
+      expect(c.channelRows.first.$1.name, '#zixx'); // (has a message: first)
+      final ch = c.channelRows.first.$2!;
+      expect([ch.messages.single.sender, ch.messages.single.text, ch.unread], ['Ann', 'hello', 1]);
+      final dm = c.conversationForContact(c.store!.contacts.first);
+      expect(dm.messages.map((m) => m.text), ['hey']); // (the CLI reply not in it)
+      expect(dm.messages.single.pathLen, 0xFF);
+      final roomConv = c.conversationForContact(c.store!.contacts[1]);
+      expect([roomConv.messages.single.sender, roomConv.messages.single.text], ['Poster', 'post']);
+      expect(c.totalUnread, 3);
+      expect(c.unreadIn(channels: false), 2);
+
+      // open: read; what comes in while open stays read
+      c.open(dm);
+      expect(dm.unread, 0);
+      board.waiting.add(dmFrame(friend, 'more'));
+      board.injectFrame(Uint8List.fromList([pushMsgWaiting]));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(dm.messages.last.text, 'more');
+      expect(dm.unread, 0);
+      c.close(dm);
+
+      // someone not in the contacts: kept under the key prefix, moved once known
+      final stranger = key(0x31);
+      board.waiting.add(dmFrame(stranger, 'who am i'));
+      board.injectFrame(Uint8List.fromList([pushMsgWaiting]));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final before = c.directRows.firstWhere((r) => r.$1 == null).$2!;
+      expect([before.name.startsWith('Unknown '), before.messages.single.text], [true, 'who am i']);
+      c.open(before); // (on screen while it moves)
+      board.contacts.add(contactRecord(stranger, 'Stranger'));
+      board.injectFrame(Uint8List.fromList([pushAdvert, ...stranger]));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final known = c.directRows.firstWhere((r) => r.$1?.name == 'Stranger').$2!;
+      expect(identical(known, before), true); // (the open screen's object: the same one)
+      expect([known.name, known.messages.single.text, c.openId], ['Stranger', 'who am i', known.id]);
+      expect(c.directRows.where((r) => r.$1 == null), isEmpty);
+      c.dispose();
+    });
+  });
+
+  group('store', () {
+    test('round trip: messages, unread, contacts, channels; a send cut off comes back failed', () async {
+      final boardKey = hexOf(key(0x77));
+      final s = await ChatStore.forBoard(boardKey, root: tmp);
+      s.contacts = [Contact.parse(contactRecord(key(1), 'One'))!];
+      s.channels = [Channel(0, 'Public'), Channel(3, '#zixx')];
+      s.contactsLastmod = 4242;
+      final ch = s.conversation('c3:#zixx', '#zixx')..unread = 2;
+      ch.messages.add(ChatMessage(outgoing: false, text: 'hi', sender: 'Ann', time: 10, arrived: 11, pathLen: 2, snr: 6.5));
+      final dm = s.conversation(Conversation.dmId(hexOf(key(1))), 'One');
+      dm.messages.addAll([
+        ChatMessage(outgoing: true, text: 'sent', time: 20, arrived: 21, status: MsgStatus.delivered, roundTripMs: 800),
+        ChatMessage(outgoing: true, text: 'cut off', time: 30, arrived: 31, status: MsgStatus.sending),
+        ChatMessage(outgoing: true, text: 'mid retry', time: 40, arrived: 41, status: MsgStatus.sent)..awaiting = true,
+      ]);
+      s.changed(ch);
+      s.changed(dm);
+      await s.flush();
+
+      final b = await ChatStore.forBoard(boardKey, root: tmp);
+      expect(b.contactsLastmod, 4242);
+      expect(b.contacts.single.name, 'One');
+      expect(b.channels.map((c) => c.name), ['Public', '#zixx']);
+      final ch2 = b.conversations['c3:#zixx']!;
+      expect([ch2.unread, ch2.isChannel, ch2.channelIndex], [2, true, 3]);
+      final m = ch2.messages.single;
+      expect([m.text, m.sender, m.time, m.pathLen, m.snr, m.outgoing], ['hi', 'Ann', 10, 2, 6.5, false]);
+      final dm2 = b.conversations[Conversation.dmId(hexOf(key(1)))]!;
+      expect(dm2.messages.map((m) => m.status), [MsgStatus.delivered, MsgStatus.failed, MsgStatus.failed]);
+      expect(dm2.messages.first.roundTripMs, 800);
+
+      // another board: its own, empty
+      final other = await ChatStore.forBoard(hexOf(key(0x78)), root: tmp);
+      expect(other.conversations, isEmpty);
+    });
+
+    test('keeps the newest 2000 of a conversation', () async {
+      final s = ChatStore(Directory('${tmp.path}/x'));
+      await s.load();
+      final c = s.conversation('c0:Public', 'Public');
+      for (var i = 0; i < keepMessages + 50; i++) {
+        c.messages.add(ChatMessage(outgoing: false, text: '$i', time: i, arrived: i));
+      }
+      s.changed(c);
+      await s.flush();
+      expect(c.messages.length, keepMessages);
+      expect(c.messages.first.text, '50');
+      final b = ChatStore(Directory('${tmp.path}/x'));
+      await b.load();
+      expect(b.conversations['c0:Public']!.messages.length, keepMessages);
+    });
+  });
+}
+
+// The real link, its frames answered by [script] (as the board would, one by one).
+class _ScriptedLink extends VesperLink {
+  _ScriptedLink() : super('scripted') {
+    openForTest = true;
+  }
+  final written = <Uint8List>[];
+  List<Uint8List> Function(Uint8List frame) script = (_) => [];
+
+  @override
+  Future<void> writeFrame(Uint8List frame) async {
+    written.add(frame);
+    final replies = script(frame);
+    Future<void>(() async {
+      for (final r in replies) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        injectFrame(r);
+      }
+    });
+  }
+}

@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'chats.dart';
 import 'link.dart';
 import 'vesper.dart';
 
@@ -23,6 +24,7 @@ class BoardSession extends ChangeNotifier {
   final VesperLink link;
   final String fallbackName;
   late final Vesper vesper = Vesper(link);
+  late final ChatsController chats = ChatsController(link);
 
   DeviceInfo? device;
   SelfInfo? self;
@@ -64,6 +66,7 @@ class BoardSession extends ChangeNotifier {
   @override
   void dispose() {
     _lostSub?.cancel();
+    chats.dispose();
     super.dispose();
   }
 
@@ -76,6 +79,9 @@ class BoardSession extends ChangeNotifier {
     try {
       device = await link.deviceQuery();
       self = await link.appStart();
+      try {
+        await chats.openStore(self!); // (the chats kept on the phone show while the rest is read)
+      } catch (_) {}
       final i = await vesper.info();
       if (i.api > Vesper.supportedApi) {
         throw VesperException('This board\'s Vesper is newer than this app: update the app.');
@@ -94,6 +100,8 @@ class BoardSession extends ChangeNotifier {
       error = '$e';
     }
     notifyListeners();
+    // then the chats (a plain MeshCore board, without Vesper's commands, still has them)
+    if (self != null && link.isOpen) unawaited(chats.start(self!, device));
   }
 
   // The board's own details again: name, radio, battery (the dashboard, coming back to it).
@@ -211,15 +219,18 @@ class BoardSession extends ChangeNotifier {
   }
 }
 
-// Calls [onResume] when the app comes back to the front (a screen's fresh reading).
+// Calls [onResume] when the app comes back to the front (a screen's fresh reading), and [onPause]
+// when it goes to the back (the chats written out: the phone may stop the app there).
 class ResumeWatcher with WidgetsBindingObserver {
   final VoidCallback onResume;
-  ResumeWatcher(this.onResume) {
+  final VoidCallback? onPause;
+  ResumeWatcher(this.onResume, {this.onPause}) {
     WidgetsBinding.instance.addObserver(this);
   }
   void dispose() => WidgetsBinding.instance.removeObserver(this);
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) onResume();
+    if (state == AppLifecycleState.paused) onPause?.call();
   }
 }

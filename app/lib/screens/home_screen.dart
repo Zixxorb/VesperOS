@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../link.dart';
 import '../session.dart';
+import 'chats_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -18,7 +19,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final BoardSession _s = BoardSession(widget.link, widget.fallbackName);
-  late final ResumeWatcher _resume = ResumeWatcher(_s.refreshSelf);
+  late final ResumeWatcher _resume = ResumeWatcher(() {
+    _s.refreshSelf();
+    _s.chats.drain(); // (anything that came while the app was in the back)
+  }, onPause: _s.chats.flush);
 
   @override
   void initState() {
@@ -42,9 +46,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _s,
+      listenable: Listenable.merge([_s, _s.chats]),
       builder: (context, _) {
         final theme = Theme.of(context);
+        final unread = _s.chats.totalUnread;
         return Scaffold(
           appBar: AppBar(
             title: Text(_s.name),
@@ -72,7 +77,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisSpacing: 12,
                   childAspectRatio: 1.35,
                   children: [
-                    const _Tile(icon: Icons.chat_bubble_outline, label: 'Chats', note: 'Coming next'),
+                    _Tile(
+                      icon: Icons.chat_bubble_outline,
+                      label: 'Chats',
+                      note: !_s.chats.ready
+                          ? 'Connecting…'
+                          : unread > 0
+                              ? '$unread unread'
+                              : _s.chats.syncing
+                                  ? 'Syncing…'
+                                  : 'No new messages',
+                      badge: unread,
+                      onTap: _s.chats.ready ? () => _open(ChatsScreen(session: _s)) : null,
+                    ),
                     const _Tile(icon: Icons.people_outline, label: 'Contacts', note: 'Coming'),
                     const _Tile(icon: Icons.map_outlined, label: 'Map', note: 'Coming'),
                     _Tile(
@@ -166,7 +183,8 @@ class _Tile extends StatelessWidget {
   final IconData icon;
   final String label, note;
   final VoidCallback? onTap;
-  const _Tile({required this.icon, required this.label, required this.note, this.onTap});
+  final int badge; // unread
+  const _Tile({required this.icon, required this.label, required this.note, this.onTap, this.badge = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +199,11 @@ class _Tile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(icon, size: 30, color: theme.colorScheme.primary),
+              Badge(
+                isLabelVisible: badge > 0,
+                label: Text(badge > 99 ? '99+' : '$badge'),
+                child: Icon(icon, size: 30, color: theme.colorScheme.primary),
+              ),
               const Spacer(),
               Text(label, style: theme.textTheme.titleMedium),
               Text(note, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
