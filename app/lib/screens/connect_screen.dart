@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../link.dart';
-import 'board_screen.dart';
+import 'home_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({super.key});
@@ -87,7 +87,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         return;
       }
       await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => BoardScreen(link: link, fallbackName: d.name ?? 'Board'),
+        builder: (_) => HomeScreen(link: link, fallbackName: d.name ?? 'Board'),
       ));
       await link.close();
     } catch (e) {

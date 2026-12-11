@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesper/link.dart';
+import 'package:vesper/session.dart';
 import 'package:vesper/vesper.dart';
 
 class FakeBoard extends VesperLink {
@@ -53,6 +54,15 @@ class FakeBoard extends VesperLink {
 }
 
 void main() {
+  test('Settings groups follow the board\'s order, unknown ones last', () {
+    final session = BoardSession(FakeBoard(), 'Fake');
+    Setting st(String key, String group) =>
+        Setting(index: 0, key: key, group: group, label: key, type: SettingType.toggle, value: 0, min: 0, max: 1);
+    session.settings = [st('a', 'Display'), st('b', 'Later'), st('c', 'Radio'), st('d', 'Display')];
+    expect(session.groups, ['Radio', 'Display', 'Later']);
+    expect(session.inGroup('Display').map((s) => s.key), ['a', 'd']);
+  });
+
   test('reads the board\'s settings, options over several replies', () async {
     final board = FakeBoard();
     final v = Vesper(board);

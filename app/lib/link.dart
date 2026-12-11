@@ -43,7 +43,26 @@ class DeviceInfo {
 class SelfInfo {
   final String name;
   final Uint8List publicKey;
-  SelfInfo(this.name, this.publicKey);
+  final int txPower, maxTxPower; // dBm
+  final int latE6, lonE6; // the node's position, millionths of a degree (0, 0: none)
+  final int multiAcks, advertLocPolicy, telemetryModes, manualAddContacts;
+  final int freqKhz, bwHz, sf, cr;
+  SelfInfo(this.name, this.publicKey,
+      {this.txPower = 0,
+      this.maxTxPower = 0,
+      this.latE6 = 0,
+      this.lonE6 = 0,
+      this.multiAcks = 0,
+      this.advertLocPolicy = 0,
+      this.telemetryModes = 0,
+      this.manualAddContacts = 0,
+      this.freqKhz = 0,
+      this.bwHz = 0,
+      this.sf = 0,
+      this.cr = 0});
+
+  double get freqMhz => freqKhz / 1000.0;
+  double get bwKhz => bwHz / 1000.0;
 }
 
 class Battery {
@@ -166,7 +185,21 @@ class VesperLink {
     const nameAt = 1 + 1 + 1 + 1 + 32 + 4 + 4 + 4 + 4 + 4 + 1 + 1;
     final key = r.length >= 36 ? r.sublist(4, 36) : Uint8List(0);
     final nm = r.length > nameAt ? utf8.decode(r.sublist(nameAt), allowMalformed: true) : '';
-    return SelfInfo(nm, key);
+    if (r.length < nameAt) return SelfInfo(nm, key);
+    final d = ByteData.sublistView(r);
+    return SelfInfo(nm, key,
+        txPower: d.getInt8(2),
+        maxTxPower: r[3],
+        latE6: d.getInt32(36, Endian.little),
+        lonE6: d.getInt32(40, Endian.little),
+        multiAcks: r[44],
+        advertLocPolicy: r[45],
+        telemetryModes: r[46],
+        manualAddContacts: r[47],
+        freqKhz: d.getUint32(48, Endian.little),
+        bwHz: d.getUint32(52, Endian.little),
+        sf: r[56],
+        cr: r[57]);
   }
 
   Future<Battery> battery() async {

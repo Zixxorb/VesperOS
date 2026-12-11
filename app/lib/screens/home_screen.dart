@@ -1,0 +1,194 @@
+// The dashboard: the board's status at the top (battery, radio, versions), then tiles for each part
+// of the app (the user's choice, 2026-12-11). Parts still being built show as "Coming".
+
+import 'package:material_ui/material_ui.dart';
+
+import '../link.dart';
+import '../session.dart';
+import 'settings_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  final VesperLink link;
+  final String fallbackName;
+  const HomeScreen({super.key, required this.link, required this.fallbackName});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final BoardSession _s = BoardSession(widget.link, widget.fallbackName);
+  late final ResumeWatcher _resume = ResumeWatcher(_s.refreshSelf);
+
+  @override
+  void initState() {
+    super.initState();
+    _resume; // (created: watching)
+    _s.load();
+  }
+
+  @override
+  void dispose() {
+    _resume.dispose();
+    _s.dispose();
+    super.dispose();
+  }
+
+  void _open(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    _s.refreshSelf(); // (back on the dashboard: the name, radio or battery may have changed)
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _s,
+      builder: (context, _) {
+        final theme = Theme.of(context);
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(_s.name),
+            actions: [
+              IconButton(tooltip: 'Read again', icon: const Icon(Icons.refresh), onPressed: _s.load),
+            ],
+          ),
+          body: RefreshIndicator(
+            onRefresh: _s.refreshSelf,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_s.lost)
+                  _banner(context, 'The board disconnected.', 'Back', () => Navigator.of(context).pop())
+                else if (_s.error != null)
+                  _banner(context, _s.error!, 'Try again', _s.load),
+                _StatusCard(session: _s),
+                const SizedBox(height: 16),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.35,
+                  children: [
+                    const _Tile(icon: Icons.chat_bubble_outline, label: 'Chats', note: 'Coming next'),
+                    const _Tile(icon: Icons.people_outline, label: 'Contacts', note: 'Coming'),
+                    const _Tile(icon: Icons.map_outlined, label: 'Map', note: 'Coming'),
+                    _Tile(
+                      icon: Icons.settings_outlined,
+                      label: 'Settings',
+                      note: _s.settings != null
+                          ? '${_s.groups.length} groups'
+                          : _s.total > 0
+                              ? 'Reading ${_s.done} / ${_s.total}'
+                              : 'Connecting…',
+                      onTap: () => _open(SettingsScreen(session: _s)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (_s.info != null)
+                  Text(
+                    'Vesper ${_s.info!.version} · ${_s.info!.board}'
+                    '${_s.device != null && _s.device!.firmwareVersion.isNotEmpty ? ' · MeshCore ${_s.device!.firmwareVersion}' : ''}',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _banner(BuildContext context, String text, String action, VoidCallback onPressed) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: MaterialBanner(
+        content: Text(text),
+        actions: [TextButton(onPressed: onPressed, child: Text(action))],
+      ),
+    );
+  }
+}
+
+// The board at a glance: battery, radio, transmit power.
+class _StatusCard extends StatelessWidget {
+  final BoardSession session;
+  const _StatusCard({required this.session});
+
+  static String _num(double v) {
+    var t = v.toStringAsFixed(3);
+    while (t.contains('.') && (t.endsWith('0') || t.endsWith('.'))) {
+      t = t.substring(0, t.length - 1);
+    }
+    return t;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final self = session.self;
+    final batt = session.battery;
+    Widget item(IconData icon, String label, String value) => Expanded(
+          child: Column(children: [
+            Icon(icon, color: theme.colorScheme.primary),
+            const SizedBox(height: 6),
+            Text(value, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+            Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ]),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
+        child: Column(children: [
+          Row(children: [
+            item(Icons.battery_std, 'Battery',
+                batt != null && batt.millivolts > 0 ? '${(batt.millivolts / 1000).toStringAsFixed(2)} V' : '–'),
+            item(Icons.cell_tower, 'Radio',
+                self != null && self.freqKhz > 0 ? '${_num(self.freqMhz)} MHz' : '–'),
+            item(Icons.settings_input_antenna, 'Power', self != null && self.freqKhz > 0 ? '${self.txPower} dBm' : '–'),
+          ]),
+          if (self != null && self.freqKhz > 0) ...[
+            const SizedBox(height: 12),
+            Text('${_num(self.bwKhz)} kHz · SF${self.sf} · CR${self.cr}',
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  final IconData icon;
+  final String label, note;
+  final VoidCallback? onTap;
+  const _Tile({required this.icon, required this.label, required this.note, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final on = onTap != null;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Opacity(
+          opacity: on ? 1 : 0.45, // (not built yet)
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(icon, size: 30, color: theme.colorScheme.primary),
+              const Spacer(),
+              Text(label, style: theme.textTheme.titleMedium),
+              Text(note, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
