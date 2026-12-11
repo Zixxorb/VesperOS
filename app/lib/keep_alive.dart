@@ -56,7 +56,11 @@ class BoardKeepAlive {
         allowWakeLock: false,
         // (a restarted service would say "Connected" with no link behind it)
         allowAutoRestart: false,
-        stopWithTask: true,
+        // (false here: this option, in flutter_foreground_task 11, stops the service as soon as no
+        // activity is resumed, i.e. on going to the background, the very time it's for: the
+        // "Connected" notice went and no message came in, 2026-12-11. Swiping the app away still
+        // ends it: android:stopWithTask in AndroidManifest.xml.)
+        stopWithTask: false,
       ),
     );
   }
