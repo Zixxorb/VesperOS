@@ -85,6 +85,7 @@ class FakeChatBoard extends VesperLink {
   final channels = <int, Uint8List>{};
   final waiting = <Uint8List>[];
   bool floodPath = false; // no path known: SEND_TXT_MSG floods
+  Duration contactGap = Duration.zero; // between contact records (a slow board)
   void Function(int attempt, int ack)? onSent;
   int nextAck = 0x1000;
 
@@ -92,10 +93,15 @@ class FakeChatBoard extends VesperLink {
   Future<void> setDeviceTime(int unixSeconds) async => log.add('time');
 
   @override
-  Future<ContactsReply> getContacts({int since = 0}) async {
+  Future<ContactsReply> getContacts({int since = 0, void Function(int got, int total)? progress}) async {
     log.add('contacts $since');
-    return ContactsReply(contacts.length, [for (final c in contacts) if (Contact.parse(c)!.lastmod > since) c],
-        contacts.isEmpty ? 0 : 5000);
+    final sent = [for (final c in contacts) if (Contact.parse(c)!.lastmod > since) c];
+    progress?.call(0, contacts.length);
+    for (var i = 0; i < sent.length; i++) {
+      if (contactGap > Duration.zero) await Future<void>.delayed(contactGap);
+      progress?.call(i + 1, contacts.length);
+    }
+    return ContactsReply(contacts.length, sent, contacts.isEmpty ? 0 : 5000);
   }
 
   @override
@@ -378,6 +384,92 @@ void main() {
     });
   });
 
+  group('sync progress', () {
+    test('contacts n / total, channels i / max, messages counted, then idle; at most every 100 ms', () async {
+      final board = FakeChatBoard()
+        ..contactGap = const Duration(milliseconds: 1)
+        ..channels[0] = channelInfo(0, 'Public')
+        ..waiting.addAll([chFrame(0, 'Ann: one'), chFrame(0, 'Bob: two')]);
+      for (var i = 0; i < 240; i++) {
+        board.contacts.add(contactRecord(key(i), 'Node $i'));
+      }
+      final c = ChatsController(board, storeRoot: tmp);
+      final seen = <(SyncPhase, int, int, String?, double?)>[];
+      c.addListener(() => seen.add((c.phase, c.phaseDone, c.phaseTotal, c.syncLabel, c.syncFraction)));
+      expect(c.syncLabel, isNull);
+      await c.start(SelfInfo('Me', key(0x99)), DeviceInfo(14, 'v1.19', 'x', maxChannels: 40));
+
+      // the phases in order, each once
+      final phases = <SyncPhase>[];
+      for (final s in seen) {
+        if (phases.isEmpty || phases.last != s.$1) phases.add(s.$1);
+      }
+      expect(phases, [SyncPhase.idle, SyncPhase.contacts, SyncPhase.channels, SyncPhase.messages, SyncPhase.idle]);
+
+      final contacts = seen.where((s) => s.$1 == SyncPhase.contacts).toList();
+      // (the total known from CONTACTS_START on: a full read, the end shown)
+      expect(contacts.first.$4, 'Contacts 0…');
+      expect(contacts[1].$4, 'Contacts 0 / 240');
+      expect(contacts.skip(1).every((s) => s.$3 == 240), true);
+      expect(contacts.length, lessThan(40)); // (240 records, ~1 ms apart: throttled)
+      final mid = contacts.lastWhere((s) => s.$2 > 0);
+      expect(mid.$4, 'Contacts ${mid.$2} / 240');
+      expect(mid.$5, closeTo(mid.$2 / 240, 1e-9));
+
+      final channels = seen.firstWhere((s) => s.$1 == SyncPhase.channels);
+      expect([channels.$3, channels.$4, channels.$5], [40, 'Channels 0 / 40', 0.0]);
+
+      final messages = seen.where((s) => s.$1 == SyncPhase.messages).toList();
+      expect(messages.every((s) => s.$3 == 0 && s.$5 == null), true); // (no total: no end shown)
+      expect(messages.last.$4, 'Messages 2…');
+
+      expect([c.phase, c.syncing, c.syncLabel, c.syncFraction], [SyncPhase.idle, false, null, null]);
+
+      // again: only the changed contacts come, so the board's total isn't how many (no end)
+      seen.clear();
+      board.contacts.add(contactRecord(key(0xF0), 'New one', lastmod: 6000));
+      await c.start(SelfInfo('Me', key(0x99)), DeviceInfo(14, 'v1.19', 'x', maxChannels: 8));
+      final again = seen.where((s) => s.$1 == SyncPhase.contacts).toList();
+      expect(again.every((s) => s.$3 == 0 && s.$5 == null), true);
+      expect(again.first.$4, 'Contacts 0…');
+      c.dispose();
+    });
+  });
+
+  group('chat events (for the notifications)', () {
+    test('the sync is bracketed, own room posts flagged, open conversation flagged, sends not told', () async {
+      final friend = key(0x41), room = key(0x42);
+      final me = key(0x99);
+      final board = FakeChatBoard()
+        ..contacts.addAll([contactRecord(friend, 'Friend'), contactRecord(room, 'The Room', type: contactRoom)])
+        ..waiting.addAll([
+          dmFrame(friend, 'queued'),
+          dmFrame(room, 'my own post', type: txtSignedPlain, author: me.sublist(0, 4)),
+        ]);
+      final c = ChatsController(board, storeRoot: tmp);
+      final ev = _Events();
+      c.events = ev;
+      await c.start(SelfInfo('Me', me), null);
+      expect(ev.log, [
+        'start',
+        'got Friend queued self=false screen=false',
+        'got The Room my own post self=true screen=false',
+        'end',
+      ]);
+
+      ev.log.clear();
+      final dm = c.conversationForContact(c.store!.contacts.first);
+      c.open(dm);
+      board.waiting.add(dmFrame(friend, 'while open'));
+      board.injectFrame(Uint8List.fromList([pushMsgWaiting]));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      board.onSent = (attempt, ack) => board.injectFrame(ackPush(ack, 5));
+      await c.send(dm, 'mine');
+      expect(ev.log, ['opened Friend', 'got Friend while open self=false screen=true']);
+      c.dispose();
+    });
+  });
+
   group('store', () {
     test('round trip: messages, unread, contacts, channels; a send cut off comes back failed', () async {
       final boardKey = hexOf(key(0x77));
@@ -451,4 +543,17 @@ class _ScriptedLink extends VesperLink {
       }
     });
   }
+}
+
+class _Events implements ChatEvents {
+  final log = <String>[];
+  @override
+  void syncStarted() => log.add('start');
+  @override
+  void syncEnded() => log.add('end');
+  @override
+  void received(Conversation c, ChatMessage m, {required bool fromSelf, required bool onScreen}) =>
+      log.add('got ${c.name} ${m.text} self=$fromSelf screen=$onScreen');
+  @override
+  void opened(Conversation c) => log.add('opened ${c.name}');
 }

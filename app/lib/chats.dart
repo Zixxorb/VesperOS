@@ -1,6 +1,7 @@
 // The chats: the board's contacts and channels, its waiting messages synced to the phone, and
 // sending (only when the user presses Send: nothing here sends on its own). Screens listen
-// (ChangeNotifier). It holds no widgets, so a foreground service can keep one running later.
+// (ChangeNotifier). It holds no widgets or plugins: what comes in is told to [ChatEvents] (the
+// phone's notifications), and the foreground service (keep_alive.dart) keeps the app running.
 //
 // A direct message is tried up to three times on the contact's known path (attempt 0, 1, 2, each
 // waiting the board's estimate + a margin for its ack), then the path is reset and it goes once
@@ -19,6 +20,18 @@ import 'link.dart';
 import 'mesh.dart';
 import 'store.dart';
 
+// What a sync is reading now (the Chats screen's bar, the dashboard's Chats tile).
+enum SyncPhase { idle, contacts, channels, messages }
+
+// Told what comes in (the phone's notifications, notifications.dart): an interface, so this file
+// holds no plugin and the tests run without a phone.
+abstract class ChatEvents {
+  void syncStarted(); // a sync with the board began: what comes in is held until it ends
+  void syncEnded();
+  void received(Conversation c, ChatMessage m, {required bool fromSelf, required bool onScreen});
+  void opened(Conversation c);
+}
+
 class ChatsController extends ChangeNotifier {
   final VesperLink link;
   final Directory? storeRoot; // (tests: a temp folder)
@@ -29,10 +42,18 @@ class ChatsController extends ChangeNotifier {
   String? openId; // the conversation on screen: what comes in there is read at once
   bool syncing = false;
   String? error;
+  ChatEvents? events;
+
+  // The sync's progress: [phaseTotal] 0 when no total is known (the waiting messages, a contacts
+  // read of only the changed ones).
+  SyncPhase phase = SyncPhase.idle;
+  int phaseDone = 0, phaseTotal = 0;
+  int _progressAt = 0; // when the last progress was shown (ms)
 
   StreamSubscription<Uint8List>? _pushSub;
   StreamSubscription<void>? _lostSub;
-  bool _draining = false, _drainAgain = false, _disposed = false;
+  bool _drainAgain = false, _disposed = false;
+  Future<void>? _drainRun;
   String? _boardHex;
   final Queue<int> _recentAcks = Queue(); // acks that came before their SENT was handled
   final LinkedHashMap<int, (Conversation, ChatMessage)> _ackOwner = LinkedHashMap();
@@ -51,6 +72,44 @@ class ChatsController extends ChangeNotifier {
   static int get _nowMs => DateTime.now().millisecondsSinceEpoch;
 
   bool get ready => store != null;
+
+  // "Contacts 120 / 240", "Channels 12 / 40", "Messages 5…"; null when not syncing.
+  String? get syncLabel {
+    switch (phase) {
+      case SyncPhase.idle:
+        return syncing ? 'Syncing…' : null;
+      case SyncPhase.contacts:
+        return phaseTotal > 0 ? 'Contacts $phaseDone / $phaseTotal' : 'Contacts $phaseDone…';
+      case SyncPhase.channels:
+        return 'Channels $phaseDone / $phaseTotal';
+      case SyncPhase.messages:
+        return 'Messages $phaseDone…';
+    }
+  }
+
+  // 0..1, or null when no total is known (the bar runs without an end).
+  double? get syncFraction =>
+      phase != SyncPhase.idle && phaseTotal > 0 ? (phaseDone / phaseTotal).clamp(0.0, 1.0) : null;
+
+  void _phase(SyncPhase p, {int total = 0}) {
+    phase = p;
+    phaseDone = 0;
+    phaseTotal = total;
+    _progressAt = _nowMs;
+    _notify();
+  }
+
+  // (a 350-contact read gives 350 frames in ~20 s: the screens redraw at most every 100 ms; a
+  // total just learned shows at once)
+  void _progress(int done, int total) {
+    final newTotal = total != phaseTotal;
+    phaseDone = done;
+    phaseTotal = total;
+    final now = _nowMs;
+    if (!newTotal && now - _progressAt < 100) return;
+    _progressAt = now;
+    _notify();
+  }
 
   // ---- What the screens show ----
 
@@ -114,6 +173,7 @@ class ChatsController extends ChangeNotifier {
   void open(Conversation c) {
     openId = c.id;
     markRead(c);
+    events?.opened(c); // (its notification cleared)
   }
 
   void close(Conversation c) {
@@ -153,26 +213,33 @@ class ChatsController extends ChangeNotifier {
     syncing = true;
     error = null;
     _notify();
+    events?.syncStarted(); // (the board's queue comes as one batch: no burst of notifications)
     try {
-      await link.setDeviceTime(_nowS);
-    } catch (_) {
-      // (the board keeps its own time: messages still go)
-    }
-    try {
+      try {
+        await link.setDeviceTime(_nowS);
+      } catch (_) {
+        // (the board keeps its own time: messages still go)
+      }
       await _syncContacts();
       await _syncChannels(device != null && device.maxChannels > 0 ? device.maxChannels : 8);
+      _phase(SyncPhase.messages);
       await drain();
     } catch (e) {
       error = '$e';
+    } finally {
+      syncing = false;
+      phase = SyncPhase.idle;
+      if (!_disposed) events?.syncEnded();
+      _notify();
     }
-    syncing = false;
-    _notify();
   }
 
   Future<void> _syncContacts() async {
     final s = store!;
     final since = s.contactsLastmod;
-    var r = await link.getContacts(since: since);
+    _phase(SyncPhase.contacts);
+    // (only the changed ones come: the board's total isn't how many, so no end shown)
+    var r = await link.getContacts(since: since, progress: (got, total) => _progress(got, since > 0 ? 0 : total));
     final byKey = <String, Contact>{if (since > 0) for (final c in s.contacts) c.keyHex: c};
     for (final rec in r.records) {
       final c = Contact.parse(rec);
@@ -181,7 +248,8 @@ class ChatsController extends ChangeNotifier {
     var lastmod = r.mostRecentLastmod;
     if (since > 0 && byKey.length != r.total) {
       // (some were removed while the app was away: read them all again)
-      r = await link.getContacts();
+      _phase(SyncPhase.contacts);
+      r = await link.getContacts(progress: _progress);
       byKey.clear();
       for (final rec in r.records) {
         final c = Contact.parse(rec);
@@ -200,7 +268,9 @@ class ChatsController extends ChangeNotifier {
     final s = store!;
     final old = {for (final c in s.channels) c.index: c};
     final out = <Channel>[];
+    _phase(SyncPhase.channels, total: count);
     for (var i = 0; i < count; i++) {
+      _progress(i + 1, count);
       try {
         final ch = Channel.parse(await link.getChannel(i));
         if (ch != null) out.add(ch);
@@ -215,27 +285,29 @@ class ChatsController extends ChangeNotifier {
   }
 
   // Every waiting message, one at a time until the board has none. Asked again while running:
-  // it goes round once more instead of a second run.
-  Future<void> drain() async {
-    if (store == null || _disposed) return;
-    if (_draining) {
+  // it goes round once more instead of a second run (and the caller waits for that run).
+  Future<void> drain() {
+    if (store == null || _disposed) return Future.value();
+    if (_drainRun != null) {
       _drainAgain = true;
-      return;
+      return _drainRun!;
     }
-    _draining = true;
+    return _drainRun = _drainLoop().whenComplete(() => _drainRun = null);
+  }
+
+  Future<void> _drainLoop() async {
     try {
       do {
         _drainAgain = false;
         while (link.isOpen && !_disposed) {
           final f = await link.syncNextMessage();
           if (f[0] == respNoMoreMessages) break;
+          if (phase == SyncPhase.messages) _progress(phaseDone + 1, 0);
           _onMessage(f);
         }
       } while (_drainAgain && link.isOpen && !_disposed);
     } catch (_) {
       // (a reply missed: the next MSG_WAITING or connect picks up the rest)
-    } finally {
-      _draining = false;
     }
   }
 
@@ -334,19 +406,22 @@ class ChatsController extends ChangeNotifier {
         ? conversationForContact(c)
         : s.conversation(Conversation.dmId(hexOf(r.keyPrefix!)), 'Unknown ${hexOf(r.keyPrefix!.sublist(0, 3))}');
     String? sender;
+    var mine = false; // (a room post of this node's own, sent back by the room)
     if (r.author != null) {
       final me = self?.publicKey;
       if (me != null && me.length >= 4 && hexOf(me.sublist(0, 4)) == hexOf(r.author!)) {
         sender = self!.name;
+        mine = true;
       } else {
         sender = _byPrefix(r.author!)?.name ?? hexOf(r.author!);
       }
     }
     _add(conv,
-        ChatMessage(outgoing: false, text: r.text, sender: sender, time: r.time, arrived: _nowMs, pathLen: r.pathLen, snr: r.snr));
+        ChatMessage(outgoing: false, text: r.text, sender: sender, time: r.time, arrived: _nowMs, pathLen: r.pathLen, snr: r.snr),
+        fromSelf: mine);
   }
 
-  void _add(Conversation c, ChatMessage m) {
+  void _add(Conversation c, ChatMessage m, {bool fromSelf = false}) {
     c.messages.add(m);
     if (!m.outgoing) {
       if (openId == c.id) {
@@ -357,6 +432,7 @@ class ChatsController extends ChangeNotifier {
     }
     store!.changed(c);
     _notify();
+    if (!m.outgoing) events?.received(c, m, fromSelf: fromSelf, onScreen: openId == c.id);
   }
 
   void _acked(int ack, int? roundTripMs) {

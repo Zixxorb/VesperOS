@@ -55,7 +55,7 @@ class ChatsScreen extends StatelessWidget {
             ),
             body: Column(children: [
               if (session.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
-              if (_c.syncing) const LinearProgressIndicator(),
+              if (_c.syncLabel != null) ..._progress(context, _c.syncLabel!),
               Expanded(
                 child: TabBarView(children: [
                   _channels(context),
@@ -67,6 +67,21 @@ class ChatsScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  // The sync: a thin bar (with an end where the total is known) and what it's reading.
+  List<Widget> _progress(BuildContext context, String label) {
+    final theme = Theme.of(context);
+    return [
+      LinearProgressIndicator(value: _c.syncFraction),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        ),
+      ),
+    ];
   }
 
   Widget _channels(BuildContext context) {

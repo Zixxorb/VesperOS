@@ -347,25 +347,30 @@ class VesperLink {
   }
 
   // The contacts changed since [since] (the board's lastmod clock; 0: all). Other pushes may come
-  // in between; each record waits up to 6 s (350 contacts take about 20 s on the SF32).
-  Future<ContactsReply> getContacts({int since = 0}) async {
+  // in between; each record waits up to 6 s (350 contacts take about 20 s on the SF32). [progress]:
+  // records so far and CONTACTS_START's total (the board's whole count, also when [since] is set).
+  Future<ContactsReply> getContacts({int since = 0, void Function(int got, int total)? progress}) async {
     final b = ByteData(since > 0 ? 5 : 1)..setUint8(0, cmdGetContacts);
     if (since > 0) b.setUint32(1, since, Endian.little);
+    var got = 0, total = 0;
     final frames = await exchange(b.buffer.asUint8List(), (f) {
       switch (f[0]) {
         case respContactsStart:
+          if (f.length >= 5) total = ByteData.sublistView(f).getUint32(1, Endian.little);
+          progress?.call(got, total);
+          return false;
         case respContact:
+          progress?.call(++got, total);
           return false;
         case respEndOfContacts:
           return true;
       }
       return null;
     });
-    var total = 0, lastmod = 0;
+    var lastmod = 0;
     final records = <Uint8List>[];
     for (final f in frames) {
       final d = ByteData.sublistView(f);
-      if (f[0] == respContactsStart && f.length >= 5) total = d.getUint32(1, Endian.little);
       if (f[0] == respContact) records.add(f);
       if (f[0] == respEndOfContacts && f.length >= 5) lastmod = d.getUint32(1, Endian.little);
     }

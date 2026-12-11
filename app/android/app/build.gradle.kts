@@ -6,10 +6,13 @@ plugins {
 
 android {
     namespace = "io.github.zixxorb.vesper"
-    compileSdk = flutter.compileSdkVersion
+    // (37: androidx.core 1.19, pulled in by flutter_local_notifications, needs it; targetSdk unchanged)
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // (flutter_local_notifications uses newer Java APIs: desugared for older Androids)
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +49,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

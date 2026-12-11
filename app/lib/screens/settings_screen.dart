@@ -2,6 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications.dart';
 import '../session.dart';
 import '../vesper.dart';
 import 'radio_screen.dart';
@@ -80,7 +81,7 @@ class SettingsScreen extends StatelessWidget {
   static const _meshLabels = {
     'Radio': ['Radio', 'Send advert'],
     'Connections': ['Position'],
-    'Messages': ['Adding contacts'],
+    'Messages': ['Adding contacts', 'Notifications'],
   };
 
   // a label without its explanation in brackets ("Region (empty: none)": "Region")
@@ -148,7 +149,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _s,
+      listenable: Listenable.merge([_s, Notifications.instance]),
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: Text(widget.group)),
         body: Column(children: [
@@ -160,6 +161,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   ..._meshRows(context),
+                  if (widget.group == 'Messages') ..._phoneRows(context),
                   for (final s in _s.inGroup(widget.group)) _row(context, s),
                 ],
               ),
@@ -232,6 +234,33 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
         ];
     }
     return const [];
+  }
+
+  // The app's own settings, kept on the phone (usable with no board connected)
+  List<Widget> _phoneRows(BuildContext context) {
+    final n = Notifications.instance;
+    final theme = Theme.of(context);
+    Widget sub(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(t, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+        );
+    return [
+      sub('On this phone'),
+      SwitchListTile(
+        secondary: const Icon(Icons.notifications_outlined),
+        title: const Text('Notify: direct messages'),
+        value: n.notifyDirect,
+        onChanged: n.setNotifyDirect,
+      ),
+      SwitchListTile(
+        secondary: const Icon(Icons.notifications_none),
+        title: const Text('Notify: channel messages'),
+        value: n.notifyChannels,
+        onChanged: n.setNotifyChannels,
+      ),
+      // (the board's own settings follow: said so, so the two aren't mixed up)
+      if (_s.inGroup(widget.group).isNotEmpty) sub('On the board'),
+    ];
   }
 
   Future<void> _advert(BuildContext context, Future<void> Function(String, Future<void> Function()) run) async {

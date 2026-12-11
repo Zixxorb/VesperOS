@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'notifications.dart';
 import 'screens/connect_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  unawaited(Notifications.instance.init()); // (ready long before a board's first message)
   runApp(const VesperApp());
 }
 

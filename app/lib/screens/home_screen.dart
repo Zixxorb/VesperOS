@@ -1,11 +1,16 @@
 // The dashboard: the board's status at the top (battery, radio, versions), then tiles for each part
 // of the app (the user's choice, 2026-12-11). Parts still being built show as "Coming".
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../keep_alive.dart';
 import '../link.dart';
+import '../notifications.dart';
 import '../session.dart';
 import 'chats_screen.dart';
+import 'conversation_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -23,19 +28,46 @@ class _HomeScreenState extends State<HomeScreen> {
     _s.refreshSelf();
     _s.chats.drain(); // (anything that came while the app was in the back)
   }, onPause: _s.chats.flush);
+  late final BoardKeepAlive _keepAlive = BoardKeepAlive(_s); // (the foreground service while connected)
+  StreamSubscription<String>? _tapSub;
 
   @override
   void initState() {
     super.initState();
     _resume; // (created: watching)
+    _keepAlive;
+    _tapSub = Notifications.instance.taps.listen(_onTap);
     _s.load();
   }
 
   @override
   void dispose() {
+    _tapSub?.cancel();
+    _keepAlive.stop();
     _resume.dispose();
     _s.dispose();
     super.dispose();
+  }
+
+  void _openChats() {
+    Notifications.instance.chatsOpened();
+    _open(ChatsScreen(session: _s));
+  }
+
+  // A notification tapped: the chats, then its conversation (from wherever the app was).
+  void _onTap(String payload) {
+    final chats = _s.chats;
+    if (!mounted || !chats.ready || chats.openId == payload) return;
+    final conv = chats.store!.conversations[payload];
+    if (payload != tapChats && conv == null) return;
+    final here = ModalRoute.of(context);
+    Navigator.of(context).popUntil((r) => r == here);
+    _openChats();
+    if (conv != null) {
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ConversationScreen(session: _s, conversation: conv),
+      ));
+    }
   }
 
   void _open(Widget screen) async {
@@ -82,13 +114,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: 'Chats',
                       note: !_s.chats.ready
                           ? 'Connecting…'
-                          : unread > 0
-                              ? '$unread unread'
-                              : _s.chats.syncing
-                                  ? 'Syncing…'
-                                  : 'No new messages',
+                          : _s.chats.syncLabel ?? (unread > 0 ? '$unread unread' : 'No new messages'),
                       badge: unread,
-                      onTap: _s.chats.ready ? () => _open(ChatsScreen(session: _s)) : null,
+                      onTap: _s.chats.ready ? _openChats : null,
                     ),
                     const _Tile(icon: Icons.people_outline, label: 'Contacts', note: 'Coming'),
                     const _Tile(icon: Icons.map_outlined, label: 'Map', note: 'Coming'),

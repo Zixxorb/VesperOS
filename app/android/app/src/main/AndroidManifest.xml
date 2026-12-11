@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <!-- Notifications: new messages, "Connected to <board>" while in the background (Android 13+ asks) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The foreground service that keeps the app (and its BLE link) running in the background -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <application
         android:label="Vesper"
         android:name="${applicationName}"
@@ -33,6 +38,19 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- flutter_foreground_task's service (keep_alive.dart): it only keeps the process running
+             while a board is connected; the BLE link stays in the app. stopWithTask: swiping the
+             app away from the recent apps ends it, and the link with it (fine for now).
+             (The name must stay as it is: the plugin starts it by this name.) -->
+        <!-- Its notification's icon: the Vesper mark on transparent (the launcher icon is a solid square) -->
+        <meta-data
+            android:name="io.github.zixxorb.vesper.NOTIFICATION_ICON"
+            android:resource="@drawable/ic_launcher_foreground" />
+        <service
+            android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="true"
+            android:exported="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
