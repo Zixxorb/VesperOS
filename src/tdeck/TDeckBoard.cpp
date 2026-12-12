@@ -454,6 +454,8 @@ extern volatile bool tdeck_wifi_on;  // TDeckWifi.cpp: never asleep with Wi-Fi o
 char tdeck_sleep_stats[80] = "";  // (debug pmlocks: the time asleep, as of light sleep's last switch-off)
 }
 static unsigned long s_awake_until = 0;  // after a sleep test: kept awake a minute, USB coming back
+static int s_sleep_cur = -1;              // light sleep allowed now (setLightSleep; -1 not set yet)
+static unsigned long s_sleep_switch_ms = 0;  // when it last switched (the freeze note)
 
 // USB after light sleep: the USB port's clock stops while asleep, the PC gives up on it, and with its
 // D+ pull-up never let go the PC doesn't look again (the T-Deck stayed off USB until replugged).
@@ -549,7 +551,7 @@ static void tie_floating_pins() {
 }
 
 void TDeckBoard::setLightSleep(bool allowed) {
-  static int cur = -1;
+  int& cur = s_sleep_cur;
   if (tdeck_sleep_on_usb && (long)(millis() - tdeck_sleep_on_usb_until) > 0) {  // the test's time is up:
     tdeck_sleep_on_usb = false;                                              // awake a minute for USB
     s_awake_until = millis() + 60000UL;  // (USB unseen while asleep: on a full cell it looks like battery)
@@ -559,6 +561,7 @@ void TDeckBoard::setLightSleep(bool allowed) {
   if ((int)want == cur) return;
   bool was = cur == 1;
   cur = want;
+  s_sleep_switch_ms = millis();
   if (want) tie_floating_pins();
 #ifdef TDECK_SHOT
   if (was) sleep_stats_snapshot();
@@ -622,6 +625,12 @@ extern "C" void tdeck_alive() { g_loops++; }
 RTC_NOINIT_ATTR static uint32_t s_froze_magic;
 RTC_NOINIT_ATTR static uint32_t s_froze_by;  // 0 nothing yet (the hardware timer if restarted), 1 the watcher
 RTC_NOINIT_ATTR static char s_froze_where[48];
+// the state at the watcher's last pass (2026-12-12: a whole-chip freeze "at: sd" around waking the
+// screen and plugging USB in, on battery overnight; which state it died in wasn't known):
+RTC_NOINIT_ATTR static uint32_t s_froze_t;      // the clock (0: not known), else
+RTC_NOINIT_ATTR static uint32_t s_froze_up_s;   // seconds since start-up
+RTC_NOINIT_ATTR static uint32_t s_froze_state;  // bit 0 light sleep allowed, 1 USB, 8..15 awake reasons
+RTC_NOINIT_ATTR static uint32_t s_froze_sw_s;   // seconds since light sleep last switched
 static void rtc_wdt_start() {
   wdt_hal_context_t w = {}; w.inst = WDT_RWDT; w.rwdt_dev = &RTCCNTL;
   wdt_hal_init(&w, WDT_RWDT, 0, false);
@@ -651,8 +660,12 @@ static void froze_report(TDeckBoard* b) {
     else if (r == ESP_RST_WDT) what = "Froze: whole chip (RTC watchdog)";
     else if (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT) what = "Crashed: main loop was";
     if (what) {
-      char extra[64];
-      snprintf(extra, sizeof(extra), "at: %s", s_froze_where);
+      char extra[96], when[16];
+      if (s_froze_t) snprintf(when, sizeof(when), "t=%lu", (unsigned long)s_froze_t);
+      else snprintf(when, sizeof(when), "up=%lus", (unsigned long)s_froze_up_s);
+      snprintf(extra, sizeof(extra), "at: %s; %s sl=%u usb=%u aw=%02x sw=%lus", s_froze_where, when,
+               (unsigned)(s_froze_state & 1), (unsigned)((s_froze_state >> 1) & 1),
+               (unsigned)((s_froze_state >> 8) & 0xFF), (unsigned long)s_froze_sw_s);
       b->logEvent(what, extra);
     }
   }
@@ -670,6 +683,10 @@ static void watch_task(void*) {
 #ifdef VESPER_PM
     rtc_wdt_feed_now();
     strlcpy(s_froze_where, (const char*)g_where, sizeof(s_froze_where));
+    s_froze_t = board.knownTime();
+    s_froze_up_s = millis() / 1000;
+    s_froze_state = (s_sleep_cur == 1 ? 1u : 0u) | (board.railUsb() ? 2u : 0u) | ((uint32_t)board.awakeMask() << 8);
+    s_froze_sw_s = s_sleep_switch_ms ? (millis() - s_sleep_switch_ms) / 1000 : 0;
     s_froze_by = 0;
     s_froze_magic = FROZE_MAGIC;
 #endif
@@ -766,6 +783,8 @@ static bool logTrim(const char* line) {  // the newest LOG_MAX - 1 lines and `li
   return false;
 }
 
+uint32_t TDeckBoard::knownTime() const { return (_rtc && _rtc->timeKnown()) ? _rtc->getCurrentTime() : 0; }
+
 void TDeckBoard::logEvent(const char* text, const char* extra) {
 #ifdef TDECK_SHOT
   VCON_PRINTF("EVENT %s%s%s\n", text, extra && *extra ? ": " : "", extra ? extra : "");  // (debug: the event log on USB too)
@@ -779,6 +798,7 @@ void TDeckBoard::logEvent(const char* text, const char* extra) {
            (unsigned long)(millis() / 1000), (unsigned)getBattMilliVolts(), chipTempC(),
            (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(), (unsigned long)cpuMHz(),
            extra ? "," : "", extra ? extra : "");
+  { size_t n = strlen(line); if (n && line[n - 1] != '\n') line[n - 1] = '\n'; }  // (cut short: still one line)
   bool done = false;
   for (int attempt = 0; attempt < 2 && !done; attempt++) {  // (an open that fails: once more, a moment later)
     if (attempt) delay(20);
