@@ -155,7 +155,7 @@ void main() {
 
     test('login: success after a push from another node is ignored; then status, telemetry, neighbours', () async {
       final board = FakeNodeBoard();
-      final r = RemoteController(board, margin: const Duration(milliseconds: 200));
+      final r = RemoteController(board, margin: const Duration(milliseconds: 200), slowNode: Duration.zero);
       board.onLogin = (k) {
         board.injectFrame(push(pushLoginSuccess, other.publicKey, [0, 0, 0, 0, 0, 1])); // not ours
         board.injectFrame(Uint8List.fromList([pushLoginSuccess, 1, ...node.publicKey.take(6), 0, 0, 0, 0, 3, 1]));
@@ -195,7 +195,7 @@ void main() {
 
     test('wrong password, and no answer (timeout from SENT\'s estimate)', () async {
       final board = FakeNodeBoard();
-      final r = RemoteController(board, margin: const Duration(milliseconds: 100));
+      final r = RemoteController(board, margin: const Duration(milliseconds: 100), slowNode: Duration.zero);
       // older nodes: LOGIN_FAIL
       board.onLogin = (k) => board.injectFrame(push(pushLoginFail, node.publicKey, []));
       await expectLater(r.login(node, 'nope'), throwsA(isA<RemoteException>().having((e) => e.message, 'msg', 'Wrong password')));
@@ -214,7 +214,7 @@ void main() {
 
     test('one at a time: a second request waits for the first', () async {
       final board = FakeNodeBoard();
-      final r = RemoteController(board, margin: const Duration(milliseconds: 300));
+      final r = RemoteController(board, margin: const Duration(milliseconds: 300), slowNode: Duration.zero);
       board.onBinary = (k, d) => Timer(const Duration(milliseconds: 30), () {
             final t = ByteData(4)..setUint32(0, board.tag, Endian.little);
             board.injectFrame(Uint8List.fromList([pushBinaryResponse, 0, ...t.buffer.asUint8List(), ...repeaterStats()]));
@@ -231,7 +231,7 @@ void main() {
 
     test('commands: sent as txt_type 1, the reply (from the chats) lands on the line', () async {
       final board = FakeNodeBoard();
-      final r = RemoteController(board, margin: const Duration(milliseconds: 200));
+      final r = RemoteController(board, margin: const Duration(milliseconds: 200), slowNode: Duration.zero);
       // sent as typed; the reply (from that node only) lands on the line
       board.onText = (prefix, text) {
         r.cliReply(other.publicKey.sublist(0, 6), 'not this node');

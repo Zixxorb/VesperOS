@@ -221,6 +221,9 @@ class CliLine {
 class RemoteController extends ChangeNotifier {
   final VesperLink link;
   final Duration margin; // added to SENT's estimate
+  // The least wait for an answer: ZixxRepeater3's status came well after the board's estimate
+  // plus 6 s (the MeshCore app waits longer too)
+  final Duration slowNode;
   final Map<String, LoginResult> loggedIn = {}; // by key hex, this connection only
   final Map<String, List<CliLine>> console = {}; // by key hex
   Future<void> _queue = Future.value();
@@ -231,7 +234,7 @@ class RemoteController extends ChangeNotifier {
   bool Function(Uint8List f)? _wants;
   bool _disposed = false;
 
-  RemoteController(this.link, {this.margin = const Duration(seconds: 6)}) {
+  RemoteController(this.link, {this.margin = const Duration(seconds: 6), this.slowNode = const Duration(seconds: 30)}) {
     _pushSub = link.pushes.listen(_onPush);
     _lostSub = link.onDisconnected.listen((_) {
       loggedIn.clear();
@@ -347,7 +350,7 @@ class RemoteController extends ChangeNotifier {
   Future<RemoteStatus> status(Contact c) async {
     final rnd = Random();
     final req = [1, 0, 0, 0, 0, for (var k = 0; k < 4; k++) rnd.nextInt(256)];
-    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged, minWait: const Duration(seconds: 30));
+    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged, minWait: slowNode);
     final s = RemoteStatus.parse(Uint8List.sublistView(f, 6));
     if (s == null) throw RemoteException('A status reply too short to read');
     return s;
@@ -355,7 +358,8 @@ class RemoteController extends ChangeNotifier {
 
   Future<List<Reading>> telemetry(Contact c) async {
     final f =
-        await _ask(() => link.sendTelemetryReq(c.publicKey), (f, _) => f[0] == pushTelemetryResponse && _fromNode(f, c));
+        await _ask(() => link.sendTelemetryReq(c.publicKey), (f, _) => f[0] == pushTelemetryResponse && _fromNode(f, c),
+            minWait: slowNode);
     return parseLpp(Uint8List.sublistView(f, 8));
   }
 
@@ -369,7 +373,7 @@ class RemoteController extends ChangeNotifier {
       6, 0, neighboursPerPage, offset & 0xFF, offset >> 8, 2, neighbourPrefix, //
       for (var k = 0; k < 4; k++) rnd.nextInt(256),
     ];
-    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged);
+    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged, minWait: slowNode);
     final p = NeighbourPage.parse(Uint8List.sublistView(f, 6), neighbourPrefix);
     if (p == null) throw RemoteException('A neighbours reply too short to read');
     return p;
@@ -392,7 +396,8 @@ class RemoteController extends ChangeNotifier {
     try {
       final sent = await link.sendText(c.publicKey.sublist(0, 6), text,
           attempt: 0, unixSeconds: DateTime.now().millisecondsSinceEpoch ~/ 1000, txtType: txtCliData);
-      final wait = Duration(milliseconds: min(max(sent.timeoutMs, 5000), 60000)) + margin;
+      var wait = Duration(milliseconds: min(sent.timeoutMs, 60000)) + margin;
+      if (wait < slowNode) wait = slowNode;
       line.reply = await w.future.timeout(wait, onTimeout: () => throw RemoteException('No reply'));
     } catch (e) {
       line.failed = true;
