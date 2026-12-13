@@ -208,6 +208,12 @@ One remote request is tracked at a time (a new one cancels the last): serialize.
   `[0x8B][0][prefix 6][CayenneLPP]`. Exactly 4 bytes `[39][x][x][x]`: the board's own, at once.
 - **SEND_BINARY_REQ (50)** `[50][pubkey][type][...]` (1 status, 2 keep-alive, 3 telemetry, 5 access
   list, 6 neighbours, 7 owner info, 8/9 subscribe) → SENT; **0x8C** `[0x8C][0][tag 4][data]`.
+  Neighbours (repeater, 1.19): request `[6][0 version][count][u16 offset][order: 0 newest, 1 oldest,
+  2 strongest, 3 weakest][prefix len][4 random]`; reply data `[u16 total][u16 count]` then count ×
+  `[prefix][u32 heard s ago][int8 snr×4]` (130-byte buffer: 11 entries with 6-byte prefixes).
+  Status is 56 bytes from a repeater, 52 from a room (its last two u16: posted, post pushes; no rx
+  air time / recv errors). Login 0x85's role: byte 12 low 2 bits (0 guest, 1 read-only, 2
+  read-write, 3 admin).
 - **SEND_PATH_DISCOVERY_REQ (52)** `[52][0][pubkey]` → SENT; **0x8D**
   `[0x8D][0][prefix 6][out_path_len][out path][in_path_len][in path]` (not stored by the board).
 - **SEND_TRACE_PATH (36)** `[36][u32 tag][u32 auth][flags: bits 0–1 hash size = 1 << n][hashes]` →

@@ -33,9 +33,14 @@ const cmdSetAdvertLatLon = 14;
 const cmdRemoveContact = 15;
 const cmdShareContact = 16;
 const cmdExportContact = 17;
+const cmdSendLogin = 26;
+const cmdSendStatusReq = 27;
+const cmdLogout = 29;
 const cmdGetContactByKey = 30;
 const cmdGetChannel = 31;
 const cmdSetOtherParams = 38;
+const cmdSendTelemetryReq = 39;
+const cmdSendBinaryReq = 50;
 const cmdGetBattAndStorage = 20;
 const cmdDeviceQuery = 22;
 const cmdRunCliCommand = 66; // v14+ (MeshCore 1.18 and later)
@@ -63,6 +68,11 @@ const pushSendConfirmed = 0x82; // [ack 4][round trip ms 4]
 const pushMsgWaiting = 0x83;
 const pushNewAdvert = 0x8A; // a full contact record: heard, not stored
 const pushContactDeleted = 0x8F; // [pubkey]: the oldest was overwritten
+const pushLoginSuccess = 0x85; // [is_admin][prefix 6][u32 server time][permissions][fw level]
+const pushLoginFail = 0x86; // [0][prefix 6]
+const pushStatusResponse = 0x87; // [0][prefix 6][stats]
+const pushTelemetryResponse = 0x8B; // [0][prefix 6][CayenneLPP]
+const pushBinaryResponse = 0x8C; // [0][tag 4][data]
 const pushContactsFull = 0x90; // the table is full (auto-add overwrites the oldest, or refuses)
 
 const errIllegalArg = 6;
@@ -409,11 +419,13 @@ class VesperLink {
   Future<Uint8List> syncNextMessage() => request([cmdSyncNextMessage], syncReplies);
 
   // A direct message (txt_type 0) to the contact with this key prefix (6 bytes used). [attempt]
-  // 0..3 (2 bits on air); the same [unixSeconds] for every attempt of one message.
-  Future<SentInfo> sendText(List<int> keyPrefix, String text, {required int attempt, required int unixSeconds}) async {
+  // 0..3 (2 bits on air); the same [unixSeconds] for every attempt of one message. [txtType] 1: a
+  // command to a repeater or room after an admin login (its reply comes as a txt_type 1 message).
+  Future<SentInfo> sendText(List<int> keyPrefix, String text,
+      {required int attempt, required int unixSeconds, int txtType = 0}) async {
     final b = ByteData(13)
       ..setUint8(0, cmdSendTxtMsg)
-      ..setUint8(1, 0)
+      ..setUint8(1, txtType)
       ..setUint8(2, attempt)
       ..setUint32(3, unixSeconds, Endian.little);
     final frame = [...b.buffer.asUint8List(0, 7), ...keyPrefix.take(6), ...utf8.encode(text)];
@@ -457,6 +469,33 @@ class VesperLink {
   Future<Uint8List> exportContact(List<int> publicKey) async {
     final r = await request([cmdExportContact, ...publicKey], {respExportContact});
     return Uint8List.fromList(r.sublist(1));
+  }
+
+  // ---- Repeaters and rooms (docs/companion-protocol.md section 10): each answered by SENT, the
+  // result comes later as a push (or never: no timeout push) ----
+
+  Future<SentInfo> _sent(List<int> frame) async {
+    final r = await request(frame, {respSent});
+    if (r.length < 10) throw LinkException('A short reply from the board');
+    final d = ByteData.sublistView(r);
+    return SentInfo(r[1] == 1, d.getUint32(2, Endian.little), d.getUint32(6, Endian.little));
+  }
+
+  // Password: 15 bytes at most. Answered by 0x85 / 0x86.
+  Future<SentInfo> sendLogin(List<int> publicKey, String password) {
+    final pw = utf8.encode(password);
+    return _sent([cmdSendLogin, ...publicKey, ...pw.take(15)]);
+  }
+
+  Future<SentInfo> sendStatusReq(List<int> publicKey) => _sent([cmdSendStatusReq, ...publicKey]);
+
+  Future<SentInfo> sendTelemetryReq(List<int> publicKey) => _sent([cmdSendTelemetryReq, 0, 0, 0, ...publicKey]);
+
+  // [data]: the request (its first byte the type); answered by 0x8C with SENT's tag.
+  Future<SentInfo> sendBinaryReq(List<int> publicKey, List<int> data) => _sent([cmdSendBinaryReq, ...publicKey, ...data]);
+
+  Future<void> logout(List<int> publicKey) async {
+    await request([cmdLogout, ...publicKey], {respOk});
   }
 
   // A MeshCore CLI command; the board's text reply.

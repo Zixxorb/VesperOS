@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'chats.dart';
+import 'remote.dart';
 import 'link.dart';
 import 'vesper.dart';
 
@@ -24,7 +25,8 @@ class BoardSession extends ChangeNotifier {
   final VesperLink link;
   final String fallbackName;
   late final Vesper vesper = Vesper(link);
-  late final ChatsController chats = ChatsController(link);
+  late final ChatsController chats = ChatsController(link)..cliReplies = (p, t) => remote.cliReply(p, t);
+  late final RemoteController remote = RemoteController(link); // (repeaters and rooms: log in, status, ...)
 
   DeviceInfo? device;
   SelfInfo? self;
@@ -67,6 +69,7 @@ class BoardSession extends ChangeNotifier {
   void dispose() {
     _lostSub?.cancel();
     chats.dispose();
+    remote.dispose();
     super.dispose();
   }
 

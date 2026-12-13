@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chats.dart';
 import '../mesh.dart';
+import '../remote.dart';
 import '../session.dart';
 import 'conversation_screen.dart';
+import 'remote_screens.dart';
 
 // "just now", "5 min ago", "3 h ago", "2 d ago"; the contact's own clock, so roughly
 String agoText(int unixSeconds) {
@@ -266,10 +268,58 @@ class _ContactScreenState extends State<ContactScreen> {
     if (mounted && _now == null) Navigator.of(context).pop();
   }
 
+  // A repeater's or room's: log in / out, its page or status, the saved password
+  List<Widget> _remoteRows(BuildContext context, Contact c, bool gone) {
+    final login = _s.remote.loggedIn[c.keyHex];
+    final room = c.type == contactRoom;
+    final on = !_s.lost && !gone && !_busy;
+    return [
+      if (login == null)
+        ListTile(
+          leading: const Icon(Icons.login),
+          title: const Text('Log in'),
+          subtitle: Text(room ? 'Then its chat opens with the posts since your last visit' : 'Status, telemetry, neighbours, commands'),
+          enabled: on,
+          onTap: () => openLogin(context, _s, c),
+        )
+      else ...[
+        ListTile(
+          leading: Icon(room ? Icons.insights_outlined : Icons.cell_tower),
+          title: Text(room ? 'Status' : 'Status, telemetry, neighbours, commands'),
+          subtitle: Text('Logged in as ${login.roleName}'),
+          enabled: !gone,
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => room ? RoomStatusScreen(session: _s, contact: c) : RepeaterScreen(session: _s, contact: c),
+          )),
+        ),
+        ListTile(
+          leading: const Icon(Icons.logout),
+          title: const Text('Log out'),
+          enabled: on,
+          onTap: () => _run(() => _s.remote.logout(c), done: 'Logged out'),
+        ),
+      ],
+      FutureBuilder<String?>(
+        future: RemoteController.savedPassword(c),
+        builder: (context, snap) => snap.data == null
+            ? const SizedBox.shrink()
+            : ListTile(
+                leading: const Icon(Icons.password),
+                title: const Text('Forget saved password'),
+                onTap: () async {
+                  await RemoteController.forgetPassword(c);
+                  setState(() {});
+                  _say('Password forgotten');
+                },
+              ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_s, _c]),
+      listenable: Listenable.merge([_s, _c, _s.remote]),
       builder: (context, _) {
         final c = _now ?? widget.contact;
         final gone = _now == null;
@@ -310,13 +360,7 @@ class _ContactScreenState extends State<ContactScreen> {
                           builder: (_) => ConversationScreen(session: _s, conversation: _c.conversationForContact(c)),
                         )),
               ),
-            if (c.type == contactRepeater || c.type == contactRoom)
-              ListTile(
-                leading: const Icon(Icons.login),
-                title: const Text('Log in and status'),
-                subtitle: const Text('Coming next'),
-                enabled: false,
-              ),
+            if (c.type == contactRepeater || c.type == contactRoom) ..._remoteRows(context, c, gone),
             SwitchListTile(
               secondary: const Icon(Icons.star_outline),
               title: const Text('Favourite'),

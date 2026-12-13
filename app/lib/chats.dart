@@ -43,6 +43,7 @@ class ChatsController extends ChangeNotifier {
   bool syncing = false;
   String? error;
   ChatEvents? events;
+  void Function(List<int> prefix, String text)? cliReplies; // a command's reply (remote.dart)
 
   // The sync's progress: [phaseTotal] 0 when no total is known (the waiting messages, a contacts
   // read of only the changed ones).
@@ -462,7 +463,8 @@ class ChatsController extends ChangeNotifier {
           ChatMessage(outgoing: false, text: text, sender: sender, time: r.time, arrived: _nowMs, pathLen: r.pathLen, snr: r.snr));
       return;
     }
-    // CLI replies and commands (1, 3) are not chat
+    // CLI replies and commands (1, 3) are not chat: a reply goes to the Commands tab
+    if (r.txtType == txtCliData) cliReplies?.call(r.keyPrefix!, r.text);
     if (r.txtType != txtPlain && r.txtType != txtSignedPlain) return;
     final c = _byPrefix(r.keyPrefix!);
     final conv = c != null

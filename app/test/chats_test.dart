@@ -120,7 +120,8 @@ class FakeChatBoard extends VesperLink {
   }
 
   @override
-  Future<SentInfo> sendText(List<int> keyPrefix, String text, {required int attempt, required int unixSeconds}) async {
+  Future<SentInfo> sendText(List<int> keyPrefix, String text,
+      {required int attempt, required int unixSeconds, int txtType = 0}) async {
     final ack = nextAck++;
     log.add('send $attempt');
     final cb = onSent;
