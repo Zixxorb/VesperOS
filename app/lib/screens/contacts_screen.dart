@@ -12,6 +12,7 @@ import '../remote.dart';
 import '../session.dart';
 import 'conversation_screen.dart';
 import 'remote_screens.dart';
+import 'link_banner.dart';
 
 // "just now", "5 min ago", "3 h ago", "2 d ago"; the contact's own clock, so roughly
 String agoText(int unixSeconds) {
@@ -118,7 +119,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               ]),
             ),
             body: Column(children: [
-              if (_s.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+              LinkBanner(session: _s),
               if (full)
                 const MaterialBanner(
                   content: Text('The board\'s contact list is full. Remove some to make room for new ones.'),
@@ -330,7 +331,7 @@ class _ContactScreenState extends State<ContactScreen> {
         return Scaffold(
           appBar: AppBar(title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
           body: ListView(children: [
-            if (_s.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+            LinkBanner(session: _s),
             if (gone && !_s.lost)
               const MaterialBanner(content: Text('No longer on the board\'s contact list.'), actions: [SizedBox()]),
             if (_busy) const LinearProgressIndicator(),

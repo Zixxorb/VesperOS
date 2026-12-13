@@ -3,6 +3,7 @@
 // come up (the board doesn't tell the app when something is changed on the board itself).
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -34,17 +35,101 @@ class BoardSession extends ChangeNotifier {
   Battery? battery;
   List<Setting>? settings;
   String? error; // loading failed (null while fine)
-  bool lost = false; // the link dropped
+  bool lost = false; // the link is down
+  bool reconnecting = false; // ...and being tried again (up to [reconnectFor])
+  bool leaving = false; // the user left the board: nothing reconnects
+  final Duration reconnectFor; // the user's choice, 2026-12-13: 5 minutes, then "Disconnected"
+  final List<Duration> retryGaps; // between tries; the last one repeats
   int done = 0, total = 0; // settings read so far
   final Set<String> busy = {}; // settings being sent
   bool _refreshing = false;
   StreamSubscription<void>? _lostSub;
 
-  BoardSession(this.link, this.fallbackName) {
+  BoardSession(this.link, this.fallbackName,
+      {this.reconnectFor = const Duration(minutes: 5),
+      this.retryGaps = const [
+        Duration(seconds: 1), Duration(seconds: 3), Duration(seconds: 5), Duration(seconds: 10), Duration(seconds: 15),
+        Duration(seconds: 20),
+      ]}) {
     _lostSub = link.onDisconnected.listen((_) {
       lost = true;
       notifyListeners();
+      reconnect();
     });
+  }
+
+  // ---- Reconnecting (the link dropped: out of range, the board restarted or was flashed) ----
+
+  int _reconnectRun = 0;
+
+  // Tries the same board again until it's back or [reconnectFor] has gone by ("Try again" starts
+  // a new round). Back: everything read again (the chats only what changed).
+  Future<void> reconnect() async {
+    if (leaving || !lost || reconnecting || _disposed) return;
+    final run = ++_reconnectRun;
+    reconnecting = true;
+    notifyListeners();
+    final end = DateTime.now().add(reconnectFor);
+    var n = 0;
+    var back = false;
+    while (!back && run == _reconnectRun && !leaving && !_disposed) {
+      final gap = retryGaps[min(n++, retryGaps.length - 1)];
+      if (DateTime.now().add(gap).isAfter(end)) break;
+      await Future<void>.delayed(gap);
+      if (run != _reconnectRun || leaving || _disposed) return;
+      try {
+        await link.reopen();
+        back = true;
+      } catch (_) {
+        if (DateTime.now().isAfter(end)) break;
+      }
+    }
+    if (run != _reconnectRun || _disposed) return;
+    reconnecting = false;
+    if (!back || leaving) {
+      notifyListeners(); // (given up: "Disconnected", Try again)
+      return;
+    }
+    lost = false;
+    error = null;
+    notifyListeners();
+    await _readAgain();
+  }
+
+  // The user left (Back) or gave up: no more tries
+  void stopReconnecting() {
+    _reconnectRun++;
+    if (reconnecting) {
+      reconnecting = false;
+      notifyListeners();
+    }
+  }
+
+  // After a reconnect: the board's details, the chats (what changed), Vesper's info; the
+  // settings already read are kept (each Settings page reads its group again when opened).
+  Future<void> _readAgain() async {
+    try {
+      device = await link.deviceQuery();
+      self = await link.appStart();
+      try {
+        await chats.start(self!, device);
+      } catch (_) {}
+      info = await vesper.info();
+      try {
+        battery = await link.battery();
+      } catch (_) {}
+      if (settings == null) {
+        total = info!.count;
+        notifyListeners();
+        settings = await vesper.loadSettings(info!.count, progress: (d, t) {
+          done = d;
+          notifyListeners();
+        });
+      }
+    } catch (e) {
+      if (link.isOpen) error = '$e';
+    }
+    if (!_disposed) notifyListeners();
   }
 
   String get name => self?.name ?? fallbackName;
@@ -65,8 +150,18 @@ class BoardSession extends ChangeNotifier {
 
   List<Setting> inGroup(String g) => [for (final s in settings ?? <Setting>[]) if (s.group == g) s];
 
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    leaving = true;
+    _reconnectRun++;
     _lostSub?.cancel();
     chats.dispose();
     remote.dispose();

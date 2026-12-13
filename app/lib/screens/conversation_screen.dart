@@ -9,6 +9,7 @@ import '../chats.dart';
 import '../mesh.dart';
 import '../session.dart';
 import 'remote_screens.dart';
+import 'link_banner.dart';
 
 class ConversationScreen extends StatefulWidget {
   final BoardSession session;
@@ -87,7 +88,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ]),
           ),
           body: Column(children: [
-            if (widget.session.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+            LinkBanner(session: widget.session),
             ..._roomLogin(context),
             Expanded(
               child: msgs.isEmpty

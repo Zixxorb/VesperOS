@@ -8,6 +8,7 @@ import '../notifications.dart';
 import '../session.dart';
 import '../vesper.dart';
 import 'radio_screen.dart';
+import 'link_banner.dart';
 
 IconData groupIcon(String g) {
   switch (g) {
@@ -156,7 +157,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: Text(widget.group)),
         body: Column(children: [
-          if (_s.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+          LinkBanner(session: _s),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _refresh,

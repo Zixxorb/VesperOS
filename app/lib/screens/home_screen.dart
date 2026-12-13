@@ -97,8 +97,10 @@ class _HomeScreenState extends State<HomeScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
-                if (_s.lost)
-                  _banner(context, 'The board disconnected.', 'Back', () => Navigator.of(context).pop())
+                if (_s.lost && _s.reconnecting)
+                  _banner(context, 'Reconnecting to ${_s.name}…', 'Leave', () => Navigator.of(context).pop())
+                else if (_s.lost)
+                  _banner(context, 'Disconnected from ${_s.name}.', 'Try again', _s.reconnect)
                 else if (_s.error != null)
                   _banner(context, _s.error!, 'Try again', _s.load),
                 _StatusCard(session: _s),

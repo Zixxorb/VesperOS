@@ -3,9 +3,11 @@
 // link, held by the app itself (not by the service), stays up and messages keep coming in.
 //
 // The service runs no code of its own (no task callback): it only keeps the process alive. Swiping
-// the app away from the recent apps ends it, and the link with it (stopWithTask: fine for now). If
-// the link drops while the app is in the background, a "Disconnected" notification says so once;
-// nothing reconnects on its own and nothing is ever sent from here.
+// the app away from the recent apps ends it, and the link with it. If the link drops, the session
+// tries the board again for up to 5 minutes (session.dart): the notice says "Reconnecting to
+// <board>" meanwhile (the service staying up keeps the app alive to do it). Given up: the service
+// ends and, in the background, a "Disconnected" notification says so once. Nothing is ever sent
+// from here.
 
 import 'dart:async';
 
@@ -19,8 +21,9 @@ import 'session.dart';
 
 class BoardKeepAlive {
   final BoardSession session;
-  StreamSubscription<void>? _lostSub;
   String _shown = '';
+  bool _shownTrying = false;
+  bool _gaveUp = false;
   bool _running = false, _stopped = false;
 
   static bool _inited = false;
@@ -30,7 +33,6 @@ class BoardKeepAlive {
   BoardKeepAlive(this.session) {
     final n = Notifications.instance;
     session.chats.events = n;
-    _lostSub = session.link.onDisconnected.listen((_) => _onLost());
     session.addListener(_onSession);
     unawaited(_start());
   }
@@ -72,6 +74,7 @@ class BoardKeepAlive {
     _init();
     try {
       _shown = session.name;
+      _shownTrying = false;
       final ServiceRequestResult r;
       if (await FlutterForegroundTask.isRunningService) {
         r = await FlutterForegroundTask.updateService(notificationTitle: _title, notificationText: _text);
@@ -96,28 +99,67 @@ class BoardKeepAlive {
   // (the mark alone: AndroidManifest.xml's meta-data, as for the message notifications)
   static const _icon = NotificationIcon(metaDataName: 'io.github.zixxorb.vesper.NOTIFICATION_ICON');
 
-  // The board's name read (the service started with the name it advertised)
+  String get _titleTrying => 'Reconnecting to ${session.name}…';
+  static const _textTrying = 'Trying for up to 5 minutes';
+
+  // The link's state (connected, reconnecting, given up) and the board's name (the service
+  // started with the name it advertised) shown in the notice.
   void _onSession() {
-    if (!_running || _stopped || session.name == _shown) return;
-    _shown = session.name;
-    unawaited(FlutterForegroundTask.updateService(notificationTitle: _title, notificationText: _text)
-        .then((_) {}, onError: (_) {}));
+    if (_stopped) return;
+    final s = session;
+    if (s.lost && !s.reconnecting) {
+      if (_gaveUp) return;
+      _gaveUp = true;
+      final background = !Notifications.instance.foreground;
+      unawaited(_stopService());
+      // (stopped first: the notice has its own id, so the service going doesn't take it along)
+      if (background) unawaited(Notifications.instance.disconnected(s.name));
+      return;
+    }
+    if (_gaveUp) {
+      // Try again (on screen): back to trying, then connected
+      _gaveUp = false;
+      if (!s.lost) {
+        unawaited(_start());
+      } else {
+        unawaited(_startTrying());
+      }
+      return;
+    }
+    if (!_running) return;
+    final trying = s.lost;
+    if (trying == _shownTrying && s.name == _shown) return;
+    _shownTrying = trying;
+    _shown = s.name;
+    unawaited(FlutterForegroundTask.updateService(
+      notificationTitle: trying ? _titleTrying : _title,
+      notificationText: trying ? _textTrying : _text,
+    ).then((_) {}, onError: (_) {}));
+    if (!trying) unawaited(Notifications.instance.clearDisconnected());
   }
 
-  void _onLost() {
-    if (_stopped) return;
-    final background = !Notifications.instance.foreground;
-    final name = session.name;
-    stop();
-    // (stopped first: the notice has its own id, so the service going doesn't take it along)
-    if (background) unawaited(Notifications.instance.disconnected(name));
+  // Try again pressed after giving up (the app on screen): the notice while it tries
+  Future<void> _startTrying() async {
+    if (!_android || _stopped) return;
+    _init();
+    try {
+      final r = await FlutterForegroundTask.startService(
+        serviceId: notifyKeepAliveId,
+        serviceTypes: [ForegroundServiceTypes.connectedDevice],
+        notificationTitle: _titleTrying,
+        notificationText: _textTrying,
+        notificationIcon: _icon,
+      );
+      _running = r is ServiceRequestSuccess;
+      _shownTrying = true;
+      if (_stopped) await _stopService();
+    } catch (_) {}
   }
 
   // Leaving the board (or it's gone): the service ends.
   void stop() {
     if (_stopped) return;
     _stopped = true;
-    _lostSub?.cancel();
     session.removeListener(_onSession);
     Notifications.instance.boardLeft();
     session.chats.events = null;

@@ -208,7 +208,39 @@ class VesperLink {
     _open = true;
   }
 
+  // The same board again after the link dropped (session.dart's reconnecting): the old
+  // subscriptions go, then open() as at first. Everything listening to this link (pushes,
+  // onDisconnected) carries on. Throws if the board can't be reached.
+  Future<void> reopen() async {
+    if (_open) return;
+    if (_closed) throw LinkException('Left the board');
+    await _notes?.cancel();
+    await _conn?.cancel();
+    _notes = null;
+    _conn = null;
+    try {
+      await UniversalBle.disconnect(deviceId); // (the dropped link's leftovers)
+    } catch (_) {}
+    try {
+      await open();
+      if (_closed) throw LinkException('Left the board'); // (left while it connected)
+    } catch (_) {
+      _open = false;
+      await _notes?.cancel();
+      await _conn?.cancel();
+      _notes = null;
+      _conn = null;
+      try {
+        await UniversalBle.disconnect(deviceId);
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  bool _closed = false; // close(): for good (reopen() refuses)
+
   Future<void> close() async {
+    _closed = true;
     _open = false;
     await _notes?.cancel();
     await _conn?.cancel();
@@ -247,6 +279,10 @@ class VesperLink {
 
   @visibleForTesting
   set openForTest(bool v) => _open = v;
+
+  // The link dropping, as the phone would report it (tests)
+  @visibleForTesting
+  void loseForTest() => _lost();
 
   // Sends a frame and waits for the reply with one of [expect] (or an error frame).
   Future<Uint8List> request(List<int> frame, Set<int> expect, {Duration timeout = const Duration(seconds: 6)}) async {

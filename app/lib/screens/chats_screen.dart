@@ -7,6 +7,7 @@ import '../chats.dart';
 import '../mesh.dart';
 import '../session.dart';
 import 'conversation_screen.dart';
+import 'link_banner.dart';
 
 // "14:05" today, "Mon" this week, "3 Dec" before
 String shortTime(int ms) {
@@ -54,7 +55,7 @@ class ChatsScreen extends StatelessWidget {
               ]),
             ),
             body: Column(children: [
-              if (session.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+              LinkBanner(session: session),
               if (_c.syncLabel != null) ..._progress(context, _c.syncLabel!),
               Expanded(
                 child: TabBarView(children: [

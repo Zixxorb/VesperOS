@@ -9,6 +9,7 @@ import '../remote.dart';
 import '../session.dart';
 import 'contacts_screen.dart' show agoText;
 import 'conversation_screen.dart';
+import 'link_banner.dart';
 
 String durationText(int s) {
   if (s < 60) return '$s s';
@@ -265,7 +266,7 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
               ]),
             ),
             body: Column(children: [
-              if (_s.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+              LinkBanner(session: _s),
               if (login == null && !_s.lost)
                 MaterialBanner(
                   content: const Text('Not logged in.'),

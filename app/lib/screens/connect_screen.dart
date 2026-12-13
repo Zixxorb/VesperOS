@@ -1,8 +1,11 @@
-// Finds Vesper / MeshCore boards nearby and connects to one.
+// Finds Vesper / MeshCore boards nearby and connects to one. The last board is remembered: the
+// app connects to it again when it opens (the user's choice, 2026-12-13), unless the user left it
+// with Back last time.
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../link.dart';
@@ -22,12 +25,41 @@ class _ConnectScreenState extends State<ConnectScreen> {
   String? _connecting; // device id
   String? _error;
   Timer? _stopTimer;
+  VesperLink? _link; // the one connecting (Cancel)
+  String? _lastId, _lastName; // the last board used
+
+  static const _kId = 'last_board_id', _kName = 'last_board_name', _kAuto = 'last_board_auto';
 
   @override
   void initState() {
     super.initState();
     UniversalBle.onScanResult = _onResult;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scan());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startUp());
+  }
+
+  // The last board again if the app was left connected to it; else a scan
+  Future<void> _startUp() async {
+    final p = await SharedPreferences.getInstance();
+    _lastId = p.getString(_kId);
+    _lastName = p.getString(_kName);
+    if (mounted) setState(() {});
+    if (_lastId != null && (p.getBool(_kAuto) ?? false)) {
+      try {
+        await UniversalBle.requestPermissions();
+        await Notifications.instance.askPermission();
+        if (await UniversalBle.getBluetoothAvailabilityState() != AvailabilityState.poweredOff) {
+          if (await _connectTo(_lastId!, _lastName ?? 'Board', auto: true)) return;
+        }
+      } catch (_) {}
+    }
+    if (mounted) await _scan();
+  }
+
+  static Future<void> _remember(String id, String name, bool auto) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kId, id);
+    await p.setString(_kName, name);
+    await p.setBool(_kAuto, auto);
   }
 
   @override
@@ -76,29 +108,57 @@ class _ConnectScreenState extends State<ConnectScreen> {
     if (mounted) setState(() => _scanning = false);
   }
 
-  Future<void> _connect(BleDevice d) async {
+  Future<void> _connect(BleDevice d) => _connectTo(d.deviceId, d.name ?? 'Board');
+
+  // Connects, then the dashboard until the user leaves it. False: it didn't connect.
+  Future<bool> _connectTo(String id, String name, {bool auto = false}) async {
     await _stop();
     setState(() {
-      _connecting = d.deviceId;
+      _connecting = id;
       _error = null;
     });
-    final link = VesperLink(d.deviceId);
+    final link = _link = VesperLink(id);
     try {
       await link.open();
       if (!mounted) {
         await link.close();
-        return;
+        return true;
       }
+      await _remember(id, name, true); // (opening the app comes back here)
+      if (!mounted) {
+        await link.close();
+        return true;
+      }
+      setState(() {
+        _lastId = id;
+        _lastName = name;
+      });
       await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => HomeScreen(link: link, fallbackName: d.name ?? 'Board'),
+        builder: (_) => HomeScreen(link: link, fallbackName: name),
       ));
+      await _remember(id, name, false); // left with Back: the board list next time
       await link.close();
+      return true;
     } catch (e) {
       await link.close();
-      if (mounted) setState(() => _error = 'Couldn\'t connect: $e');
+      if (mounted && !_cancelled) {
+        setState(() => _error = auto ? 'Couldn\'t reach $name: $e' : 'Couldn\'t connect: $e');
+      }
+      return false;
     } finally {
+      _cancelled = false;
+      _link = null;
       if (mounted) setState(() => _connecting = null);
     }
+  }
+
+  bool _cancelled = false;
+
+  Future<void> _cancel() async {
+    _cancelled = true;
+    final id = _connecting, name = _lastName;
+    if (id != null && id == _lastId && name != null) await _remember(id, name, false);
+    await _link?.close();
   }
 
   @override
@@ -133,6 +193,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Text(_error!, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.error)),
+            ),
+          if (_lastId != null && !_found.containsKey(_lastId))
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: Text(_lastName ?? _lastId!),
+              subtitle: Text(_connecting == _lastId ? 'Connecting…' : 'Last used'),
+              trailing: _connecting == _lastId
+                  ? TextButton(onPressed: _cancel, child: const Text('Cancel'))
+                  : const Icon(Icons.chevron_right),
+              onTap: _connecting == null ? () => _connectTo(_lastId!, _lastName ?? 'Board') : null,
             ),
           if (_scanning) const LinearProgressIndicator(),
           Expanded(
