@@ -1,0 +1,250 @@
+// Vesper's 3D map page: terrain from the app's elevation tiles, the chosen map draped on it, nodes as
+// pins with poles as tall as their antennas, you, and the line of sight as a ribbon in the air.
+// Talks to the app through the "Vesper" channel (JSON) and window.vesper (calls from the app).
+// Node names come from the mesh: only ever set as text (textContent), never as HTML.
+// Nothing here logs: positions and tiles stay out of the console.
+'use strict';
+(function () {
+  const post = (o) => {
+    try { window.Vesper.postMessage(JSON.stringify(o)); } catch (_) { /* (no app: nothing to tell) */ }
+  };
+
+  // ---- Tiles from the app ----
+  const pending = new Map();
+  let nextId = 1;
+
+  function bytes(b64) {
+    const bin = atob(b64);
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u.buffer;
+  }
+
+  // The app's answer: the tile's bytes (base64), or '' when there's none
+  window.vesperTile = function (id, b64) {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    if (b64) p.resolve({ data: bytes(b64) }); else p.reject(new Error('no tile'));
+  };
+
+  maplibregl.addProtocol('vesper', (params, abort) => new Promise((resolve, reject) => {
+    const m = /^vesper:\/\/([a-z_]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(params.url);
+    if (!m) { reject(new Error('bad tile')); return; }
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    abort.signal.addEventListener('abort', () => { if (pending.delete(id)) reject(new Error('aborted')); });
+    post({ t: 'tile', id, s: m[1], z: +m[2], x: +m[3], y: +m[4] });
+  }));
+
+  // ---- The map ----
+  let map = null;
+  let ex = 1.5; // hills taller by
+  let base = null; // the map style: {id, maxzoom}
+  let nodes = [];
+  let markers = [];
+  let you = null;
+  const empty = () => ({ type: 'FeatureCollection', features: [] });
+
+  const baseSource = (b) => ({ type: 'raster', tiles: ['vesper://' + b.id + '/{z}/{x}/{y}'], tileSize: 256, maxzoom: b.maxzoom });
+  const demSource = () => ({ type: 'raster-dem', tiles: ['vesper://terrarium/{z}/{x}/{y}'], tileSize: 256, maxzoom: 14, encoding: 'terrarium' });
+
+  function style(b) {
+    return {
+      version: 8,
+      sources: { base: baseSource(b), dem: demSource(), poles: { type: 'geojson', data: empty() }, los: { type: 'geojson', data: empty() } },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#1b1f24' } },
+        { id: 'base', type: 'raster', source: 'base' },
+        {
+          id: 'poles', type: 'fill-extrusion', source: 'poles',
+          paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.95 },
+        },
+        {
+          id: 'los', type: 'fill-extrusion', source: 'los',
+          paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-opacity': 0.9 },
+        },
+      ],
+      terrain: { source: 'dem', exaggeration: ex },
+      sky: {
+        'sky-color': '#7aa6d6', 'horizon-color': '#d6e4f0', 'fog-color': '#d6e4f0',
+        'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0,
+      },
+    };
+  }
+
+  // Street maps have no shading of their own: hills shaded from the elevation
+  function shade() {
+    if (!map) return;
+    if (map.getLayer('shade')) map.removeLayer('shade');
+    if (base.id !== 'osm') return;
+    if (!map.getSource('demhs')) map.addSource('demhs', demSource());
+    map.addLayer({ id: 'shade', type: 'hillshade', source: 'demhs', paint: { 'hillshade-exaggeration': 0.35 } }, 'poles');
+  }
+
+  // A square [half] metres from the centre each way
+  function square(lng, lat, half) {
+    const dLat = half / 111320, dLng = half / (111320 * Math.cos(lat * Math.PI / 180));
+    return [[[lng - dLng, lat - dLat], [lng + dLng, lat - dLat], [lng + dLng, lat + dLat], [lng - dLng, lat + dLat], [lng - dLng, lat - dLat]]];
+  }
+
+  // Poles as tall as the antennas (as stretched as the hills, so they stay in proportion)
+  function drawPoles() {
+    const s = map && map.getSource('poles');
+    if (!s) return;
+    s.setData({
+      type: 'FeatureCollection',
+      features: nodes.filter((d) => d.ant > 0).map((d) => ({
+        type: 'Feature', properties: { c: d.c, h: d.ant * ex }, geometry: { type: 'Polygon', coordinates: square(d.lng, d.lat, 1.5) },
+      })),
+    });
+  }
+
+  // Small drawn icons (no icon font in the page)
+  const ICONS = {
+    repeater: '<path d="M12 9.5 8 22M12 9.5 16 22M9.4 17.5h5.2"/><circle cx="12" cy="7.5" r="1.4" fill="#1b1f24"/>'
+      + '<path d="M8.2 4.6a5 5 0 0 0 0 5.8M15.8 4.6a5 5 0 0 1 0 5.8"/>',
+    room: '<path d="M4.5 5.5h15v10h-10l-5 4z"/>',
+    person: '<circle cx="12" cy="8.5" r="3.4"/><path d="M5.5 20c0-3.8 3-5.8 6.5-5.8s6.5 2 6.5 5.8"/>',
+    sensor: '<circle cx="12" cy="12" r="1.8" fill="#1b1f24"/><path d="M8.3 8.3a5.2 5.2 0 0 0 0 7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4"/>',
+  };
+  const svg = (k) => '<svg viewBox="0 0 24 24" fill="none" stroke="#1b1f24" stroke-width="2" stroke-linecap="round" '
+    + 'stroke-linejoin="round">' + (ICONS[k] || ICONS.person) + '</svg>';
+  const colour = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c : '#cccccc');
+
+  function pin(d) {
+    const el = document.createElement('div');
+    el.className = 'node';
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = d.n;
+    if (typeof d.top === 'number') {
+      const h = document.createElement('span');
+      h.className = 'h';
+      h.textContent = ' · ' + Math.round(d.top) + ' m';
+      label.appendChild(h);
+    }
+    const dot = document.createElement('div');
+    dot.className = 'dot';
+    dot.style.background = colour(d.c);
+    dot.innerHTML = svg(d.kind); // (fixed drawings only, nothing from the mesh)
+    const stick = document.createElement('div');
+    stick.className = 'stick';
+    el.append(label, dot, stick);
+    el.addEventListener('click', (e) => { e.stopPropagation(); post({ t: 'node', k: d.k }); });
+    return new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.3' }).setLngLat([d.lng, d.lat]).addTo(map);
+  }
+
+  // Long press (or a right click) on the map: that spot
+  function longPress() {
+    let timer = null, start = null, last = 0;
+    const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    const spot = (ll) => {
+      const now = Date.now();
+      if (now - last < 900) return; // (a long press can also send a right click)
+      last = now;
+      post({ t: 'spot', lat: ll.lat, lng: ll.lng });
+    };
+    map.on('touchstart', (e) => {
+      clear();
+      if (!e.originalEvent.touches || e.originalEvent.touches.length !== 1) return;
+      start = e.point;
+      const ll = e.lngLat;
+      timer = setTimeout(() => { timer = null; spot(ll); }, 550);
+    });
+    map.on('touchmove', (e) => {
+      if (start && (Math.abs(e.point.x - start.x) > 10 || Math.abs(e.point.y - start.y) > 10)) clear();
+    });
+    map.on('touchend', clear);
+    map.on('touchcancel', clear);
+    map.on('contextmenu', (e) => { clear(); spot(e.lngLat); });
+  }
+
+  function camera() {
+    const c = map.getCenter();
+    post({ t: 'cam', lat: c.lat, lng: c.lng, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
+  }
+
+  const toRad = (d) => d * Math.PI / 180;
+  function bearing(a, b) { // degrees from a to b ([lng, lat])
+    const y = Math.sin(toRad(b[0] - a[0])) * Math.cos(toRad(b[1]));
+    const x = Math.cos(toRad(a[1])) * Math.sin(toRad(b[1])) - Math.sin(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.cos(toRad(b[0] - a[0]));
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+
+  // ---- Called by the app ----
+  window.vesper = {
+    // {style: {id, maxzoom}, lat, lng, zoom, pitch, bearing, ex}
+    init(o) {
+      ex = o.ex;
+      base = o.style;
+      try {
+        map = new maplibregl.Map({
+          container: 'map', style: style(base), center: [o.lng, o.lat], zoom: o.zoom, pitch: o.pitch, bearing: o.bearing || 0,
+          maxPitch: 80, maxZoom: 18.5, attributionControl: false, pitchWithRotate: true,
+        });
+      } catch (e) {
+        post({ t: 'fail', why: String((e && e.message) || e) });
+        return;
+      }
+      map.on('error', () => { /* (a missing tile: left blank) */ });
+      map.on('load', () => { shade(); drawPoles(); post({ t: 'ready' }); });
+      map.on('moveend', camera);
+      map.getCanvas().addEventListener('webglcontextlost', () => post({ t: 'fail', why: 'The 3D view stopped (graphics)' }));
+      longPress();
+    },
+
+    // [{k, n, kind, c, lat, lng, ant, top}]
+    setNodes(list) {
+      for (const m of markers) m.remove();
+      nodes = Array.isArray(list) ? list : [];
+      markers = nodes.map(pin);
+      drawPoles();
+    },
+
+    setYou(p) { // {lat, lng} or null
+      if (!p) { if (you) { you.remove(); you = null; } return; }
+      if (!you) {
+        const el = document.createElement('div');
+        el.className = 'you';
+        you = new maplibregl.Marker({ element: el, opacityWhenCovered: '0.4' }).setLngLat([p.lng, p.lat]).addTo(map);
+      } else {
+        you.setLngLat([p.lng, p.lat]);
+      }
+    },
+
+    setExaggeration(v) {
+      ex = v;
+      map.setTerrain({ source: 'dem', exaggeration: v });
+      drawPoles();
+    },
+
+    setStyle(b) {
+      base = b;
+      map.removeLayer('base');
+      map.removeSource('base');
+      map.addSource('base', baseSource(b));
+      map.addLayer({ id: 'base', type: 'raster', source: 'base' }, 'poles');
+      shade();
+    },
+
+    // The line of sight: ribbon segments (GeoJSON from the app) between a and b ([lng, lat]).
+    // [fit]: the camera looks at it from the side, you on the left (like the profile).
+    showLos(geo, a, b, fit) {
+      map.getSource('los').setData(geo);
+      if (!fit) return;
+      const br = bearing(a, b);
+      const bounds = new maplibregl.LngLatBounds(a, a).extend(b);
+      const cam = map.cameraForBounds(bounds, { padding: 70, bearing: br - 90 });
+      if (cam) map.flyTo({ center: cam.center, zoom: cam.zoom - 0.4, bearing: br - 90, pitch: 62, duration: 1200 });
+    },
+
+    clearLos() { map.getSource('los').setData(empty()); },
+
+    flyTo(p) { map.flyTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), p.zoom || 0), duration: 800 }); },
+
+    north() { map.easeTo({ bearing: 0, duration: 500 }); },
+  };
+
+  post({ t: 'page' });
+})();

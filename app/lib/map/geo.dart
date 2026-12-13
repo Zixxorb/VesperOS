@@ -51,6 +51,14 @@ String distanceText(double m) {
 
 // ---- Tiles ----
 
+// The point [metres] from [p] towards [bearing] (degrees)
+LatLng offsetM(LatLng p, double bearing, double metres) {
+  final d = metres / earthRadiusM, b = _rad(bearing), la = _rad(p.latitude), lo = _rad(p.longitude);
+  final la2 = asin(sin(la) * cos(d) + cos(la) * sin(d) * cos(b));
+  final lo2 = lo + atan2(sin(b) * sin(d) * cos(la), cos(d) - sin(la) * sin(la2));
+  return LatLng(_deg(la2), (_deg(lo2) + 540) % 360 - 180);
+}
+
 const maxMercatorLat = 85.05112878;
 
 // The position as fractional tile coordinates at zoom [z]
@@ -122,4 +130,15 @@ class LatLngBox {
   double get heightM => distanceM(LatLng(sw.latitude, sw.longitude), LatLng(ne.latitude, sw.longitude));
   bool contains(LatLng p) =>
       p.latitude >= sw.latitude && p.latitude <= ne.latitude && p.longitude >= sw.longitude && p.longitude <= ne.longitude;
+}
+
+// What a flat (unpitched) map of [widthPx] x [heightPx] shows around [center] at [zoom] (256 px
+// tiles, fractions allowed): the 3D view's area for saving offline
+LatLngBox boxAround(LatLng center, double widthPx, double heightPx, double zoom) {
+  final zi = zoom.floor().clamp(0, 22);
+  final tilePx = 256 * pow(2, zoom - zi).toDouble();
+  final (x, y) = tileXY(center, zi);
+  final hx = widthPx / 2 / tilePx, hy = heightPx / 2 / tilePx;
+  final n = (1 << zi).toDouble();
+  return LatLngBox(tileCorner(x - hx, (y + hy).clamp(0, n), zi), tileCorner(x + hx, (y - hy).clamp(0, n), zi));
 }

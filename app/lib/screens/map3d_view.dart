@@ -1,0 +1,212 @@
+// The 3D map: a WebView with the bundled page (assets/map3d). It may only show that page; every
+// tile it asks for is answered from the app's TileStore (saved areas, the cache, then the map
+// servers, as the 2D map). Nothing the page sends is trusted beyond what parseMsg3d accepts.
+// The page, MapLibre and its CSS go in as one document under a made-up https address (.invalid
+// never resolves): a real origin for MapLibre's worker, which file:// pages may not get, and
+// still nothing fetched from anywhere.
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+import '../map/map3d.dart';
+import '../map/tiles.dart';
+
+const _base = 'https://vesper.invalid/map3d/';
+
+String? _html;
+
+// index.html with MapLibre, its CSS and map3d.js written in (each tag must be there)
+Future<String> map3dPage() async {
+  if (_html != null) return _html!;
+  Future<String> a(String f) => rootBundle.loadString('assets/map3d/$f');
+  final css = await a('maplibre-gl.css');
+  final lib = (await a('maplibre-gl.js')).replaceAll(RegExp(r'//# sourceMappingURL=\S*'), '');
+  final app = await a('map3d.js');
+  var html = await a('index.html');
+  for (final (tag, body) in [
+    ('<link rel="stylesheet" href="maplibre-gl.css">', '<style>$css</style>'),
+    ('<script src="maplibre-gl.js"></script>', '<script>$lib</script>'),
+    ('<script src="map3d.js"></script>', '<script>$app</script>'),
+  ]) {
+    final i = html.indexOf(tag);
+    if (i < 0) throw StateError('3D page: $tag missing');
+    html = html.replaceRange(i, i + tag.length, body);
+  }
+  return _html = html;
+}
+
+class Map3dController {
+  final WebViewController web;
+  Map3dController(this.web);
+
+  bool ready = false;
+  final List<String> _queue = [];
+  String? _lastNodes, _lastYou;
+
+  Future<void> _run(String js) async {
+    if (!ready) {
+      _queue.add(js);
+      return;
+    }
+    try {
+      await web.runJavaScript(js);
+    } catch (_) {}
+  }
+
+  void _flush() {
+    final q = List.of(_queue);
+    _queue.clear();
+    for (final js in q) {
+      unawaited(_run(js));
+    }
+  }
+
+  // (sent only when changed: the page redraws every pin)
+  void setNodes(List<Map<String, Object?>> nodes) {
+    final j = jsonEncode(nodes);
+    if (j == _lastNodes) return;
+    _lastNodes = j;
+    unawaited(_run('vesper.setNodes($j)'));
+  }
+
+  void setYou(LatLng? p) {
+    final j = p == null ? 'null' : jsonEncode({'lat': p.latitude, 'lng': p.longitude});
+    if (j == _lastYou) return;
+    _lastYou = j;
+    unawaited(_run('vesper.setYou($j)'));
+  }
+
+  void setExaggeration(double v) => unawaited(_run('vesper.setExaggeration(${v.toStringAsFixed(2)})'));
+
+  void setStyle(TileSource s) => unawaited(_run('vesper.setStyle(${jsonEncode(styleFor3d(s))})'));
+
+  void showLos(Map<String, Object?> ribbon, LatLng a, LatLng b, {bool fit = false}) => unawaited(_run(
+      'vesper.showLos(${jsonEncode(ribbon)}, [${a.longitude}, ${a.latitude}], [${b.longitude}, ${b.latitude}], $fit)'));
+
+  void clearLos() => unawaited(_run('vesper.clearLos()'));
+
+  void flyTo(LatLng p, double mapZoom) =>
+      unawaited(_run('vesper.flyTo(${jsonEncode({'lat': p.latitude, 'lng': p.longitude, 'zoom': toPageZoom(mapZoom)})})'));
+}
+
+class Map3dView extends StatefulWidget {
+  final TileStore store;
+  final LatLng center;
+  final double mapZoom; // flutter_map's zoom (the 2D map's)
+  final TileSource style;
+  final double exaggeration;
+  final void Function(Map3dController c) onCreated;
+  final void Function(Msg3d m) onEvent; // ready, failed, camera, node tap, spot press
+  const Map3dView(
+      {super.key,
+      required this.store,
+      required this.center,
+      required this.mapZoom,
+      required this.style,
+      required this.exaggeration,
+      required this.onCreated,
+      required this.onEvent});
+
+  @override
+  State<Map3dView> createState() => _Map3dViewState();
+}
+
+class _Map3dViewState extends State<Map3dView> {
+  late final WebViewController _web;
+  late final Map3dController _c;
+  Timer? _giveUp;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _web = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF1B1F24))
+      ..addJavaScriptChannel('Vesper', onMessageReceived: (m) => _onMessage(m.message))
+      ..setNavigationDelegate(NavigationDelegate(
+        // (only the bundled page: no links, no other sites)
+        onNavigationRequest: (r) => r.url == _base ? NavigationDecision.navigate : NavigationDecision.prevent,
+        onWebResourceError: (e) {
+          if (e.isForMainFrame ?? false) _fail('The 3D page didn\'t load');
+        },
+      ));
+    _c = Map3dController(_web);
+    widget.onCreated(_c);
+    unawaited(map3dPage()
+        .then((html) => _web.loadHtmlString(html, baseUrl: _base))
+        .catchError((Object _) => _fail('The 3D page didn\'t load')));
+    // (no WebGL, or the page stuck: back to 2D rather than a blank screen)
+    _giveUp = Timer(const Duration(seconds: 20), () {
+      if (!_c.ready) _fail('The 3D view didn\'t start on this phone');
+    });
+  }
+
+  @override
+  void dispose() {
+    _giveUp?.cancel();
+    super.dispose();
+  }
+
+  void _fail(String why) {
+    _giveUp?.cancel();
+    if (mounted) widget.onEvent(Failed3d(why));
+  }
+
+  void _onMessage(String raw) {
+    final m = parseMsg3d(raw);
+    if (m == null || !mounted) return;
+    switch (m) {
+      case PageLoaded3d():
+        if (_started) return;
+        _started = true;
+        final init = {
+          'style': styleFor3d(widget.style),
+          'lat': widget.center.latitude,
+          'lng': widget.center.longitude,
+          'zoom': toPageZoom(widget.mapZoom),
+          'pitch': 60,
+          'bearing': 0,
+          'ex': widget.exaggeration,
+        };
+        unawaited(_web.runJavaScript('vesper.init(${jsonEncode(init)})').catchError((_) {}));
+      case TileAsk3d():
+        unawaited(_tile(m));
+      case Ready3d():
+        _giveUp?.cancel();
+        _c.ready = true;
+        _c._flush();
+        widget.onEvent(m);
+      case Failed3d():
+        _fail(m.why.isEmpty ? 'The 3D view stopped' : m.why);
+      default:
+        widget.onEvent(m);
+    }
+  }
+
+  Future<void> _tile(TileAsk3d t) async {
+    Uint8List? b;
+    try {
+      b = await widget.store.get(t.source, t.z, t.x, t.y);
+    } catch (_) {}
+    if (!mounted) return;
+    final b64 = b == null ? '' : base64Encode(b);
+    try {
+      await _web.runJavaScript('vesperTile(${t.id},"$b64")');
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) => WebViewWidget(
+        controller: _web,
+        // (every touch to the map: pan, pinch, two-finger tilt and turn)
+        gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())},
+      );
+}

@@ -43,10 +43,7 @@ class _LosScreenState extends State<LosScreen> {
   double _youH = AntennaHeights.youDefault, _themH = 0;
   bool _themSet = false;
 
-  double get _freqMHz {
-    final f = widget.session.self?.freqKhz ?? 0;
-    return f > 0 ? f / 1000 : 915;
-  }
+  double get _freqMHz => radioFreqMHz(widget.session);
 
   @override
   void initState() {
@@ -176,28 +173,7 @@ class _LosScreenState extends State<LosScreen> {
 
   Widget _verdict(BuildContext context, LosResult r) {
     final theme = Theme.of(context);
-    final (IconData icon, Color color, String title, String text) = switch (r.verdict) {
-      LosVerdict.clear => (
-          Icons.check_circle,
-          const Color(0xFF4FC37A),
-          'Clear',
-          'Nothing in the way: at least 60 % of the signal\'s zone is clear the whole way.'
-        ),
-      LosVerdict.partial => (
-          Icons.error_outline,
-          const Color(0xFFE0A84F),
-          'Partly blocked',
-          'The straight line is clear, but the ground reaches into the signal\'s zone '
-              '(${max(0, r.minClearPct).round()} % of it clear ${distanceText(r.worst!.distance)} from you). '
-              'It may work, weaker.'
-        ),
-      LosVerdict.blocked => (
-          Icons.block,
-          const Color(0xFFE5675F),
-          'Blocked',
-          _blockedText(r),
-        ),
-    };
+    final (icon, color, title, text) = losVerdict(r);
     return Card(
       color: color.withValues(alpha: 0.15),
       child: Padding(
@@ -217,13 +193,39 @@ class _LosScreenState extends State<LosScreen> {
     );
   }
 
-  String _blockedText(LosResult r) {
-    final top = r.blocks.reduce((a, b) => a.above >= b.above ? a : b);
-    final where = '${distanceText(top.distance)} from you, ${top.above.round()} m too high';
-    return r.blocks.length == 1
-        ? 'The ground rises above the line once: $where.'
-        : 'The ground rises above the line in ${r.blocks.length} places; the worst is $where.';
-  }
+}
+
+// The radio's frequency (the signal's zone depends on it); 915 MHz when the board hasn't said
+double radioFreqMHz(BoardSession s) {
+  final f = s.self?.freqKhz ?? 0;
+  return f > 0 ? f / 1000 : 915;
+}
+
+// The verdict in words: icon, colour, title, a sentence (the profile page and the 3D map)
+(IconData, Color, String, String) losVerdict(LosResult r) => switch (r.verdict) {
+      LosVerdict.clear => (
+          Icons.check_circle,
+          const Color(0xFF4FC37A),
+          'Clear',
+          'Nothing in the way: at least 60 % of the signal\'s zone is clear the whole way.'
+        ),
+      LosVerdict.partial => (
+          Icons.error_outline,
+          const Color(0xFFE0A84F),
+          'Partly blocked',
+          'The straight line is clear, but the ground reaches into the signal\'s zone '
+              '(${max(0, r.minClearPct).round()} % of it clear ${distanceText(r.worst!.distance)} from you). '
+              'It may work, weaker.'
+        ),
+      LosVerdict.blocked => (Icons.block, const Color(0xFFE5675F), 'Blocked', _blockedText(r)),
+    };
+
+String _blockedText(LosResult r) {
+  final top = r.blocks.reduce((a, b) => a.above >= b.above ? a : b);
+  final where = '${distanceText(top.distance)} from you, ${top.above.round()} m too high';
+  return r.blocks.length == 1
+      ? 'The ground rises above the line once: $where.'
+      : 'The ground rises above the line in ${r.blocks.length} places; the worst is $where.';
 }
 
 String _m(double m) => m == m.roundToDouble() ? '${m.round()} m' : '${m.toStringAsFixed(1)} m';

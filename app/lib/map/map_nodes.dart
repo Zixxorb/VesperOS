@@ -74,6 +74,9 @@ class AntennaHeights {
 
   static Future<double> get(String key, double fallback) async => (await _all())[key] ?? fallback;
 
+  // Every height set so far (a copy)
+  static Future<Map<String, double>> all() async => Map.of(await _all());
+
   static Future<bool> isSet(String key) async => (await _all()).containsKey(key);
 
   static Future<void> set(String key, double? metres) async {

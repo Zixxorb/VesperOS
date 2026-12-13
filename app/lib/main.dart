@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'notifications.dart';
@@ -8,6 +10,10 @@ import 'screens/connect_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(Notifications.instance.init()); // (ready long before a board's first message)
+  // The 3D map's bundled MapLibre GL JS (not a Dart package: listed in About > licences by hand)
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['MapLibre GL JS'], await rootBundle.loadString('assets/map3d/MAPLIBRE_LICENSE.txt'));
+  });
   runApp(const VesperApp());
 }
 

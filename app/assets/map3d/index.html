@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- Vesper's 3D map: MapLibre GL JS (BSD-3, MAPLIBRE_LICENSE.txt). Everything is bundled; every tile
+     comes from the app (vesper:// below, through its tile store: saved areas work offline). The page
+     makes no network requests of its own (connect-src 'none'). -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+  <link rel="stylesheet" href="maplibre-gl.css">
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1b1f24; }
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    .node { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+    .node .label { background: rgba(0, 0, 0, .6); color: #fff; font: 600 11px/1.35 sans-serif; padding: 1px 5px;
+      border-radius: 6px; white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+    .node .label .h { color: rgba(255, 255, 255, .72); font-weight: 500; }
+    .node .dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; margin-top: 2px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+    .node .dot svg { width: 15px; height: 15px; }
+    .node .stick { width: 2px; height: 12px; background: rgba(255, 255, 255, .85); }
+    .you { width: 14px; height: 14px; border-radius: 50%; background: #4f9cff; border: 3px solid #fff;
+      box-shadow: 0 0 4px rgba(0, 0, 0, .6); }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="maplibre-gl.js"></script>
+  <script src="map3d.js"></script>
+</body>
+</html>

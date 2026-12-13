@@ -2,6 +2,9 @@
 // map (topographic, satellite, street), the phone's position, and for each node or any spot
 // (long press) its ground height, distance and direction, and the line of sight from you.
 // Positions are shown on the map only, never as numbers. Nothing here sends on the mesh.
+// Stage 2 (the user's choices 2026-12-13): a 2D/3D switch on the same map; in 3D the terrain (hills
+// 1.5x taller to start, 1x to 3x), nodes on poles as tall as their antennas, you on the ground, and
+// the line of sight drawn over the terrain.
 
 import 'dart:async';
 
@@ -12,6 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../map/elevation.dart';
 import '../map/geo.dart';
+import '../map/los.dart';
+import '../map/map3d.dart';
 import '../map/map_nodes.dart';
 import '../map/my_location.dart';
 import '../map/store_tile_provider.dart';
@@ -19,6 +24,7 @@ import '../map/tiles.dart';
 import '../session.dart';
 import 'contacts_screen.dart' show ContactScreen, agoText, typeName;
 import 'los_screen.dart';
+import 'map3d_view.dart';
 import 'offline_areas_screen.dart';
 
 Color kindColor(NodeKind k) => switch (k) {
@@ -65,10 +71,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Map<String, DateTime> _topTried = {};
   bool _topBusy = false;
   bool _ready = false;
+  // 3D
+  bool _in3d = false;
+  Map3dController? _m3;
+  Camera3d? _cam3; // where the 3D camera is (the 2D map goes there on the way back)
+  (LatLng, double) _enter3d = (const LatLng(0, 0), 3); // where the 2D map was
+  double _ex = 1.5; // hills taller by
+  Map<String, double> _antennas = {};
+  _Los3d? _los;
+  final _bodyKey = GlobalKey();
 
   BoardSession get _s => widget.session;
 
-  static const _kStyle = 'map_style', _kHidden = 'map_hidden_kinds';
+  static const _kStyle = 'map_style', _kHidden = 'map_hidden_kinds', _kEx = 'map3d_exaggeration';
 
   @override
   void initState() {
@@ -92,6 +107,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     for (final k in p.getStringList(_kHidden) ?? const <String>[]) {
       _shown.removeWhere((x) => x.name == k);
     }
+    _ex = (p.getDouble(_kEx) ?? 1.5).clamp(1.0, 3.0);
+    _antennas = await AntennaHeights.all();
     final store = await TileStore.open();
     if (!mounted) return;
     setState(() {
@@ -149,6 +166,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _style = s;
       _tiles = StoreTileProvider(_store!, s);
     });
+    _m3?.setStyle(s);
     final p = await SharedPreferences.getInstance();
     await p.setString(_kStyle, s.id);
   }
@@ -187,11 +205,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _openAreas() {
     final store = _store;
     if (store == null) return;
-    final b = _map.camera.visibleBounds;
+    // (in 3D: the area a flat map of this size would show around the 3D view's centre)
+    final cam = _cam3;
+    final size = (_bodyKey.currentContext?.findRenderObject() as RenderBox?)?.size ?? MediaQuery.sizeOf(context);
+    final LatLngBox view;
+    if (_in3d && cam != null) {
+      view = boxAround(cam.center, size.width, size.height, fromPageZoom(cam.zoom));
+    } else {
+      final b = _map.camera.visibleBounds;
+      view = LatLngBox(b.southWest, b.northEast);
+    }
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => OfflineAreasScreen(
         store: store,
-        view: LatLngBox(b.southWest, b.northEast),
+        view: view,
         style: _style.downloadable ? _style : topoSource,
       ),
     ));
@@ -203,7 +230,189 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       unawaited(_loc.start());
       return;
     }
+    if (_in3d) {
+      _m3?.flyTo(p, 13);
+      return;
+    }
     _map.move(p, _map.camera.zoom < 12 ? 13 : _map.camera.zoom);
+  }
+
+  // ---- 3D ----
+
+  void _switch3d() {
+    if (!_ready) return;
+    if (!_in3d) {
+      final c = _map.camera;
+      setState(() {
+        _enter3d = (c.center, c.zoom);
+        _cam3 = null;
+        _in3d = true;
+      });
+      return;
+    }
+    _leave3d();
+  }
+
+  void _leave3d({String? why}) {
+    final cam = _cam3;
+    setState(() {
+      _in3d = false;
+      _m3 = null;
+      _los = null;
+    });
+    // (the flat map goes where the 3D view was looking)
+    if (cam != null) _map.move(cam.center, fromPageZoom(cam.zoom).clamp(3.0, 19.0));
+    if (why != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$why. Back to the flat map.')));
+    }
+  }
+
+  void _on3d(Msg3d m) {
+    if (!mounted || !_in3d) return;
+    switch (m) {
+      case Ready3d():
+        setState(() {}); // (the nodes and you go to the page in build)
+        if (_los?.result != null) unawaited(_drawLos(fit: true));
+      case Failed3d():
+        _leave3d(why: m.why);
+      case Camera3d():
+        _cam3 = m;
+      case NodeTap3d():
+        final n = mapNodes(_s.chats).where((n) => n.keyHex == m.key).firstOrNull;
+        if (n != null) _nodeCard(n);
+      case SpotPress3d():
+        _spotCard(m.at);
+      default:
+    }
+  }
+
+  static String _kindName(NodeKind k) => switch (k) {
+        NodeKind.repeater => 'repeater',
+        NodeKind.room => 'room',
+        NodeKind.sensor => 'sensor',
+        NodeKind.person => 'person',
+      };
+
+  void _push3d(List<MapNode> nodes) {
+    final c = _m3;
+    if (c == null) return;
+    c.setNodes([
+      for (final n in nodes)
+        if (_shown.contains(n.kind))
+          node3d(
+            key: n.keyHex,
+            name: n.name,
+            kind: _kindName(n.kind),
+            colour: kindColor(n.kind).toARGB32(),
+            at: n.position,
+            antenna: _antennas[n.keyHex] ?? AntennaHeights.defaultFor(n.kind),
+            top: n.kind == NodeKind.repeater ? _top[_topKey(n)] : null,
+          ),
+    ]);
+    c.setYou(_loc.position);
+  }
+
+  Future<void> _setEx(double v) async {
+    setState(() => _ex = v);
+    _m3?.setExaggeration(v);
+    unawaited(_drawLos());
+  }
+
+  Future<void> _saveEx() async => (await SharedPreferences.getInstance()).setDouble(_kEx, _ex);
+
+  // The line of sight drawn in 3D: the ground read once, then drawn (again after a height changes)
+  Future<void> _startLos3d(LatLng to, String name, String key, double antennaDefault) async {
+    final from = _loc.position;
+    final elev = _elev;
+    if (from == null || elev == null) return;
+    final l = _Los3d(from, to, name, key, antennaDefault);
+    setState(() => _los = l);
+    final g = await elev.profile(from, to, progress: (d, t) {
+      if (mounted && _los == l) setState(() => l.progress = (d, t));
+    });
+    if (!mounted || _los != l) return;
+    if (g == null) {
+      setState(() => l.error = 'Couldn\'t read the ground heights here: no connection, and this area isn\'t saved for '
+          'offline use.');
+      return;
+    }
+    l.ground = g;
+    await _drawLos(fit: true);
+  }
+
+  Future<void> _drawLos({bool fit = false}) async {
+    final l = _los;
+    final g = l?.ground;
+    if (l == null || g == null) return;
+    final youH = await AntennaHeights.get(AntennaHeights.you, AntennaHeights.youDefault);
+    final themH = await AntennaHeights.get(l.antennaKey, l.antennaDefault);
+    final r = lineOfSight(g.d, g.h, startAntenna: youH, endAntenna: themH, freqMHz: radioFreqMHz(_s));
+    if (!mounted || _los != l) return;
+    setState(() => l.result = r);
+    _m3?.showLos(losRibbon(r, l.from, l.to, exaggeration: _ex), l.from, l.to, fit: fit);
+  }
+
+  void _closeLos() {
+    setState(() => _los = null);
+    _m3?.clearLos();
+  }
+
+  void _losDetails(_Los3d l) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => LosScreen(
+        session: _s,
+        elevation: _elev!,
+        from: l.from,
+        to: l.to,
+        toName: l.name,
+        toAntennaKey: l.antennaKey,
+        toAntennaDefault: l.antennaDefault,
+      ),
+    ));
+  }
+
+  Widget _losPanel(BuildContext context, _Los3d l) {
+    final theme = Theme.of(context);
+    final r = l.result;
+    final Widget body;
+    if (l.error != null) {
+      body = Text(l.error!);
+    } else if (r == null) {
+      final (d, t) = l.progress;
+      body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Text(t > 0 ? 'Reading the ground: $d of $t tiles' : 'Reading the ground…'),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(value: t > 0 ? d / t : null),
+      ]);
+    } else {
+      final (icon, color, title, text) = losVerdict(r);
+      body = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: color, size: 28),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('$title · ${distanceText(r.length)} to ${l.name}',
+                style: theme.textTheme.titleMedium?.copyWith(color: color), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(text, style: theme.textTheme.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+      ]);
+    }
+    return Material(
+      color: theme.colorScheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(14),
+      elevation: 3,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 4, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          body,
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            if (r != null) TextButton(onPressed: () => _losDetails(l), child: const Text('Details')),
+            TextButton(onPressed: _closeLos, child: const Text('Close')),
+          ]),
+        ]),
+      ),
+    );
   }
 
   // ---- Repeater heights ----
@@ -215,6 +424,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _top.clear();
     _topTried.clear();
     if (mounted) setState(() {});
+    AntennaHeights.all().then((a) {
+      if (!mounted) return;
+      setState(() => _antennas = a);
+      unawaited(_drawLos());
+    });
   }
 
   // The repeaters without a height yet (tried again a minute after a miss, e.g. offline)
@@ -269,6 +483,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         subtitle: '${typeName(n.contact)} · ${n.saved ? 'heard' : 'heard (not saved)'} ${agoText(n.contact.lastAdvert)}',
         antennaKey: n.keyHex,
         antennaDefault: AntennaHeights.defaultFor(n.kind),
+        onLineOfSight:
+            _in3d ? () => _startLos3d(n.position, n.name, n.keyHex, AntennaHeights.defaultFor(n.kind)) : null,
         onContact: n.saved
             ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => ContactScreen(session: _s, contact: n.contact),
@@ -294,6 +510,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         subtitle: 'Long press anywhere on the map for its height and line of sight',
         antennaKey: 'spot',
         antennaDefault: AntennaHeights.repeaterDefault,
+        onLineOfSight: _in3d ? () => _startLos3d(p, 'This spot', 'spot', AntennaHeights.repeaterDefault) : null,
       ),
     );
   }
@@ -375,6 +592,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       builder: (context, _) {
         final nodes = mapNodes(_s.chats);
         _wantTops(nodes);
+        if (_in3d) _push3d(nodes);
         final counts = {for (final k in NodeKind.values) k: nodes.where((n) => n.kind == k).length};
         final (center, zoom) = _start(nodes);
         final you = _loc.position;
@@ -387,14 +605,24 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               IconButton(tooltip: 'Offline areas', icon: const Icon(Icons.download_for_offline_outlined), onPressed: _openAreas),
             ],
           ),
-          floatingActionButton: FloatingActionButton(
-            tooltip: 'You',
-            onPressed: _toYou,
-            child: Icon(you != null ? Icons.my_location : Icons.location_searching),
-          ),
+          floatingActionButton: Column(mainAxisSize: MainAxisSize.min, children: [
+            FloatingActionButton.small(
+              heroTag: 'map_3d',
+              tooltip: _in3d ? 'Flat map' : '3D',
+              onPressed: _switch3d,
+              child: Text(_in3d ? '2D' : '3D', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton(
+              heroTag: 'map_you',
+              tooltip: 'You',
+              onPressed: _toYou,
+              child: Icon(you != null ? Icons.my_location : Icons.location_searching),
+            ),
+          ]),
           body: !_ready
               ? const Center(child: CircularProgressIndicator())
-              : Stack(children: [
+              : Stack(key: _bodyKey, children: [
                   FlutterMap(
                     mapController: _map,
                     options: MapOptions(
@@ -435,6 +663,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         ]),
                     ],
                   ),
+                  if (_in3d)
+                    Positioned.fill(
+                      key: const ValueKey('map3d'),
+                      child: Map3dView(
+                        store: _store!,
+                        center: _enter3d.$1,
+                        mapZoom: _enter3d.$2,
+                        style: _style,
+                        exaggeration: _ex,
+                        onCreated: (c) => _m3 = c,
+                        onEvent: _on3d,
+                      ),
+                    ),
+                  if (_in3d && _los != null)
+                    Positioned(left: 8, right: 84, bottom: 22, child: _losPanel(context, _los!)),
                   // (the sources' credit, as their terms ask)
                   Positioned(
                     left: 0,
@@ -468,6 +711,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ),
                         ]),
                       ),
+                      if (_in3d) ...[
+                        const SizedBox(height: 6),
+                        Material(
+                          color: Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 14),
+                            child: Row(children: [
+                              Text('Hills ×${_exText(_ex)}'),
+                              Expanded(
+                                child: Slider(
+                                  value: _ex,
+                                  min: 1,
+                                  max: 3,
+                                  divisions: 8,
+                                  onChanged: _setEx,
+                                  onChangeEnd: (_) => _saveEx(),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ),
+                      ],
                       if (note != null) ...[const SizedBox(height: 6), note],
                       if (nodes.isEmpty) ...[
                         const SizedBox(height: 6),
@@ -502,6 +768,7 @@ class _SpotCard extends StatefulWidget {
   final String antennaKey;
   final double antennaDefault;
   final VoidCallback? onContact;
+  final VoidCallback? onLineOfSight; // (3D: drawn on the map instead of the profile page)
   const _SpotCard(
       {required this.session,
       required this.elevation,
@@ -513,7 +780,8 @@ class _SpotCard extends StatefulWidget {
       required this.color,
       required this.antennaKey,
       required this.antennaDefault,
-      this.onContact});
+      this.onContact,
+      this.onLineOfSight});
 
   @override
   State<_SpotCard> createState() => _SpotCardState();
@@ -619,6 +887,10 @@ class _SpotCardState extends State<_SpotCard> {
                 onPressed: canLos
                     ? () {
                         Navigator.pop(context);
+                        if (widget.onLineOfSight != null) {
+                          widget.onLineOfSight!();
+                          return;
+                        }
                         Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => LosScreen(
                             session: widget.session,
@@ -658,6 +930,12 @@ class _SpotCardState extends State<_SpotCard> {
       ),
     );
   }
+}
+
+// 1 -> "1", 1.25 -> "1.25", 1.5 -> "1.5"
+String _exText(double v) {
+  final s = v.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+  return s.endsWith('.') ? s.substring(0, s.length - 1) : s;
 }
 
 String _fmtM(double m) => m == m.roundToDouble() ? '${m.round()} m' : '${m.toStringAsFixed(1)} m';
@@ -704,4 +982,16 @@ Future<double?> askAntennaHeight(BuildContext context, String name, double curre
   // (the controller is left to go with the dialog: disposed here, it could still be in use while
   // the dialog animates away)
   return r;
+}
+
+// A line of sight shown in 3D: the ground read once, the verdict redone when heights change
+class _Los3d {
+  final LatLng from, to;
+  final String name, antennaKey;
+  final double antennaDefault;
+  _Los3d(this.from, this.to, this.name, this.antennaKey, this.antennaDefault);
+  (int, int) progress = (0, 0);
+  GroundProfile? ground;
+  LosResult? result;
+  String? error;
 }

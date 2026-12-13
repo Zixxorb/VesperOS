@@ -39,6 +39,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // (release lint crashes on JDK 17 reading webview_flutter_android's generated Kotlin: it calls
+    // List.removeLast, a JDK 21 method. A tool bug, not the app's; flutter analyze and the tests
+    // check the app's code.)
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
