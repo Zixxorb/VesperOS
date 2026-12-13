@@ -1,5 +1,6 @@
 // Vesper's 3D map page: terrain from the app's elevation tiles, the chosen map draped on it, nodes as
-// pins with poles as tall as their antennas, you, and the line of sight as a ribbon in the air.
+// pins on poles as tall as their antennas (never less than ~30 px, the user's choice 2026-12-13:
+// always visible; the label keeps the real height), you, and the line of sight as a ribbon in the air.
 // Talks to the app through the "Vesper" channel (JSON) and window.vesper (calls from the app).
 // Node names come from the mesh: only ever set as text (textContent), never as HTML.
 // Nothing here logs: positions and tiles stay out of the console.
@@ -88,15 +89,33 @@
     return [[[lng - dLng, lat - dLat], [lng + dLng, lat - dLat], [lng + dLng, lat + dLat], [lng - dLng, lat + dLat], [lng - dLng, lat - dLat]]];
   }
 
-  // Poles as tall as the antennas (as stretched as the hills, so they stay in proportion)
+  // Metres per screen pixel at [lat] (MapLibre's world is 512 px at zoom 0)
+  const mpp = (lat) => 40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
+  // A pole: as tall as the antenna, stretched like the hills, but never under ~30 px
+  const poleM = (d) => Math.max(d.ant * ex, 30 * mpp(d.lat));
+
+  // Poles ~3 px wide (redrawn after zooming)
   function drawPoles() {
     const s = map && map.getSource('poles');
     if (!s) return;
     s.setData({
       type: 'FeatureCollection',
-      features: nodes.filter((d) => d.ant > 0).map((d) => ({
-        type: 'Feature', properties: { c: d.c, h: d.ant * ex }, geometry: { type: 'Polygon', coordinates: square(d.lng, d.lat, 1.5) },
+      features: nodes.map((d) => ({
+        type: 'Feature',
+        properties: { c: colour(d.c), h: poleM(d) },
+        geometry: { type: 'Polygon', coordinates: square(d.lng, d.lat, Math.max(1.5, 1.5 * mpp(d.lat))) },
       })),
+    });
+    placePins();
+  }
+
+  // Each pin on its pole's top (a vertical height looks shorter the more the map is tilted)
+  function placePins() {
+    if (!map) return;
+    const tilt = Math.sin(map.getPitch() * Math.PI / 180);
+    markers.forEach((m, i) => {
+      const d = nodes[i];
+      if (d) m.setOffset([0, -(poleM(d) / mpp(d.lat)) * tilt]);
     });
   }
 
@@ -128,9 +147,7 @@
     dot.className = 'dot';
     dot.style.background = colour(d.c);
     dot.innerHTML = svg(d.kind); // (fixed drawings only, nothing from the mesh)
-    const stick = document.createElement('div');
-    stick.className = 'stick';
-    el.append(label, dot, stick);
+    el.append(label, dot);
     el.addEventListener('click', (e) => { e.stopPropagation(); post({ t: 'node', k: d.k }); });
     return new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.3' }).setLngLat([d.lng, d.lat]).addTo(map);
   }
@@ -188,8 +205,35 @@
         return;
       }
       map.on('error', () => { /* (a missing tile: left blank) */ });
-      map.on('load', () => { shade(); drawPoles(); post({ t: 'ready' }); });
+      // Ready once the style is set up: not waiting for tiles (on a weak signal they can take a
+      // while, and the app gives the page 20 s to answer)
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        shade();
+        drawPoles();
+        post({ t: 'ready' });
+      };
+      map.once('style.load', start);
+      map.once('load', start);
+      if (map.isStyleLoaded()) start();
       map.on('moveend', camera);
+      map.on('zoomend', drawPoles);
+      map.on('pitchend', placePins);
+      // Pins made before the detailed heights came in stay where they were put (MapLibre moves
+      // them only with the camera): put them back on the ground as heights arrive, and when idle
+      let again = null;
+      const replace = () => {
+        if (again) return;
+        again = setTimeout(() => {
+          again = null;
+          for (const m of markers) m.setLngLat(m.getLngLat());
+          if (you) you.setLngLat(you.getLngLat());
+        }, 150);
+      };
+      map.on('sourcedata', (e) => { if (e.sourceId === 'dem' && e.tile) replace(); });
+      map.on('idle', replace);
       map.getCanvas().addEventListener('webglcontextlost', () => post({ t: 'fail', why: 'The 3D view stopped (graphics)' }));
       longPress();
     },
@@ -197,7 +241,7 @@
     // [{k, n, kind, c, lat, lng, ant, top}]
     setNodes(list) {
       for (const m of markers) m.remove();
-      nodes = Array.isArray(list) ? list : [];
+      nodes = Array.isArray(list) ? list.filter((d) => typeof d.ant === 'number' && d.ant >= 0) : [];
       markers = nodes.map(pin);
       drawPoles();
     },

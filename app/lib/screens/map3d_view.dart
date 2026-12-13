@@ -122,7 +122,7 @@ class _Map3dViewState extends State<Map3dView> {
   late final WebViewController _web;
   late final Map3dController _c;
   Timer? _giveUp;
-  bool _started = false;
+  bool _started = false; // the page answered (and was asked to start the map)
 
   @override
   void initState() {
@@ -144,8 +144,10 @@ class _Map3dViewState extends State<Map3dView> {
         .then((html) => _web.loadHtmlString(html, baseUrl: _base))
         .catchError((Object _) => _fail('The 3D page didn\'t load')));
     // (no WebGL, or the page stuck: back to 2D rather than a blank screen)
+    // (the message says how far it got: the page, or the map in it)
     _giveUp = Timer(const Duration(seconds: 20), () {
-      if (!_c.ready) _fail('The 3D view didn\'t start on this phone');
+      if (_c.ready) return;
+      _fail(_started ? 'The 3D map didn\'t start on this phone (graphics)' : 'The 3D page didn\'t load');
     });
   }
 
