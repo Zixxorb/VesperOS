@@ -136,7 +136,33 @@ class FakeChatBoard extends VesperLink {
   Future<void> resetPath(List<int> publicKey) async {
     log.add('reset');
     floodPath = true;
+    for (var i = 0; i < contacts.length; i++) {
+      if (hexOf(contacts[i].sublist(1, 33)) == hexOf(publicKey)) contacts[i][35] = 0xFF;
+    }
   }
+
+  // ADD_UPDATE_CONTACT: stored as a contact record (code 3), replacing the one with its key
+  @override
+  Future<void> addUpdateContact(Uint8List record) async {
+    expect(record.length, 148);
+    expect(record[0], cmdAddUpdateContact);
+    final r = Uint8List.fromList(record)..[0] = respContact;
+    log.add('add ${utf8.decode(r.sublist(100, 132)).replaceAll('\x00', '')} flags ${r[34]}');
+    contacts.removeWhere((c) => hexOf(c.sublist(1, 33)) == hexOf(r.sublist(1, 33)));
+    contacts.add(r);
+  }
+
+  @override
+  Future<void> removeContact(List<int> publicKey) async {
+    log.add('remove');
+    contacts.removeWhere((c) => hexOf(c.sublist(1, 33)) == hexOf(publicKey));
+  }
+
+  @override
+  Future<void> shareContact(List<int> publicKey) async => log.add('share');
+
+  @override
+  Future<Uint8List> exportContact(List<int> publicKey) async => Uint8List.fromList([0x11, 0x22, 0xAB]);
 }
 
 void main() {
@@ -466,6 +492,67 @@ void main() {
       board.onSent = (attempt, ack) => board.injectFrame(ackPush(ack, 5));
       await c.send(dm, 'mine');
       expect(ev.log, ['opened Friend', 'got Friend while open self=false screen=true']);
+      c.dispose();
+    });
+  });
+
+  group('contacts', () {
+    test('the record\'s route, position and bytes back out as ADD_UPDATE_CONTACT', () {
+      final rec = contactRecord(key(0x31), 'Hilltop', type: contactRepeater, pathLen: 0x42); // 2 hops, 2-byte hashes
+      rec.setRange(36, 40, [0xAA, 0xBB, 0xCC, 0xDD]);
+      final c = Contact.parse(rec)!;
+      expect(c.routeKnown, true);
+      expect(c.hops, 2);
+      expect(c.routeHops, ['aabb', 'ccdd']);
+      expect(c.hasPosition, true);
+      expect(c.favourite, true);
+      final out = c.toRecord(cmdAddUpdateContact);
+      expect(out[0], cmdAddUpdateContact);
+      expect(out.sublist(1), rec.sublist(1)); // every field as read
+      final back = Contact.fromJson(c.toJson());
+      expect([back.routeHops, back.latE6, back.lonE6], [c.routeHops, c.latE6, c.lonE6]);
+      expect(Contact.parse(contactRecord(key(0x32), 'X', pathLen: 0xFF))!.routeHops, isEmpty);
+    });
+
+    test('heard (0x8A) listed, newest first, added, then gone from the list; full (0x90)', () async {
+      final board = FakeChatBoard()..contacts.add(contactRecord(key(0x41), 'Known'));
+      final c = ChatsController(board, storeRoot: tmp);
+      await c.start(SelfInfo('Me', key(0x99)), DeviceInfo(14, 'v1.19', 'x', maxChannels: 8));
+      board.injectFrame(contactRecord(key(0x42), 'Stranger', code: pushNewAdvert));
+      board.injectFrame(contactRecord(key(0x43), 'Repeater 2', type: contactRepeater, code: pushNewAdvert));
+      board.injectFrame(contactRecord(key(0x41), 'Known', code: pushNewAdvert)); // already a contact: not listed
+      await Future<void>.delayed(Duration.zero);
+      expect(c.heardContacts.map((x) => x.name), ['Repeater 2', 'Stranger']);
+      await c.addHeard(c.heardContacts.last);
+      expect(board.log.where((l) => l.startsWith('add')), ['add Stranger flags 1']);
+      expect(c.heardContacts.map((x) => x.name), ['Repeater 2']);
+      expect(c.store!.contacts.map((x) => x.name), containsAll(['Known', 'Stranger']));
+      expect(c.contactsFull, false);
+      board.injectFrame(Uint8List.fromList([pushContactsFull]));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.contactsFull, true);
+      c.dispose();
+    });
+
+    test('favourite, reset route, remove, share, link', () async {
+      final pal = key(0x51);
+      final board = FakeChatBoard()..contacts.add(contactRecord(pal, 'Pal', pathLen: 1));
+      final c = ChatsController(board, storeRoot: tmp);
+      await c.start(SelfInfo('Me', key(0x99)), DeviceInfo(14, 'v1.19', 'x', maxChannels: 8));
+      Contact pals() => c.store!.contacts.firstWhere((x) => x.keyHex == hexOf(pal));
+      await c.setFavourite(pals(), false);
+      expect(pals().favourite, false);
+      expect(pals().outPathLen, 1); // (the path echoed, not lost)
+      await c.setFavourite(pals(), true);
+      expect(pals().favourite, true);
+      await c.resetRoute(pals());
+      expect(pals().routeKnown, false);
+      await c.shareContact(pals());
+      expect(await c.contactLink(pals()), 'meshcore://1122ab');
+      await c.removeContact(pals());
+      expect(c.store!.contacts, isEmpty);
+      expect(board.log.where((l) => !l.startsWith('contacts') && l != 'time'),
+          ['add Pal flags 0', 'add Pal flags 1', 'reset', 'share', 'remove']);
       c.dispose();
     });
   });

@@ -59,6 +59,11 @@ class ChatsController extends ChangeNotifier {
   final LinkedHashMap<int, (Conversation, ChatMessage)> _ackOwner = LinkedHashMap();
   final Map<ChatMessage, Completer<bool>> _waiters = {};
 
+  // Nodes the board heard but didn't save (0x8A: auto-add off, or the table full), newest first;
+  // kept while connected only. [contactsFull]: the board said its table is full (0x90).
+  final LinkedHashMap<String, (Contact, Uint8List)> heard = LinkedHashMap();
+  bool contactsFull = false;
+
   ChatsController(this.link, {this.storeRoot, this.ackMargin = const Duration(seconds: 3)}) {
     _pushSub = link.pushes.listen(_onPush);
     _lostSub = link.onDisconnected.listen((_) => _onLost());
@@ -333,7 +338,19 @@ class ChatsController extends ChangeNotifier {
           store!.stateChanged();
           _notify();
         }
-      // (0x8A, heard but not stored: not handled yet; 0x88 and the rest: not for the chats)
+      case pushNewAdvert:
+        final c = Contact.parse(f);
+        if (c == null || store!.contacts.any((x) => x.keyHex == c.keyHex)) return;
+        heard.remove(c.keyHex); // (newest first)
+        heard[c.keyHex] = (c, Uint8List.fromList(f));
+        while (heard.length > 200) {
+          heard.remove(heard.keys.first);
+        }
+        _notify();
+      case pushContactsFull:
+        contactsFull = true;
+        _notify();
+      // (0x88 and the rest: not for the chats)
     }
   }
 
@@ -349,11 +366,57 @@ class ChatsController extends ChangeNotifier {
       } else {
         s.contacts.add(c);
       }
+      heard.remove(c.keyHex);
       _adoptKnown();
       s.stateChanged();
       _notify();
     } catch (_) {}
   }
+
+  // ---- The contacts screen's actions (each one the user's tap) ----
+
+  // [heard] newest first, as the list shows them
+  List<Contact> get heardContacts => [for (final e in heard.values.toList().reversed) e.$1];
+
+  // Saves a heard node on the board (the record as it was heard), then reads it back.
+  Future<void> addHeard(Contact c) async {
+    final e = heard[c.keyHex];
+    if (e == null) return;
+    final rec = Uint8List.fromList(e.$2);
+    rec[0] = cmdAddUpdateContact;
+    await link.addUpdateContact(rec.length >= 148 ? rec : c.toRecord(cmdAddUpdateContact));
+    heard.remove(c.keyHex);
+    await _refetch(c.publicKey);
+    _notify();
+  }
+
+  // Favourite on or off: the board's record read fresh (its path may have changed), the flag set.
+  Future<void> setFavourite(Contact c, bool on) async {
+    final r = await link.getContactByKey(c.publicKey);
+    final now = r == null ? null : Contact.parse(r);
+    if (now == null) throw LinkException('The board doesn\'t have this contact');
+    await link.addUpdateContact(now.copyWith(flags: on ? now.flags | 1 : now.flags & ~1).toRecord(cmdAddUpdateContact));
+    await _refetch(c.publicKey);
+  }
+
+  Future<void> removeContact(Contact c) async {
+    await link.removeContact(c.publicKey);
+    store!.contacts.removeWhere((x) => x.keyHex == c.keyHex);
+    store!.stateChanged();
+    contactsFull = false;
+    _notify();
+  }
+
+  // The route forgotten: the next message floods and finds a new one.
+  Future<void> resetRoute(Contact c) async {
+    await link.resetPath(c.publicKey);
+    await _refetch(c.publicKey);
+  }
+
+  Future<void> shareContact(Contact c) => link.shareContact(c.publicKey);
+
+  // A meshcore:// link with the contact's advert (other MeshCore apps can add it from that).
+  Future<String> contactLink(Contact c) async => 'meshcore://${hexOf(await link.exportContact(c.publicKey))}';
 
   Contact? _byPrefix(List<int> prefix) {
     final hex = hexOf(prefix);

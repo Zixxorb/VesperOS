@@ -41,33 +41,111 @@ class Contact {
   final Uint8List publicKey;
   final int type, flags;
   final int outPathLen; // 0xFF: no path known (a message floods)
+  final Uint8List outPath; // the path's bytes (outPathBytes of them count)
   final String name;
   final int lastAdvert; // the contact's clock
+  final int latE6, lonE6; // its advertised position (0, 0: none); never shown as numbers
   final int lastmod; // the board's clock
 
   Contact(this.publicKey, this.name,
-      {this.type = contactChat, this.flags = 0, this.outPathLen = 0xFF, this.lastAdvert = 0, this.lastmod = 0});
+      {this.type = contactChat,
+      this.flags = 0,
+      this.outPathLen = 0xFF,
+      Uint8List? outPath,
+      this.lastAdvert = 0,
+      this.latE6 = 0,
+      this.lonE6 = 0,
+      this.lastmod = 0})
+      : outPath = outPath ?? Uint8List(0);
 
   String get keyHex => hexOf(publicKey);
   bool get canChat => type == contactChat || type == contactRoom;
+  bool get favourite => flags & 0x01 != 0;
+  bool get hasPosition => latE6 != 0 || lonE6 != 0;
+
+  // The route (path_len, docs/companion-protocol.md): null while none is known (messages flood),
+  // else the hop count (0: heard directly) and each hop's hash, 1-3 bytes a hop.
+  bool get routeKnown => outPathLen != 0xFF;
+  int get hops => outPathLen & 63;
+  int get hashSize => (outPathLen >> 6) + 1;
+  List<String> get routeHops {
+    if (!routeKnown) return const [];
+    final n = hops, size = hashSize, out = <String>[];
+    for (var i = 0; i < n && (i + 1) * size <= outPath.length; i++) {
+      out.add(hexOf(outPath.sublist(i * size, (i + 1) * size)));
+    }
+    return out;
+  }
+
+  Contact copyWith({int? flags}) => Contact(publicKey, name,
+      type: type,
+      flags: flags ?? this.flags,
+      outPathLen: outPathLen,
+      outPath: outPath,
+      lastAdvert: lastAdvert,
+      latE6: latE6,
+      lonE6: lonE6,
+      lastmod: lastmod);
 
   // The 148-byte record (RESP_CONTACT 3, PUSH_NEW_ADVERT 0x8A); null if too short.
   static Contact? parse(Uint8List f) {
     if (f.length < 132) return null;
     final d = ByteData.sublistView(f);
+    final pathLen = f[35];
+    final pathBytes = pathLen == 0xFF ? 0 : ((pathLen & 63) * ((pathLen >> 6) + 1)).clamp(0, 64);
     return Contact(Uint8List.fromList(f.sublist(1, 33)), _cString(f, 100, 32),
         type: f[33],
         flags: f[34],
-        outPathLen: f[35],
+        outPathLen: pathLen,
+        outPath: Uint8List.fromList(f.sublist(36, 36 + pathBytes)),
         lastAdvert: f.length >= 136 ? d.getUint32(132, Endian.little) : 0,
+        latE6: f.length >= 144 ? d.getInt32(136, Endian.little) : 0,
+        lonE6: f.length >= 144 ? d.getInt32(140, Endian.little) : 0,
         lastmod: f.length >= 148 ? d.getUint32(144, Endian.little) : 0);
   }
 
-  Map<String, Object?> toJson() =>
-      {'k': keyHex, 'n': name, 't': type, 'f': flags, 'p': outPathLen, 'a': lastAdvert, 'm': lastmod};
+  // ADD_UPDATE_CONTACT (9): the whole record. Every field is written on the board, the path too,
+  // so this carries everything it was read with.
+  Uint8List toRecord(int code) {
+    final b = ByteData(148);
+    b.setUint8(0, code);
+    final r = b.buffer.asUint8List();
+    r.setRange(1, 33, publicKey);
+    b.setUint8(33, type);
+    b.setUint8(34, flags);
+    b.setUint8(35, outPathLen);
+    r.setRange(36, 36 + outPath.length.clamp(0, 64), outPath);
+    final n = utf8.encode(name);
+    r.setRange(100, 100 + n.length.clamp(0, 31), n);
+    b.setUint32(132, lastAdvert, Endian.little);
+    b.setInt32(136, latE6, Endian.little);
+    b.setInt32(140, lonE6, Endian.little);
+    b.setUint32(144, lastmod, Endian.little);
+    return r;
+  }
+
+  Map<String, Object?> toJson() => {
+        'k': keyHex,
+        'n': name,
+        't': type,
+        'f': flags,
+        'p': outPathLen,
+        if (outPath.isNotEmpty) 'o': hexOf(outPath),
+        'a': lastAdvert,
+        if (hasPosition) 'la': latE6,
+        if (hasPosition) 'lo': lonE6,
+        'm': lastmod
+      };
 
   static Contact fromJson(Map<String, dynamic> j) => Contact(bytesOfHex(j['k'] as String), j['n'] as String,
-      type: j['t'] as int, flags: j['f'] as int, outPathLen: j['p'] as int, lastAdvert: j['a'] as int, lastmod: j['m'] as int);
+      type: j['t'] as int,
+      flags: j['f'] as int,
+      outPathLen: j['p'] as int,
+      outPath: j['o'] == null ? null : bytesOfHex(j['o'] as String),
+      lastAdvert: j['a'] as int,
+      latE6: (j['la'] as int?) ?? 0,
+      lonE6: (j['lo'] as int?) ?? 0,
+      lastmod: j['m'] as int);
 }
 
 class Channel {

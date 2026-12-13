@@ -24,11 +24,15 @@ const cmdSendChannelTxtMsg = 3;
 const cmdGetContacts = 4;
 const cmdSetDeviceTime = 6;
 const cmdSendSelfAdvert = 7;
+const cmdAddUpdateContact = 9;
 const cmdSyncNextMessage = 10;
 const cmdSetRadioParams = 11;
 const cmdSetRadioTxPower = 12;
 const cmdResetPath = 13;
 const cmdSetAdvertLatLon = 14;
+const cmdRemoveContact = 15;
+const cmdShareContact = 16;
+const cmdExportContact = 17;
 const cmdGetContactByKey = 30;
 const cmdGetChannel = 31;
 const cmdSetOtherParams = 38;
@@ -45,6 +49,7 @@ const respSent = 6;
 const respContactMsgRecv = 7;
 const respChannelMsgRecv = 8;
 const respNoMoreMessages = 10;
+const respExportContact = 11;
 const respBattAndStorage = 12;
 const respDeviceInfo = 13;
 const respContactMsgRecvV3 = 16;
@@ -58,6 +63,7 @@ const pushSendConfirmed = 0x82; // [ack 4][round trip ms 4]
 const pushMsgWaiting = 0x83;
 const pushNewAdvert = 0x8A; // a full contact record: heard, not stored
 const pushContactDeleted = 0x8F; // [pubkey]: the oldest was overwritten
+const pushContactsFull = 0x90; // the table is full (auto-add overwrites the oldest, or refuses)
 
 const errIllegalArg = 6;
 
@@ -430,6 +436,27 @@ class VesperLink {
   // Forgets the contact's path: the next message floods.
   Future<void> resetPath(List<int> publicKey) async {
     await request([cmdResetPath, ...publicKey], {respOk});
+  }
+
+  // ADD_UPDATE_CONTACT (9): adds the contact, or overwrites every field of the one with its key.
+  Future<void> addUpdateContact(Uint8List record) async {
+    await request(record, {respOk});
+  }
+
+  // Off the board's contact list.
+  Future<void> removeContact(List<int> publicKey) async {
+    await request([cmdRemoveContact, ...publicKey], {respOk});
+  }
+
+  // Sends the contact's advert again, zero-hop: the nodes in range hear it.
+  Future<void> shareContact(List<int> publicKey) async {
+    await request([cmdShareContact, ...publicKey], {respOk});
+  }
+
+  // The contact's advert as a packet (the bytes behind a meshcore:// link).
+  Future<Uint8List> exportContact(List<int> publicKey) async {
+    final r = await request([cmdExportContact, ...publicKey], {respExportContact});
+    return Uint8List.fromList(r.sublist(1));
   }
 
   // A MeshCore CLI command; the board's text reply.

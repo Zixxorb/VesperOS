@@ -10,6 +10,7 @@ import '../link.dart';
 import '../notifications.dart';
 import '../session.dart';
 import 'chats_screen.dart';
+import 'contacts_screen.dart';
 import 'conversation_screen.dart';
 import 'settings_screen.dart';
 
@@ -119,7 +120,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       badge: unread,
                       onTap: _s.chats.ready ? _openChats : null,
                     ),
-                    const _Tile(icon: Icons.people_outline, label: 'Contacts', note: 'Coming'),
+                    _Tile(
+                      icon: Icons.people_outline,
+                      label: 'Contacts',
+                      note: !_s.chats.ready
+                          ? 'Connecting…'
+                          : _s.chats.heard.isNotEmpty
+                              ? '${_s.chats.heard.length} heard'
+                              : '${_s.chats.store!.contacts.length} contacts',
+                      badge: _s.chats.heard.length,
+                      onTap: _s.chats.ready ? () => _open(ContactsScreen(session: _s)) : null,
+                    ),
                     const _Tile(icon: Icons.map_outlined, label: 'Map', note: 'Coming'),
                     _Tile(
                       icon: Icons.settings_outlined,

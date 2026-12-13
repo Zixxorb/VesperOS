@@ -185,7 +185,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
       try {
         await f();
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what: $e')));
+        if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text('$what: $e')));
       }
     }
 
