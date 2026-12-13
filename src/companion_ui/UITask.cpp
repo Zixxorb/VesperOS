@@ -102,6 +102,10 @@ extern "C" bool sf32_ab_test_stretch(void);  // SF32Board.cpp: battery test, the
 #if defined(TDECK_SHOT) && defined(VESPER_TDECK)
 extern "C" volatile int sf32_glass_force;  // (TDeckRemote.cpp, debug glasstest 0/1/-1: Glass on or off without saving, -1 as set)
 #endif
+// the T-Deck freeze detector's flight recorder (TDeckBoard.cpp): a few moments marked, for what led up to a freeze
+extern "C" void vesper_trace(const char* tag) __attribute__((weak));
+#define VTRACE(t) do { if (vesper_trace) vesper_trace(t); } while (0)
+
 #include "ui_theme.inc"  // the "MeshCore" theme: colours, cards, header, values, scrolling labels, page dots
 
 class SplashScreen : public UIScreen {
@@ -1088,6 +1092,7 @@ void UITask::loop() {
     // sleep (power manager): awake while the screen (always-on too) or audio is on, the
     // first minute after boot, or with Power saving off
     board.holdAwake(SF32Board::AWAKE_SCREEN, screen_on);
+    { static int was = -1; if ((int)screen_on != was) { was = screen_on; VTRACE(screen_on ? "screen on" : "screen off"); } }
     sf32_radio_tx = radio_driver.getPacketsSent();  // SF32: for the battery counters (sf32_pm_stats)
     sf32_radio_rx = radio_driver.getPacketsRecv();
     board.holdAwake(SF32Board::AWAKE_AUDIO, sound.running());

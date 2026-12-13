@@ -22,6 +22,7 @@
 #include "TDeckStorage.h"
 #include <SPIFFS.h>
 #include "SF32RTCClock.h"
+extern "C" void vesper_trace(const char* tag);  // the flight recorder (below; empty without the freeze detector)
 #include "TDeckDevices.h"
 #include "TDeckKeys.h"
 #include "target.h"
@@ -317,7 +318,9 @@ bool TDeckBoard::isExternalPowered() {
   if (!_rail_at || millis() - _rail_at >= 1000) {
     _rail_at = millis() | 1;
     uint16_t mv = getBattMilliVolts();
-    _rail_usb = mv >= (_rail_usb ? RAIL_USB_OFF_MV : RAIL_USB_ON_MV);
+    bool usb = mv >= (_rail_usb ? RAIL_USB_OFF_MV : RAIL_USB_ON_MV);
+    if (usb != _rail_usb) vesper_trace(usb ? "usb in" : "usb out");
+    _rail_usb = usb;
   }
   return _rail_usb;
 }
@@ -561,6 +564,7 @@ void TDeckBoard::setLightSleep(bool allowed) {
   if ((int)want == cur) return;
   bool was = cur == 1;
   cur = want;
+  vesper_trace(want ? "sleep on" : "sleep off");
   s_sleep_switch_ms = millis();
   if (want) tie_floating_pins();
 #ifdef TDECK_SHOT
@@ -620,7 +624,7 @@ extern "C" void tdeck_alive() { g_loops++; }
 //   the watcher each second and counting asleep too, restarts the chip after RTC_WDT_S
 // The note survives both restarts (RTC memory: kept unless power is lost).
 #define FREEZE_S    60
-#define RTC_WDT_S   90
+#define RTC_WDT_S   30  // (90 until 2026-12-12: a frozen node back in ~35 s, not ~100)
 #define FROZE_MAGIC 0x465A4E31UL
 RTC_NOINIT_ATTR static uint32_t s_froze_magic;
 RTC_NOINIT_ATTR static uint32_t s_froze_by;  // 0 nothing yet (the hardware timer if restarted), 1 the watcher
@@ -631,15 +635,64 @@ RTC_NOINIT_ATTR static uint32_t s_froze_t;      // the clock (0: not known), els
 RTC_NOINIT_ATTR static uint32_t s_froze_up_s;   // seconds since start-up
 RTC_NOINIT_ATTR static uint32_t s_froze_state;  // bit 0 light sleep allowed, 1 USB, 8..15 awake reasons
 RTC_NOINIT_ATTR static uint32_t s_froze_sw_s;   // seconds since light sleep last switched
+// The flight recorder: the last TRACE_N things the board did (vesper_trace: light sleep on/off, the
+// screen, USB, microSD writes, radio sends, Wi-Fi), each with its uptime, in RTC memory: after a
+// freeze's restart they go to /sf32_froze (2026-12-12: the freeze test couldn't make it happen, so
+// real use has to show what led up to one).
+#define TRACE_N     24
+#define TRACE_MAGIC 0x54524331UL
+struct TraceEntry { uint32_t ms; char tag[12]; };
+RTC_NOINIT_ATTR static uint32_t s_trace_magic, s_trace_head;
+RTC_NOINIT_ATTR static TraceEntry s_trace[TRACE_N];
+static portMUX_TYPE s_trace_mux = portMUX_INITIALIZER_UNLOCKED;
+static bool s_trace_ready = false;  // (set once the last run's entries have been read)
+extern "C" void vesper_trace(const char* tag) {
+  if (!s_trace_ready) return;
+  uint32_t ms = millis();
+  portENTER_CRITICAL(&s_trace_mux);
+  TraceEntry& e = s_trace[s_trace_head % TRACE_N];
+  e.ms = ms;
+  strncpy(e.tag, tag, sizeof(e.tag) - 1);
+  e.tag[sizeof(e.tag) - 1] = 0;
+  s_trace_head = (s_trace_head + 1) % TRACE_N;
+  portEXIT_CRITICAL(&s_trace_mux);
+}
+#ifdef TDECK_SHOT
+extern "C" void tdeck_trace_print() {  // (debug: trace)
+  Serial.printf("TRACE ready=%d magic=%d head=%lu up=%lus\n", (int)s_trace_ready, (int)(s_trace_magic == TRACE_MAGIC),
+                (unsigned long)s_trace_head, (unsigned long)(millis() / 1000));
+  for (int i = 0; i < TRACE_N; i++) {
+    const TraceEntry& e = s_trace[(s_trace_head + i) % TRACE_N];
+    if (e.ms) Serial.printf("TRACE %lu %.11s\n", (unsigned long)e.ms, e.tag);
+  }
+}
+#endif
+// the entries before a freeze, oldest first, as seconds before the watcher's last pass
+static void trace_save(const char* what, const char* extra) {
+  if (s_trace_magic != TRACE_MAGIC || s_trace_head >= TRACE_N) return;
+  File f = SPIFFS.open("/sf32_froze", "w");
+  if (!f) return;
+  f.printf("%s, %s\nlast %u things before it (s before the last check, then what):\n", what, extra, TRACE_N);
+  for (int i = 0; i < TRACE_N; i++) {
+    const TraceEntry& e = s_trace[(s_trace_head + i) % TRACE_N];
+    if (!e.ms || e.ms > s_froze_up_s * 1000UL + 2000UL) continue;  // (empty, or garbage)
+    char tag[sizeof(e.tag)];
+    memcpy(tag, e.tag, sizeof(tag)); tag[sizeof(tag) - 1] = 0;
+    for (char* c = tag; *c; c++) if (*c < 32 || *c > 126) *c = '?';
+    f.printf("-%.1f %s\n", ((long)(s_froze_up_s * 1000UL) - (long)e.ms) / 1000.0f, tag);
+  }
+  f.close();
+}
 static void rtc_wdt_start() {
   wdt_hal_context_t w = {}; w.inst = WDT_RWDT; w.rwdt_dev = &RTCCNTL;
   wdt_hal_init(&w, WDT_RWDT, 0, false);
   wdt_hal_write_protect_disable(&w);
   wdt_hal_config_stage(&w, WDT_STAGE0, (uint32_t)((uint64_t)RTC_WDT_S * rtc_clk_slow_freq_get_hz()), WDT_STAGE_ACTION_RESET_SYSTEM);
-  // (and if that restart doesn't take, 10 s on: a full one, RTC too. 2026-12-06 the system reset
+  // (and if that restart doesn't take, 2 s on (10 until 2026-12-12): a full one, RTC too. It didn't
+  // take on 2026-12-06 nor on 2026-12-12's real freeze (r0=16); a deliberate freezetest's does (r0=9). 2026-12-06 the system reset
   // alone left a chip asleep with its CPU powered down dead until the power switch; the note is
   // lost with a full one: a watchdog restart with no note)
-  wdt_hal_config_stage(&w, WDT_STAGE1, (uint32_t)(10ULL * rtc_clk_slow_freq_get_hz()), WDT_STAGE_ACTION_RESET_RTC);
+  wdt_hal_config_stage(&w, WDT_STAGE1, (uint32_t)(2ULL * rtc_clk_slow_freq_get_hz()), WDT_STAGE_ACTION_RESET_RTC);
   rwdt_ll_set_pause_in_sleep_en(&RTCCNTL, false);  // (counting in light sleep too)
   wdt_hal_enable(&w);
   wdt_hal_write_protect_enable(&w);
@@ -651,6 +704,7 @@ static void rtc_wdt_feed_now() {
   wdt_hal_write_protect_enable(&w);
 }
 // on the way back up: the note in the event log (TDeckBoard::loop, once the filesystem is up)
+static volatile bool s_note_read = false;  // the watcher leaves the last run's note alone until this
 static void froze_report(TDeckBoard* b) {
   esp_reset_reason_t r = esp_reset_reason();
   if (s_froze_magic == FROZE_MAGIC) {
@@ -667,9 +721,15 @@ static void froze_report(TDeckBoard* b) {
                (unsigned)(s_froze_state & 1), (unsigned)((s_froze_state >> 1) & 1),
                (unsigned)((s_froze_state >> 8) & 0xFF), (unsigned long)s_froze_sw_s);
       b->logEvent(what, extra);
+      trace_save(what, extra);
     }
   }
   s_froze_magic = 0;
+  memset(s_trace, 0, sizeof(s_trace));
+  s_trace_head = 0;
+  s_trace_magic = TRACE_MAGIC;
+  s_trace_ready = true;
+  s_note_read = true;
 }
 #endif
 static void watch_task(void*) {
@@ -682,13 +742,17 @@ static void watch_task(void*) {
     vTaskDelay(pdMS_TO_TICKS(1000));
 #ifdef VESPER_PM
     rtc_wdt_feed_now();
-    strlcpy(s_froze_where, (const char*)g_where, sizeof(s_froze_where));
-    s_froze_t = board.knownTime();
-    s_froze_up_s = millis() / 1000;
-    s_froze_state = (s_sleep_cur == 1 ? 1u : 0u) | (board.railUsb() ? 2u : 0u) | ((uint32_t)board.awakeMask() << 8);
-    s_froze_sw_s = s_sleep_switch_ms ? (millis() - s_sleep_switch_ms) / 1000 : 0;
-    s_froze_by = 0;
-    s_froze_magic = FROZE_MAGIC;
+    // (not before the last run's note has been read: the watcher starts first, and overwrote the
+    // note's time while the report was still being written, 2026-12-12)
+    if (s_note_read) {
+      strlcpy(s_froze_where, (const char*)g_where, sizeof(s_froze_where));
+      s_froze_t = board.knownTime();
+      s_froze_up_s = millis() / 1000;
+      s_froze_state = (s_sleep_cur == 1 ? 1u : 0u) | (board.railUsb() ? 2u : 0u) | ((uint32_t)board.awakeMask() << 8);
+      s_froze_sw_s = s_sleep_switch_ms ? (millis() - s_sleep_switch_ms) / 1000 : 0;
+      s_froze_by = 0;
+      s_froze_magic = FROZE_MAGIC;
+    }
 #endif
     if (g_loops != seen) { seen = g_loops; same_since = millis(); continue; }
     unsigned long s = (millis() - same_since) / 1000;
@@ -706,6 +770,9 @@ extern "C" void tdeck_watch_start() { xTaskCreatePinnedToCore(watch_task, "watch
 extern "C" void tdeck_watch_suspend() { if (s_watch) vTaskSuspend(s_watch); }  // (debug: freezetest chip)
 #endif
 #endif  // TDECK_WATCH
+#if !(defined(VESPER_PM) && defined(TDECK_WATCH))
+extern "C" void vesper_trace(const char*) {}
+#endif
 #ifdef TDECK_SHOT
 // debug: free internal RAM at a moment (Wi-Fi needs ~40 KB of it; seen 2026-11-30: 6 KB left)
 // debug: the memory report (remote.py mem; once by itself 30 s after start-up, the figure the

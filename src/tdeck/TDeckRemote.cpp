@@ -63,6 +63,7 @@ extern "C" char tdeck_sleep_stats[];  // TDeckBoard.cpp (pmlocks: the time aslee
 extern "C" volatile unsigned long tdeck_sleep_on_usb_until;
 extern "C" volatile const char* g_where;  // TDeckBoard.cpp (freezetest)
 extern "C" void tdeck_watch_suspend();  // TDeckBoard.cpp (freezetest chip)
+extern "C" void tdeck_trace_print();  // TDeckBoard.cpp (trace: the freeze recorder)
 extern "C" void tdeck_pins_print(bool asleep);  // TDeckBoard.cpp (pins)
 #endif
 // debug radiospi N: the bus shared right? N reads of the radio's LoRa sync word (0x0740, two bytes:
@@ -80,8 +81,51 @@ static uint8_t s_sdr_pd = 0xFF;
 static uint32_t s_sdr_ref = 0;
 static unsigned long s_sdr_t0 = 0;
 static unsigned long s_wifisync_at = 0;  // debug wifisync N: a sync N s from now (unplugged, asleep)
+extern "C" volatile uint8_t vesper_wake_req;  // UITask.cpp: "wake" (1) / "wake hard" (2)
+#ifdef VESPER_PM
+// debug sleepcycle N (tdeck-pm): the 2026-12-12 freeze's steps over and over, on USB: the screen woken
+// (as the remote's wake), left to time out, light sleep back on, asleep 5-60 s, again. Half the
+// cycles write the microSD logs out just as sleep comes back (the freeze was "at: sd"). The count
+// lives in RTC memory: after a watchdog restart "sleepcycle" still says how many it got through.
+#define SLEEPCYCLE_MAGIC 0x53435931UL
+RTC_NOINIT_ATTR static uint32_t s_sc_magic, s_sc_done, s_sc_left;
+static unsigned long s_sc_at = 0;  // the next step's time
+static uint8_t s_sc_step = 0;      // 0 wake, 1 waiting for the screen to go off, 2 asleep
+static void sleepcycle_poll() {
+  if (s_sc_magic != SLEEPCYCLE_MAGIC) { s_sc_magic = SLEEPCYCLE_MAGIC; s_sc_done = s_sc_left = 0; }
+  if (!s_sc_left) return;
+  if (!s_sc_at) { s_sc_left = 0; return; }  // (a restart in the middle: stopped, the count kept)
+  unsigned long now = millis();
+  tdeck_sleep_on_usb = true;
+  tdeck_sleep_on_usb_until = now + 600000UL;
+  if ((long)(now - s_sc_at) < 0) return;
+  switch (s_sc_step) {
+    case 0:
+      vesper_wake_req = 1;
+      s_sc_step = 1;
+      s_sc_at = now + 1000;
+      break;
+    case 1:
+      if (display.isOn()) { s_sc_at = now + 200; break; }
+      if (esp_random() & 1) tdeck_sd_flush_now = true;  // (sleep comes back 5 s after the screen goes off)
+      s_sc_step = 2;
+      s_sc_at = now + 5000 + 5000 + esp_random() % 55000;
+      break;
+    default:
+      s_sc_done++;
+      s_sc_left--;
+      s_sc_step = 0;
+      s_sc_at = s_sc_left ? now : 0;
+      if (!s_sc_left) tdeck_sleep_on_usb_until = now;  // (done: awake again, USB back)
+      break;
+  }
+}
+#endif
 void tdeck_sdread_poll() {
   if (s_wifisync_at && (long)(millis() - s_wifisync_at) >= 0) { s_wifisync_at = 0; tdeck_wifi::syncNow(); }
+#ifdef VESPER_PM
+  sleepcycle_poll();
+#endif
   if (s_sdr_left <= 0) return;
   static uint8_t sec[512];
   if (s_sdr_pd == 0xFF) {
@@ -124,7 +168,6 @@ static int s_rt_head = 0, s_rt_n = 0;
 // (TDeckNetRemote.cpp), so debug tools never reach the T-Deck over Wi-Fi.
 extern "C" __attribute__((used)) const char tdeck_debug_build_mark[] = "VESPER-DEBUG-BUILD-MARK";
 
-extern "C" volatile uint8_t vesper_wake_req;  // UITask.cpp: "wake" (1) / "wake hard" (2)
 
 static void shot() {
   if (!sf32_shown_fb) return;
@@ -421,6 +464,16 @@ void tdeck_shot_poll() {
       tdeck_sleep_on_usb = n > 0;
       Serial.printf("SLEEPONUSB %ld s\n", n);
     }
+    else if (strcmp(line, "sleepcycle") == 0 || strncmp(line, "sleepcycle ", 11) == 0) {  // sleepcycle N: the freeze test, N cycles (0 stops); alone: the count
+      if (line[10]) {
+        long n = atol(line + 11);
+        s_sc_left = n > 0 ? (uint32_t)n : 0;
+        if (n > 0) { s_sc_done = 0; s_sc_step = 0; s_sc_at = millis() | 1; }
+        else { s_sc_at = 0; tdeck_sleep_on_usb_until = millis(); }
+      }
+      Serial.printf("SLEEPCYCLE done=%lu left=%lu up=%lus\n", (unsigned long)s_sc_done, (unsigned long)s_sc_left,
+                    (unsigned long)(millis() / 1000));
+    }
     else if (strcmp(line, "wifisync") == 0) { tdeck_wifi::syncNow(); Serial.println("OK"); }
     else if (strncmp(line, "wifisync ", 9) == 0) {  // wifisync N: the sync N s from now (unplug meanwhile: it starts asleep, on battery)
       long n = atol(line + 9);
@@ -432,6 +485,7 @@ void tdeck_shot_poll() {
       g_where = "freezetest";
       for (;;) delay(100);
     }
+    else if (strcmp(line, "trace") == 0) tdeck_trace_print();  // the freeze recorder now
     else if (strcmp(line, "freezetest chip") == 0) {  // the freeze detector: the watcher stopped (RTC watchdog after 90 s)
       tdeck_watch_suspend();
       Serial.println("OK: watcher stopped");

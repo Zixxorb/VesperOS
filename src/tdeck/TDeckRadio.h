@@ -4,6 +4,8 @@
 #pragma once
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
 
+extern "C" void vesper_trace(const char* tag);  // TDeckBoard.cpp
+
 class TDeckRadio : public CustomSX1262Wrapper {
 public:
   TDeckRadio(CustomSX1262& radio, mesh::MainBoard& board) : CustomSX1262Wrapper(radio, board), _sx(&radio) {}
@@ -27,6 +29,7 @@ public:
     return n;
   }
   bool startSendRaw(const uint8_t* bytes, int len) override {
+    vesper_trace("radio tx");  // (the freeze recorder, TDeckBoard.cpp)
     if (raw_tap) raw_tap(true, bytes, len);
     return CustomSX1262Wrapper::startSendRaw(bytes, len);
   }

@@ -175,7 +175,9 @@ static bool s_fail_logged = false;                          // one log line per 
 // a crash, core dump: sys_evt in wifi_calloc). TDeckBoard::setLightSleep reads this.
 extern "C" { volatile bool tdeck_wifi_on = false; }
 #endif
+extern "C" void vesper_trace(const char* tag);  // TDeckBoard.cpp (the freeze recorder)
 static void radioOn() {
+  vesper_trace("wifi on");
 #ifdef VESPER_PM
   tdeck_wifi_on = true;
   board.setLightSleep(false);  // (now, not at the UI's next pass)
@@ -184,6 +186,7 @@ static void radioOn() {
   if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
 }
 static void radioOff() {
+  vesper_trace("wifi off");
   if (esp_sntp_enabled()) esp_sntp_stop();  // (no time requests left running with Wi-Fi off)
   WiFi.scanDelete();
   WiFi.disconnect(true);

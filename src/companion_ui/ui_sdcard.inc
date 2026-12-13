@@ -265,6 +265,7 @@ static void sdStartBackup() {
   snprintf(s_sd_backup.dir, sizeof(s_sd_backup.dir), SD_BACKUPS "/%s", name);
   sdcard::mkdir(s_sd_backup.dir);
   s_sd_backup.on = true;
+  VTRACE("sd backup");
   s_sd_backup.file = 0;
   s_sd_backup.off = 0;
 }
@@ -323,6 +324,7 @@ static void sdBackupStep() {
   }
   s_sd_backup.on = false;
   sdPruneBackups();
+  VTRACE("sd backed up");
   uint32_t day = sdToday();
   if (day) { s_sd_prefs.last_backup_day = day; sdSavePrefs(); }
   char extra[48];
@@ -355,6 +357,7 @@ static void sdBackupStep() {
   }
   s_sd_backup.on = false;
   sdPruneBackups();
+  VTRACE("sd backed up");
   uint32_t day = sdToday();
   if (day) { s_sd_prefs.last_backup_day = day; sdSavePrefs(); }
   board.logEvent("SD card: backup saved");
@@ -395,7 +398,7 @@ void UITask::sdLoop() {
   extern volatile bool tdeck_sd_flush_now;  // debug: write the logs out now (remote.py)
   if (tdeck_sd_flush_now) { tdeck_sd_flush_now = false; s_sd_flush_wanted = true; }
 #endif
-  if (s_sd_flush_wanted || now - s_sd_flushed_at >= SD_FLUSH_MS) sdFlush();
+  if (s_sd_flush_wanted || now - s_sd_flushed_at >= SD_FLUSH_MS) { VTRACE("sd write"); sdFlush(); VTRACE("sd written"); }
 #ifdef TDECK_SHOT
   extern volatile bool sf32_sd_backup_now;  // debug: remote.py sdbackup
   if (sf32_sd_backup_now && !s_sd_backup.on) { sf32_sd_backup_now = false; sdStartBackup(); }
