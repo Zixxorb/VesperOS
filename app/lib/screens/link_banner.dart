@@ -13,7 +13,7 @@ class LinkBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = session;
     if (!s.lost) return const SizedBox.shrink();
-    if (s.reconnecting) {
+    if (!s.gaveUp) {
       return MaterialBanner(
         leading: const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
         content: Text('Reconnecting to ${s.name}…'),

@@ -37,6 +37,7 @@ class BoardSession extends ChangeNotifier {
   String? error; // loading failed (null while fine)
   bool lost = false; // the link is down
   bool reconnecting = false; // ...and being tried again (up to [reconnectFor])
+  bool gaveUp = false; // ...and the tries ran out ("Disconnected", Try again)
   bool leaving = false; // the user left the board: nothing reconnects
   final Duration reconnectFor; // the user's choice, 2026-12-13: 5 minutes, then "Disconnected"
   final List<Duration> retryGaps; // between tries; the last one repeats
@@ -53,8 +54,13 @@ class BoardSession extends ChangeNotifier {
       ]}) {
     _lostSub = link.onDisconnected.listen((_) {
       lost = true;
-      notifyListeners();
-      reconnect();
+      // (one notice, already "reconnecting": lost && !reconnecting is what keep_alive.dart once
+      // took for giving up, stopping the service on every drop)
+      if (leaving || _disposed) {
+        notifyListeners();
+      } else {
+        reconnect();
+      }
     });
   }
 
@@ -62,12 +68,16 @@ class BoardSession extends ChangeNotifier {
 
   int _reconnectRun = 0;
 
+  static const quickTries = 3; // then Android's Bluetooth waits for the board (autoConnect)
+
   // Tries the same board again until it's back or [reconnectFor] has gone by ("Try again" starts
-  // a new round). Back: everything read again (the chats only what changed).
+  // a new round): a few quick tries (a restart), then Android waits for the board itself for the
+  // rest of the time. Back: everything read again (the chats only what changed).
   Future<void> reconnect() async {
     if (leaving || !lost || reconnecting || _disposed) return;
     final run = ++_reconnectRun;
     reconnecting = true;
+    gaveUp = false;
     notifyListeners();
     final end = DateTime.now().add(reconnectFor);
     var n = 0;
@@ -77,8 +87,10 @@ class BoardSession extends ChangeNotifier {
       if (DateTime.now().add(gap).isAfter(end)) break;
       await Future<void>.delayed(gap);
       if (run != _reconnectRun || leaving || _disposed) return;
+      final left = end.difference(DateTime.now());
+      final wait = n > quickTries;
       try {
-        await link.reopen();
+        await link.reopen(autoConnect: wait, timeout: wait ? left : const Duration(seconds: 15));
         back = true;
       } catch (_) {
         if (DateTime.now().isAfter(end)) break;
@@ -87,6 +99,7 @@ class BoardSession extends ChangeNotifier {
     if (run != _reconnectRun || _disposed) return;
     reconnecting = false;
     if (!back || leaving) {
+      gaveUp = !leaving;
       notifyListeners(); // (given up: "Disconnected", Try again)
       return;
     }

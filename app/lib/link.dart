@@ -173,12 +173,14 @@ class VesperLink {
   // The board's unsolicited frames (0x80 and up), as they come.
   Stream<Uint8List> get pushes => _pushes.stream;
 
-  Future<void> open() async {
+  // [autoConnect]: Android's Bluetooth waits for the board itself (up to [timeout]) and connects
+  // when it shows up, even with the phone asleep (reconnecting: an app timer could stall there).
+  Future<void> open({bool autoConnect = false, Duration timeout = const Duration(seconds: 15)}) async {
     // Android's GATT error 133 (a link the phone or the board still thinks is open, e.g. the app
     // updated while connected: 2026-12-11) usually goes on a second try after a moment.
     for (var tries = 1;; tries++) {
       try {
-        await UniversalBle.connect(deviceId, timeout: const Duration(seconds: 15));
+        await UniversalBle.connect(deviceId, timeout: timeout, autoConnect: autoConnect);
         break;
       } catch (e) {
         if (tries >= 3 || !'$e'.contains('133')) rethrow;
@@ -211,7 +213,7 @@ class VesperLink {
   // The same board again after the link dropped (session.dart's reconnecting): the old
   // subscriptions go, then open() as at first. Everything listening to this link (pushes,
   // onDisconnected) carries on. Throws if the board can't be reached.
-  Future<void> reopen() async {
+  Future<void> reopen({bool autoConnect = false, Duration timeout = const Duration(seconds: 15)}) async {
     if (_open) return;
     if (_closed) throw LinkException('Left the board');
     await _notes?.cancel();
@@ -222,7 +224,7 @@ class VesperLink {
       await UniversalBle.disconnect(deviceId); // (the dropped link's leftovers)
     } catch (_) {}
     try {
-      await open();
+      await open(autoConnect: autoConnect, timeout: timeout);
       if (_closed) throw LinkException('Left the board'); // (left while it connected)
     } catch (_) {
       _open = false;

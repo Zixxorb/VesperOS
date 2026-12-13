@@ -120,6 +120,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final link = _link = VesperLink(id);
     try {
       await link.open();
+      if (_cancelled) throw LinkException('Cancelled'); // (Cancel came as it connected)
       if (!mounted) {
         await link.close();
         return true;

@@ -107,7 +107,7 @@ class BoardKeepAlive {
   void _onSession() {
     if (_stopped) return;
     final s = session;
-    if (s.lost && !s.reconnecting) {
+    if (s.gaveUp) {
       if (_gaveUp) return;
       _gaveUp = true;
       final background = !Notifications.instance.foreground;
