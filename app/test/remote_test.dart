@@ -189,11 +189,14 @@ void main() {
     test('wrong password, and no answer (timeout from SENT\'s estimate)', () async {
       final board = FakeNodeBoard();
       final r = RemoteController(board, margin: const Duration(milliseconds: 100));
+      // older nodes: LOGIN_FAIL
       board.onLogin = (k) => board.injectFrame(push(pushLoginFail, node.publicKey, []));
       await expectLater(r.login(node, 'nope'), throwsA(isA<RemoteException>().having((e) => e.message, 'msg', 'Wrong password')));
+      // 1.19: a wrong password gets no answer: the wait ends, the text says so
       board.onLogin = null;
       final t0 = DateTime.now();
-      await expectLater(r.login(node, 'x'), throwsA(isA<RemoteException>()));
+      await expectLater(r.login(node, 'x'),
+          throwsA(isA<RemoteException>().having((e) => e.message, 'msg', contains('password may be wrong'))));
       expect(DateTime.now().difference(t0).inMilliseconds, greaterThanOrEqualTo(140));
       expect(r.loggedIn, isEmpty);
       r.dispose();
@@ -217,11 +220,18 @@ void main() {
     test('commands: sent as txt_type 1, the reply (from the chats) lands on the line', () async {
       final board = FakeNodeBoard();
       final r = RemoteController(board, margin: const Duration(milliseconds: 200));
-      board.onText = (prefix, text) => r.cliReply(prefix, 'v1.19.0');
+      // the node reflects "NN|"; a late reply to an earlier tag is dropped
+      board.onText = (prefix, text) {
+        r.cliReply(prefix, '99|late reply to something else');
+        r.cliReply(prefix, '${text.substring(0, 3)}v1.19.0');
+      };
       await r.command(node, 'ver');
       final line = r.console[node.keyHex]!.single;
       expect([line.command, line.reply, line.failed], ['ver', 'v1.19.0', false]);
-      expect(board.log, ['text 1 ver']);
+      expect(board.log, ['text 1 00|ver']);
+      board.onText = (prefix, text) => r.cliReply(prefix, 'OK'); // a 1-character command goes untagged
+      await r.command(node, 'x');
+      expect(r.console[node.keyHex]!.last.reply, 'OK');
       board.onText = null;
       await r.command(node, 'clock');
       expect(r.console[node.keyHex]!.last.failed, true);

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chats.dart';
 import '../mesh.dart';
 import '../session.dart';
+import 'remote_screens.dart';
 
 class ConversationScreen extends StatefulWidget {
   final BoardSession session;
@@ -19,6 +20,20 @@ class ConversationScreen extends StatefulWidget {
 }
 
 class _ConversationScreenState extends State<ConversationScreen> {
+  // A room not logged into on this connection: a soft hint (a login from before may still hold on
+  // the server, so posting isn't blocked)
+  List<Widget> _roomLogin(BuildContext context) {
+    final s = widget.session;
+    final room = _c.contactOf(_conv);
+    if (room == null || room.type != contactRoom || s.lost || s.remote.loggedIn.containsKey(room.keyHex)) return const [];
+    return [
+      MaterialBanner(
+        content: const Text('Not logged in to this room: posts may not get through, and new ones only come in after a login.'),
+        actions: [TextButton(onPressed: () => openLogin(context, s, room, navigate: false), child: const Text('Log in'))],
+      ),
+    ];
+  }
+
   final _text = TextEditingController();
   late final ResumeWatcher _resume = ResumeWatcher(() => _c.open(_conv), onPause: () => _c.close(_conv));
   ChatsController get _c => widget.session.chats;
@@ -57,7 +72,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.session, _c]),
+      listenable: Listenable.merge([widget.session, _c, widget.session.remote]),
       builder: (context, _) {
         final msgs = _conv.messages;
         final contact = _c.contactOf(_conv);
@@ -73,6 +88,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
           body: Column(children: [
             if (widget.session.lost) const MaterialBanner(content: Text('The board disconnected.'), actions: [SizedBox()]),
+            ..._roomLogin(context),
             Expanded(
               child: msgs.isEmpty
                   ? const Center(child: Text('No messages yet.'))

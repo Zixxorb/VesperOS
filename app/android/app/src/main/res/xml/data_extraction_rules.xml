@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: cloud backup and device-to-device transfer skip the remembered node passwords -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="node_passwords.json" />
+        <exclude domain="file" path="node_passwords.json.tmp" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="node_passwords.json" />
+        <exclude domain="file" path="node_passwords.json.tmp" />
+    </device-transfer>
+</data-extraction-rules>

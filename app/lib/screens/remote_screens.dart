@@ -17,10 +17,11 @@ String durationText(int s) {
   return '${s ~/ 86400} d ${(s % 86400) ~/ 3600} h';
 }
 
-// The login, then (on success) the repeater's page or the room's chat.
-Future<void> openLogin(BuildContext context, BoardSession s, Contact c) async {
+// The login, then (on success, with [navigate]) the repeater's page or the room's chat; a caller
+// already on that screen passes navigate: false.
+Future<void> openLogin(BuildContext context, BoardSession s, Contact c, {bool navigate = true}) async {
   final r = await showDialog<LoginResult>(context: context, builder: (_) => _LoginDialog(session: s, contact: c));
-  if (r == null || !context.mounted) return;
+  if (r == null || !navigate || !context.mounted) return;
   Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => c.type == contactRoom
         ? ConversationScreen(session: s, conversation: s.chats.conversationForContact(c))
@@ -268,7 +269,9 @@ class _RepeaterScreenState extends State<RepeaterScreen> {
               if (login == null && !_s.lost)
                 MaterialBanner(
                   content: const Text('Not logged in.'),
-                  actions: [TextButton(onPressed: () => openLogin(context, _s, _c), child: const Text('Log in'))],
+                  actions: [
+                    TextButton(onPressed: () => openLogin(context, _s, _c, navigate: false), child: const Text('Log in'))
+                  ],
                 ),
               Expanded(
                 child: TabBarView(children: [

@@ -6,10 +6,12 @@
 // app's own storage when the user asks for it (Remember on this phone).
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'link.dart';
 import 'mesh.dart';
@@ -267,7 +269,8 @@ class RemoteController extends ChangeNotifier {
 
   // One request: [send] (the command, answered by SENT), then the push [match] picks, by SENT's
   // estimate plus [margin] at the latest.
-  Future<Uint8List> _ask(Future<SentInfo> Function() send, bool Function(Uint8List f, SentInfo sent) match) {
+  Future<Uint8List> _ask(Future<SentInfo> Function() send, bool Function(Uint8List f, SentInfo sent) match,
+      {String? noAnswer}) {
     final run = _queue.then((_) async {
       _recent.clear();
       final sent = await send();
@@ -280,9 +283,9 @@ class RemoteController extends ChangeNotifier {
       final wait = Duration(milliseconds: min(sent.timeoutMs, 60000)) + margin;
       try {
         return await c.future.timeout(wait,
-            onTimeout: () => throw RemoteException(sent.flood
+            onTimeout: () => throw RemoteException(noAnswer ?? (sent.flood
                 ? 'No answer. It may be out of range (the request went by flood).'
-                : 'No answer. It may be out of range, or its route changed: try Reset route.'));
+                : 'No answer. It may be out of range, or its route changed: try Reset route.')));
       } finally {
         if (identical(_waiting, c)) {
           _waiting = null;
@@ -298,8 +301,10 @@ class RemoteController extends ChangeNotifier {
       f.length >= 8 && hexOf(f.sublist(2, 8)) == hexOf(c.publicKey.sublist(0, 6));
 
   Future<LoginResult> login(Contact c, String password) async {
+    // (a wrong password gets no answer at all from 1.19 nodes: the wait just ends; 0x86 is older ones')
     final f = await _ask(() => link.sendLogin(c.publicKey, password),
-        (f, _) => (f[0] == pushLoginSuccess || f[0] == pushLoginFail) && _fromNode(f, c));
+        (f, _) => (f[0] == pushLoginSuccess || f[0] == pushLoginFail) && _fromNode(f, c),
+        noAnswer: 'No answer: the password may be wrong, or it\'s out of range.');
     if (f[0] == pushLoginFail) throw RemoteException('Wrong password');
     final r = LoginResult.parse(f);
     loggedIn[c.keyHex] = r;
@@ -346,19 +351,25 @@ class RemoteController extends ChangeNotifier {
   }
 
   // ---- Commands (admin): a txt_type 1 message; the reply comes as one (ChatsController hands
-  // them here, see [cliReply]) ----
+  // them here, see [cliReply]). Each command goes out as "NN|command": MeshCore reflects the "NN|"
+  // on its reply, so a late reply can't land under the next command. ----
 
-  final Map<String, List<Completer<String>>> _cliWaiting = {}; // by 6-byte prefix hex
+  final Map<String, Completer<String>> _cliWaiting = {}; // by node prefix hex + tag
+  int _cliTag = 0;
 
   Future<void> command(Contact c, String text) async {
     final line = CliLine(text);
     (console[c.keyHex] ??= []).add(line);
     _notify();
     final prefix = hexOf(c.publicKey.sublist(0, 6));
+    // (the node only strips a prefix from commands of 2+ characters: "NN|x" is left whole)
+    final tagged = text.length >= 2;
+    final tag = tagged ? (_cliTag++ % 100).toString().padLeft(2, '0') : '';
+    final id = '$prefix/$tag';
     final w = Completer<String>();
-    (_cliWaiting[prefix] ??= []).add(w);
+    _cliWaiting[id] = w;
     try {
-      final sent = await link.sendText(c.publicKey.sublist(0, 6), text,
+      final sent = await link.sendText(c.publicKey.sublist(0, 6), tagged ? '$tag|$text' : text,
           attempt: 0, unixSeconds: DateTime.now().millisecondsSinceEpoch ~/ 1000, txtType: txtCliData);
       final wait = Duration(milliseconds: min(max(sent.timeoutMs, 3000), 60000)) + margin;
       line.reply = await w.future.timeout(wait, onTimeout: () => throw RemoteException('No reply'));
@@ -366,34 +377,53 @@ class RemoteController extends ChangeNotifier {
       line.failed = true;
       line.reply = '$e';
     } finally {
-      _cliWaiting[prefix]?.remove(w);
+      if (identical(_cliWaiting[id], w)) _cliWaiting.remove(id);
       _notify();
     }
   }
 
-  // A txt_type 1 message (a command's reply) from the node with this 6-byte prefix
+  // A txt_type 1 message (a command's reply) from the node with this 6-byte prefix: to its command
+  // by the reflected "NN|"; an untagged one to an untagged command; anything else dropped.
   void cliReply(List<int> prefix, String text) {
-    final list = _cliWaiting[hexOf(prefix)];
-    if (list == null || list.isEmpty) return;
-    list.removeAt(0).complete(text);
+    final tagged = text.length >= 3 && text[2] == '|' && int.tryParse(text.substring(0, 2)) != null;
+    final id = '${hexOf(prefix)}/${tagged ? text.substring(0, 2) : ''}';
+    final w = _cliWaiting.remove(id);
+    w?.complete(tagged ? text.substring(3) : text);
   }
 
-  // ---- Remembered passwords (the app's private storage) ----
+  // ---- Remembered passwords: their own file in the app's private storage, left out of Android's
+  // backups (res/xml/backup_rules.xml, data_extraction_rules.xml) so they stay on this phone ----
 
-  static String _pwKey(Contact c) => 'node_pw_${c.keyHex}';
+  static Map<String, String>? _pw;
 
-  static Future<String?> savedPassword(Contact c) async {
-    final p = await SharedPreferences.getInstance();
-    return p.getString(_pwKey(c));
+  static Future<File> _pwFile() async => File('${(await getApplicationSupportDirectory()).path}/node_passwords.json');
+
+  static Future<Map<String, String>> _passwords() async {
+    if (_pw != null) return _pw!;
+    try {
+      final f = await _pwFile();
+      _pw = f.existsSync() ? Map<String, String>.from(jsonDecode(await f.readAsString()) as Map) : {};
+    } catch (_) {
+      _pw = {};
+    }
+    return _pw!;
   }
+
+  static Future<void> _writePasswords() async {
+    final f = await _pwFile();
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(jsonEncode(_pw ?? {}), flush: true);
+    await tmp.rename(f.path);
+  }
+
+  static Future<String?> savedPassword(Contact c) async => (await _passwords())[c.keyHex];
 
   static Future<void> savePassword(Contact c, String password) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString(_pwKey(c), password); // (the app's own storage; not encrypted)
+    (await _passwords())[c.keyHex] = password;
+    await _writePasswords();
   }
 
   static Future<void> forgetPassword(Contact c) async {
-    final p = await SharedPreferences.getInstance();
-    await p.remove(_pwKey(c));
+    if ((await _passwords()).remove(c.keyHex) != null) await _writePasswords();
   }
 }
