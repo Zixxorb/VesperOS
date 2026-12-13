@@ -125,6 +125,8 @@ class _Map3dViewState extends State<Map3dView> {
   Timer? _giveUp;
   int _cleaning = 0;
   final List<Completer<void>> _cleanWait = [];
+  // Cleaned elevation tiles, the last few (the terrain and the shading each ask for the same ones)
+  final _cleaned = <String, Uint8List>{};
   bool _started = false; // the page answered (and was asked to start the map)
 
   @override
@@ -200,7 +202,13 @@ class _Map3dViewState extends State<Map3dView> {
     Uint8List? b;
     try {
       b = await widget.store.get(t.source, t.z, t.x, t.y);
-      if (b != null && t.source.id == elevationSource.id) b = await _clean(b, t);
+      if (b != null && t.source.id == elevationSource.id) {
+        final key = '${t.z}/${t.x}/${t.y}';
+        final hit = _cleaned.remove(key);
+        b = hit ?? await _clean(b, t);
+        _cleaned[key] = b; // (most recent last)
+        if (_cleaned.length > 48) _cleaned.remove(_cleaned.keys.first);
+      }
     } catch (_) {}
     if (!mounted) return;
     final b64 = b == null ? '' : base64Encode(b);

@@ -74,13 +74,15 @@
     };
   }
 
-  // Street maps have no shading of their own: hills shaded from the elevation
+  // Hills shaded from the elevation, on every map: a draped map isn't lit, so at real height gentle
+  // ground (a 40 m hill over a kilometre) looked flat (the user, 2026-12-13). Lighter on photos,
+  // which have shadows of their own.
   function shade() {
     if (!map) return;
     if (map.getLayer('shade')) map.removeLayer('shade');
-    if (base.id !== 'osm') return;
     if (!map.getSource('demhs')) map.addSource('demhs', demSource());
-    map.addLayer({ id: 'shade', type: 'hillshade', source: 'demhs', paint: { 'hillshade-exaggeration': 0.35 } }, 'poles');
+    const strength = base.id === 'usgs_imagery' ? 0.3 : 0.5;
+    map.addLayer({ id: 'shade', type: 'hillshade', source: 'demhs', paint: { 'hillshade-exaggeration': strength } }, 'poles');
   }
 
   // A square [half] metres from the centre each way
