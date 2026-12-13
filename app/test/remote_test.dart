@@ -202,8 +202,11 @@ void main() {
       // 1.19: a wrong password gets no answer: the wait ends, the text says so
       board.onLogin = null;
       final t0 = DateTime.now();
-      await expectLater(r.login(node, 'x'),
-          throwsA(isA<RemoteException>().having((e) => e.message, 'msg', contains('password may be wrong'))));
+      board.onLogin = (k) => board.injectFrame(push(pushStatusResponse, other.publicKey, [1, 2])); // something else
+      await expectLater(
+          r.login(node, 'x'),
+          throwsA(isA<RemoteException>().having((e) => e.message, 'msg',
+              allOf(contains('password may be wrong'), contains('The board sent: 0x87 10 B, not ours')))));
       expect(DateTime.now().difference(t0).inMilliseconds, greaterThanOrEqualTo(140));
       expect(r.loggedIn, isEmpty);
       r.dispose();

@@ -255,9 +255,16 @@ class RemoteController extends ChangeNotifier {
 
   static const _answers = {pushLoginSuccess, pushLoginFail, pushStatusResponse, pushTelemetryResponse, pushBinaryResponse};
 
+  // What the board pushed during the current wait (frame type and size only), for the timeout text
+  final List<String> _seen = [];
+
   void _onPush(Uint8List f) {
-    if (!_answers.contains(f[0])) return;
     final w = _wants;
+    if (w != null && _seen.length < 12) {
+      final code = '0x${f[0].toRadixString(16).toUpperCase()}';
+      _seen.add(_answers.contains(f[0]) && !w(f) ? '$code ${f.length} B, not ours' : '$code ${f.length} B');
+    }
+    if (!_answers.contains(f[0])) return;
     if (w != null && w(f)) {
       _wants = null;
       final c = _waiting;
@@ -272,9 +279,11 @@ class RemoteController extends ChangeNotifier {
   // One request: [send] (the command, answered by SENT), then the push [match] picks, by SENT's
   // estimate plus [margin] at the latest.
   Future<Uint8List> _ask(Future<SentInfo> Function() send, bool Function(Uint8List f, SentInfo sent) match,
-      {String? noAnswer}) {
+      {String? noAnswer, Duration minWait = Duration.zero}) {
     final run = _queue.then((_) async {
       _recent.clear();
+      _seen.clear();
+      final t0 = DateTime.now();
       final sent = await send();
       bool wants(Uint8List f) => match(f, sent);
       final early = _recent.where(wants).firstOrNull;
@@ -282,12 +291,20 @@ class RemoteController extends ChangeNotifier {
       final c = Completer<Uint8List>();
       _waiting = c;
       _wants = wants;
-      final wait = Duration(milliseconds: min(sent.timeoutMs, 60000)) + margin;
+      var wait = Duration(milliseconds: min(sent.timeoutMs, 60000)) + margin;
+      if (wait < minWait) wait = minWait;
       try {
-        return await c.future.timeout(wait,
-            onTimeout: () => throw RemoteException(noAnswer ?? (sent.flood
-                ? 'No answer. It may be out of range (the request went by flood).'
-                : 'No answer. It may be out of range, or its route changed: try Reset route.')));
+        return await c.future.timeout(wait, onTimeout: () {
+          final secs = DateTime.now().difference(t0).inSeconds;
+          final heard = _seen.isEmpty ? 'nothing' : _seen.join(', ');
+          final detail = '\n\n(Sent ${sent.flood ? 'by flood' : 'direct'}, board estimate '
+              '${(sent.timeoutMs / 1000).toStringAsFixed(1)} s, waited $secs s. The board sent: $heard.)';
+          throw RemoteException((noAnswer ??
+                  (sent.flood
+                      ? 'No answer. It may be out of range (the request went by flood).'
+                      : 'No answer. It may be out of range, or its route changed: try Reset route.')) +
+              detail);
+        });
       } finally {
         if (identical(_waiting, c)) {
           _waiting = null;
@@ -330,7 +347,7 @@ class RemoteController extends ChangeNotifier {
   Future<RemoteStatus> status(Contact c) async {
     final rnd = Random();
     final req = [1, 0, 0, 0, 0, for (var k = 0; k < 4; k++) rnd.nextInt(256)];
-    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged);
+    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged, minWait: const Duration(seconds: 30));
     final s = RemoteStatus.parse(Uint8List.sublistView(f, 6));
     if (s == null) throw RemoteException('A status reply too short to read');
     return s;
