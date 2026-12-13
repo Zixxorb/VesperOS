@@ -4,8 +4,12 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="28" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- Location: on Android 11 and older Bluetooth scanning needs it; on every version the Map asks for it
+         (distances and line of sight from you), only while the Map is open, never in the background -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Internet: the Map's tiles and elevation only (map servers; nothing about the mesh goes out) -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <!-- Notifications: new messages, "Connected to <board>" while in the background (Android 13+ asks) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

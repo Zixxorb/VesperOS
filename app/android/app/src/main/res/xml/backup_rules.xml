@@ -3,4 +3,6 @@
 <full-backup-content>
     <exclude domain="file" path="node_passwords.json" />
     <exclude domain="file" path="node_passwords.json.tmp" />
+    <!-- saved map areas: big, and downloaded again easily -->
+    <exclude domain="file" path="map_offline/" />
 </full-backup-content>

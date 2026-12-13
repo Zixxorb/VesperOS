@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../keep_alive.dart';
 import '../link.dart';
+import '../map/map_nodes.dart';
 import '../notifications.dart';
 import '../session.dart';
 import 'chats_screen.dart';
 import 'contacts_screen.dart';
+import 'map_screen.dart';
 import 'conversation_screen.dart';
 import 'settings_screen.dart';
 
@@ -133,7 +135,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       badge: _s.chats.heard.length,
                       onTap: _s.chats.ready ? () => _open(ContactsScreen(session: _s)) : null,
                     ),
-                    const _Tile(icon: Icons.map_outlined, label: 'Map', note: 'Coming'),
+                    _Tile(
+                      icon: Icons.map_outlined,
+                      label: 'Map',
+                      note: !_s.chats.ready ? 'Connecting…' : '${mapNodes(_s.chats).length} on the map',
+                      onTap: _s.chats.ready ? () => _open(MapScreen(session: _s)) : null,
+                    ),
                     _Tile(
                       icon: Icons.settings_outlined,
                       label: 'Settings',
