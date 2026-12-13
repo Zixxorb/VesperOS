@@ -299,6 +299,10 @@ class RemoteController extends ChangeNotifier {
     return run;
   }
 
+  // 0x8C with SENT's tag
+  static bool _tagged(Uint8List f, SentInfo sent) =>
+      f[0] == pushBinaryResponse && f.length >= 6 && ByteData.sublistView(f).getUint32(2, Endian.little) == sent.expectedAck;
+
   static bool _fromNode(Uint8List f, Contact c) =>
       f.length >= 8 && hexOf(f.sublist(2, 8)) == hexOf(c.publicKey.sublist(0, 6));
 
@@ -320,9 +324,14 @@ class RemoteController extends ChangeNotifier {
     await link.logout(c.publicKey);
   }
 
+  // As a binary request (type 1, the reply matched by SENT's tag, like neighbours): the older
+  // STATUS_REQ (27, matched by the node's prefix) got no reply from a v1317 repeater whose
+  // telemetry and neighbours worked.
   Future<RemoteStatus> status(Contact c) async {
-    final f = await _ask(() => link.sendStatusReq(c.publicKey), (f, _) => f[0] == pushStatusResponse && _fromNode(f, c));
-    final s = RemoteStatus.parse(Uint8List.sublistView(f, 8));
+    final rnd = Random();
+    final req = [1, 0, 0, 0, 0, for (var k = 0; k < 4; k++) rnd.nextInt(256)];
+    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged);
+    final s = RemoteStatus.parse(Uint8List.sublistView(f, 6));
     if (s == null) throw RemoteException('A status reply too short to read');
     return s;
   }
@@ -343,54 +352,47 @@ class RemoteController extends ChangeNotifier {
       6, 0, neighboursPerPage, offset & 0xFF, offset >> 8, 2, neighbourPrefix, //
       for (var k = 0; k < 4; k++) rnd.nextInt(256),
     ];
-    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), (f, sent) {
-      if (f[0] != pushBinaryResponse || f.length < 6) return false;
-      return ByteData.sublistView(f).getUint32(2, Endian.little) == sent.expectedAck;
-    });
+    final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged);
     final p = NeighbourPage.parse(Uint8List.sublistView(f, 6), neighbourPrefix);
     if (p == null) throw RemoteException('A neighbours reply too short to read');
     return p;
   }
 
   // ---- Commands (admin): a txt_type 1 message; the reply comes as one (ChatsController hands
-  // them here, see [cliReply]). Each command goes out as "NN|command": MeshCore reflects the "NN|"
-  // on its reply, so a late reply can't land under the next command. ----
+  // them here, see [cliReply]), to the node's oldest waiting command. Sent as typed: a "NN|" tag
+  // (which 1.19 reflects) made a v1317 repeater answer nothing usable. The page sends one at a
+  // time, so a reply has only one place to go. ----
 
-  final Map<String, Completer<String>> _cliWaiting = {}; // by node prefix hex + tag
-  int _cliTag = 0;
+  final Map<String, List<Completer<String>>> _cliWaiting = {}; // by node prefix hex
 
   Future<void> command(Contact c, String text) async {
     final line = CliLine(text);
     (console[c.keyHex] ??= []).add(line);
     _notify();
     final prefix = hexOf(c.publicKey.sublist(0, 6));
-    // (the node only strips a prefix from commands of 2+ characters: "NN|x" is left whole)
-    final tagged = text.length >= 2;
-    final tag = tagged ? (_cliTag++ % 100).toString().padLeft(2, '0') : '';
-    final id = '$prefix/$tag';
     final w = Completer<String>();
-    _cliWaiting[id] = w;
+    (_cliWaiting[prefix] ??= []).add(w);
     try {
-      final sent = await link.sendText(c.publicKey.sublist(0, 6), tagged ? '$tag|$text' : text,
+      final sent = await link.sendText(c.publicKey.sublist(0, 6), text,
           attempt: 0, unixSeconds: DateTime.now().millisecondsSinceEpoch ~/ 1000, txtType: txtCliData);
-      final wait = Duration(milliseconds: min(max(sent.timeoutMs, 3000), 60000)) + margin;
+      final wait = Duration(milliseconds: min(max(sent.timeoutMs, 5000), 60000)) + margin;
       line.reply = await w.future.timeout(wait, onTimeout: () => throw RemoteException('No reply'));
     } catch (e) {
       line.failed = true;
       line.reply = '$e';
     } finally {
-      if (identical(_cliWaiting[id], w)) _cliWaiting.remove(id);
+      _cliWaiting[prefix]?.remove(w);
       _notify();
     }
   }
 
-  // A txt_type 1 message (a command's reply) from the node with this 6-byte prefix: to its command
-  // by the reflected "NN|"; an untagged one to an untagged command; anything else dropped.
+  // A txt_type 1 message (a command's reply) from the node with this 6-byte prefix (a reflected
+  // "NN|" from some other app's command is cut off)
   void cliReply(List<int> prefix, String text) {
+    final list = _cliWaiting[hexOf(prefix)];
+    if (list == null || list.isEmpty) return;
     final tagged = text.length >= 3 && text[2] == '|' && int.tryParse(text.substring(0, 2)) != null;
-    final id = '${hexOf(prefix)}/${tagged ? text.substring(0, 2) : ''}';
-    final w = _cliWaiting.remove(id);
-    w?.complete(tagged ? text.substring(3) : text);
+    list.removeAt(0).complete(tagged ? text.substring(3) : text);
   }
 
   // ---- Remembered passwords: their own file in the app's private storage, left out of Android's

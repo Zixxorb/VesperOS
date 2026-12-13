@@ -164,7 +164,12 @@ void main() {
       expect(res.admin, true);
       expect(r.loggedIn.keys, [node.keyHex]);
 
-      board.onStatus = (k) => board.injectFrame(push(pushStatusResponse, node.publicKey, repeaterStats()));
+      board.onBinary = (k, data) {
+        expect(data[0], 1); // status, as a binary request
+        final t = ByteData(4)..setUint32(0, board.tag, Endian.little);
+        board.injectFrame(push(pushStatusResponse, node.publicKey, repeaterStats())); // (the old reply: ignored)
+        board.injectFrame(Uint8List.fromList([pushBinaryResponse, 0, ...t.buffer.asUint8List(), ...repeaterStats(), 0, 0, 0, 0]));
+      };
       expect((await r.status(node)).battMv, 4012);
 
       board.onTelemetry = (k) => board.injectFrame(push(pushTelemetryResponse, node.publicKey, [1, 116, 0x01, 0x9C]));
@@ -184,7 +189,7 @@ void main() {
 
       await r.logout(node);
       expect(r.loggedIn, isEmpty);
-      expect(board.log, ['login secret', 'status', 'telemetry', 'binary 6 offset 0', 'logout']);
+      expect(board.log, ['login secret', 'binary 1 offset 0', 'telemetry', 'binary 6 offset 0', 'logout']);
       r.dispose();
     });
 
@@ -207,32 +212,34 @@ void main() {
     test('one at a time: a second request waits for the first', () async {
       final board = FakeNodeBoard();
       final r = RemoteController(board, margin: const Duration(milliseconds: 300));
-      board.onStatus = (k) => Timer(const Duration(milliseconds: 30),
-          () => board.injectFrame(push(pushStatusResponse, node.publicKey, repeaterStats())));
+      board.onBinary = (k, d) => Timer(const Duration(milliseconds: 30), () {
+            final t = ByteData(4)..setUint32(0, board.tag, Endian.little);
+            board.injectFrame(Uint8List.fromList([pushBinaryResponse, 0, ...t.buffer.asUint8List(), ...repeaterStats()]));
+          });
       board.onTelemetry = (k) => board.injectFrame(push(pushTelemetryResponse, node.publicKey, [1, 116, 0x01, 0x9C]));
       final a = r.status(node), b = r.telemetry(node);
       await Future<void>.delayed(const Duration(milliseconds: 5));
-      expect(board.log, ['status']); // telemetry not sent yet
+      expect(board.log, ['binary 1 offset 0']); // telemetry not sent yet
       await a;
       await b;
-      expect(board.log, ['status', 'telemetry']);
+      expect(board.log, ['binary 1 offset 0', 'telemetry']);
       r.dispose();
     });
 
     test('commands: sent as txt_type 1, the reply (from the chats) lands on the line', () async {
       final board = FakeNodeBoard();
       final r = RemoteController(board, margin: const Duration(milliseconds: 200));
-      // the node reflects "NN|"; a late reply to an earlier tag is dropped
+      // sent as typed; the reply (from that node only) lands on the line
       board.onText = (prefix, text) {
-        r.cliReply(prefix, '99|late reply to something else');
-        r.cliReply(prefix, '${text.substring(0, 3)}v1.19.0');
+        r.cliReply(other.publicKey.sublist(0, 6), 'not this node');
+        r.cliReply(prefix, 'v1317.1');
       };
       await r.command(node, 'ver');
       final line = r.console[node.keyHex]!.single;
-      expect([line.command, line.reply, line.failed], ['ver', 'v1.19.0', false]);
-      expect(board.log, ['text 1 00|ver']);
-      board.onText = (prefix, text) => r.cliReply(prefix, 'OK'); // a 1-character command goes untagged
-      await r.command(node, 'x');
+      expect([line.command, line.reply, line.failed], ['ver', 'v1317.1', false]);
+      expect(board.log, ['text 1 ver']);
+      board.onText = (prefix, text) => r.cliReply(prefix, '07|OK'); // a reflected tag is cut off
+      await r.command(node, 'get af');
       expect(r.console[node.keyHex]!.last.reply, 'OK');
       board.onText = null;
       await r.command(node, 'clock');
