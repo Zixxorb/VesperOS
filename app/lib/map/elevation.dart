@@ -25,10 +25,12 @@ bool _impossible(double v) => v.isNaN || v > 9000 || v < -12000; // (Everest 884
 // Puts stray pixels back to the middle (median) of the 5 x 5 around them; returns how many. A pixel
 // is stray when it's past any real height, or more than [needle] metres above (or below) every
 // point two pixels away and the middle of its 5 x 5 too: real ground can't do that at this scale
-// (a 300 m needle, or 3 pixels' width, whichever is more: ~56 degrees all round. Far off, the 3D
-// map draws coarse tiles, ~500 m a pixel: 1.5 km there).
+// (a 300 m needle, or 1.5 pixels' width, whichever is more: ~37 degrees all round from one pixel.
+// Far off, the 3D map draws coarse tiles, a few hundred metres a pixel; one bad point there shows
+// as a cone about twice as tall as wide at hills 1.5x, ~3 pixels' width, like the user's spike.
+// The line of sight reads fine tiles, where the 300 m is what counts.)
 int despike(Float32List h, double pixelM, {int size = 256}) {
-  final needle = max(300.0, 3 * pixelM);
+  final needle = max(300.0, 1.5 * pixelM);
   final src = Float32List.fromList(h);
   final win = <double>[];
   var fixed = 0;

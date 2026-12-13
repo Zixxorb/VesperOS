@@ -103,17 +103,20 @@ void main() {
       expect(despike(c, 8), 0);
       expect(c, c0);
 
-      // a coarse tile (500 m a pixel): a 2 km needle goes, a big real peak (1.2 km in 1 km) stays
+      // a coarse tile (500 m a pixel): needles 2 km and 2.5 pixels' width (1250 m) go, a big
+      // real peak (600 m up from 1 km out, all round) stays
       final k = Float32List(65536)..fillRange(0, 65536, 400);
       k[10 * 256 + 10] = 2400;
+      k[60 * 256 + 90] = 400 + 1250;
       for (var dy = -2; dy <= 2; dy++) {
         for (var dx = -2; dx <= 2; dx++) {
-          k[(200 + dy) * 256 + 200 + dx] = 400 + 1200 - 600.0 * max(dx.abs(), dy.abs());
+          k[(200 + dy) * 256 + 200 + dx] = 400 + 600 - 300.0 * max(dx.abs(), dy.abs());
         }
       }
-      expect(despike(k, 500), 1);
+      expect(despike(k, 500), 2);
       expect(k[10 * 256 + 10], 400);
-      expect(k[200 * 256 + 200], 1600);
+      expect(k[60 * 256 + 90], 400);
+      expect(k[200 * 256 + 200], 1000);
     });
 
     test('a 3D map elevation tile cleaned, the rest unchanged', () {
