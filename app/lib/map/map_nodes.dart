@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -49,6 +50,7 @@ class AntennaHeights {
   static const personDefault = 1.5;
 
   static Map<String, double>? _cache;
+  static final changed = ValueNotifier<int>(0); // (a height was set: the map's labels update)
 
   static double defaultFor(NodeKind k) => switch (k) {
         NodeKind.repeater || NodeKind.room => repeaterDefault,
@@ -85,5 +87,6 @@ class AntennaHeights {
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(jsonEncode(m), flush: true);
     await tmp.rename(f.path);
+    changed.value++;
   }
 }

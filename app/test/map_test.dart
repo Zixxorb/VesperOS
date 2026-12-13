@@ -112,6 +112,10 @@ void main() {
       expect(prof, isNotNull);
       expect(prof!.h.every((v) => (v - 100).abs() < 0.01), true);
       expect(prof.length, closeTo(distanceM(a, b), 1));
+      // several spots at once (the repeaters' labels)
+      final hs = await e.heights([a, b]);
+      expect(hs.length, 2);
+      expect(hs.every((v) => v != null && (v - 100).abs() < 0.01), true);
       await dir.delete(recursive: true);
     });
 

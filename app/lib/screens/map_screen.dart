@@ -59,6 +59,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   StoreTileProvider? _tiles; // (one per style)
   final Set<NodeKind> _shown = {...NodeKind.values};
   bool _moved = false; // the user moved the map (don't jump to "you" any more)
+  // Repeaters' antenna tops above sea level for their labels (the user's choice 2026-12-13):
+  // ground from the elevation data plus the antenna height. Keyed by node and position.
+  final Map<String, double> _top = {};
+  final Map<String, DateTime> _topTried = {};
+  bool _topBusy = false;
   bool _ready = false;
 
   BoardSession get _s => widget.session;
@@ -69,6 +74,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _loc.addListener(_onLocation);
+    AntennaHeights.changed.addListener(_antennaChanged);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_init());
   }
@@ -100,6 +106,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AntennaHeights.changed.removeListener(_antennaChanged);
     _loc.removeListener(_onLocation);
     _loc.dispose();
     super.dispose();
@@ -199,6 +206,51 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _map.move(p, _map.camera.zoom < 12 ? 13 : _map.camera.zoom);
   }
 
+  // ---- Repeater heights ----
+
+  static String _topKey(MapNode n) => '${n.keyHex}@${n.contact.latE6},${n.contact.lonE6}';
+
+  void _antennaChanged() {
+    // (read again: the ground comes from memory, only the antenna changed)
+    _top.clear();
+    _topTried.clear();
+    if (mounted) setState(() {});
+  }
+
+  // The repeaters without a height yet (tried again a minute after a miss, e.g. offline)
+  void _wantTops(List<MapNode> nodes) {
+    if (_topBusy || _elev == null) return;
+    final now = DateTime.now();
+    final need = [
+      for (final n in nodes)
+        if (n.kind == NodeKind.repeater &&
+            !_top.containsKey(_topKey(n)) &&
+            now.difference(_topTried[_topKey(n)] ?? DateTime(2000)) > const Duration(minutes: 1))
+          n,
+    ];
+    if (need.isEmpty) return;
+    _topBusy = true;
+    for (final n in need) {
+      _topTried[_topKey(n)] = now;
+    }
+    Future(() async {
+      try {
+        final ground = await _elev!.heights([for (final n in need) n.position]);
+        final got = <String, double>{};
+        for (var i = 0; i < need.length; i++) {
+          final g = ground[i];
+          if (g == null) continue;
+          final n = need[i];
+          got[_topKey(n)] = g + await AntennaHeights.get(n.keyHex, AntennaHeights.defaultFor(n.kind));
+        }
+        if (mounted && got.isNotEmpty) setState(() => _top.addAll(got));
+      } catch (_) {
+      } finally {
+        _topBusy = false;
+      }
+    });
+  }
+
   // ---- The cards ----
 
   void _nodeCard(MapNode n) {
@@ -253,9 +305,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           if (_shown.contains(n.kind))
             Marker(
               point: n.position,
-              width: 140,
+              width: 170,
               height: 54,
-              alignment: Marker.computePixelAlignment(width: 140, height: 54, left: 70, top: 15),
+              alignment: Marker.computePixelAlignment(width: 170, height: 54, left: 85, top: 15),
               child: GestureDetector(
                 onTap: () => _nodeCard(n),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -274,10 +326,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(6)),
-                    child: Text(n.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(
+                        child: Text(n.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                      ),
+                      // (the antenna top above sea level: repeaters only)
+                      if (n.kind == NodeKind.repeater && _top[_topKey(n)] != null)
+                        Text(' · ${_top[_topKey(n)]!.round()} m',
+                            style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
+                    ]),
                   ),
                 ]),
               ),
@@ -314,6 +374,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       listenable: Listenable.merge([_s, _s.chats]),
       builder: (context, _) {
         final nodes = mapNodes(_s.chats);
+        _wantTops(nodes);
         final counts = {for (final k in NodeKind.values) k: nodes.where((n) => n.kind == k).length};
         final (center, zoom) = _start(nodes);
         final you = _loc.position;

@@ -135,6 +135,12 @@ class Elevation {
   // The ground height at one spot (null: no elevation data, e.g. offline and not cached)
   Future<double?> at(LatLng p, {int z = 14}) async => (await load([p], z)).heightAt(p);
 
+  // Several spots at once (one read of their tiles); null where there's no data
+  Future<List<double?>> heights(List<LatLng> points, {int z = 14}) async {
+    final g = await load(points, z);
+    return [for (final p in points) g.heightAt(p)];
+  }
+
   // The ground from [a] to [b], one sample about every pixel (64 to 1200 samples)
   Future<GroundProfile?> profile(LatLng a, LatLng b, {void Function(int done, int total)? progress}) async {
     final dist = distanceM(a, b);
