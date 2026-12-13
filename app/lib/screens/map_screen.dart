@@ -50,7 +50,7 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final _map = MapController();
   final _loc = MyLocation();
   TileStore? _store;
@@ -69,7 +69,14 @@ class _MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     _loc.addListener(_onLocation);
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_init());
+  }
+
+  // Back from the phone's settings (location turned on, or precise allowed): look again
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _ready && _loc.state != LocState.ok) unawaited(_loc.start());
   }
 
   Future<void> _init() async {
@@ -92,6 +99,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _loc.removeListener(_onLocation);
     _loc.dispose();
     super.dispose();
@@ -279,7 +287,7 @@ class _MapScreenState extends State<MapScreen> {
   Widget? _locationNote(BuildContext context) {
     final (String text, String action, VoidCallback onTap)? n = switch (_loc.state) {
       LocState.off => ('Location is off on this phone: turn it on for distances and line of sight.', 'Turn on',
-          () => MyLocation.openLocationSettings().then((_) => _loc.start())),
+          MyLocation.openLocationSettings),
       LocState.denied => ('Allow location for distances and line of sight (it stays on this phone).', 'Allow', _loc.start),
       LocState.deniedForever => ('Location is blocked for Vesper: allow it in the app\'s settings.', 'Settings', MyLocation.openSettings),
       LocState.approximate => ('Only approximate location is allowed: line of sight needs precise location.', 'Settings',

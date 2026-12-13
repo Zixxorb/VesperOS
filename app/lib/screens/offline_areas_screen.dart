@@ -74,7 +74,7 @@ class _OfflineAreasScreenState extends State<OfflineAreasScreen> {
     if (!mounted) return;
     final m = ScaffoldMessenger.of(context);
     if (area == null) {
-      m.showSnackBar(const SnackBar(content: Text('Stopped. Nothing was saved as an area.')));
+      m.showSnackBar(const SnackBar(content: Text('Stopped. Nothing was kept.')));
     } else if (area.failed > 0) {
       m.showSnackBar(SnackBar(
           content: Text('Saved, but ${area.failed} of ${area.tiles} tiles didn\'t download (no connection?): '

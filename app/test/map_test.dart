@@ -115,6 +115,19 @@ void main() {
       await dir.delete(recursive: true);
     });
 
+    test('a long line (250 km, more tiles than kept in memory) still reads whole', () async {
+      final dir = await Directory.systemTemp.createTemp('vesper_map');
+      final png = terrariumPng((x, y) => 300);
+      final store = TileStore(Directory('${dir.path}/c'), Directory('${dir.path}/o'), fetch: (u) async => png);
+      final e = Elevation(store, keep: 8, decodeInIsolate: false);
+      const a = LatLng(35.0, -113.0), b = LatLng(36.6, -110.8);
+      expect(distanceM(a, b), greaterThan(250000));
+      final prof = await e.profile(a, b);
+      expect(prof, isNotNull);
+      expect(prof!.h.every((v) => (v - 300).abs() < 0.01), true);
+      await dir.delete(recursive: true);
+    });
+
     test('a failed fetch: no profile (not a made-up ground)', () async {
       final dir = await Directory.systemTemp.createTemp('vesper_map');
       final store = TileStore(Directory('${dir.path}/c'), Directory('${dir.path}/o'), fetch: (u) async => null);
@@ -170,6 +183,11 @@ void main() {
           progress: (d, t, f) => n = d, cancelled: () => n >= 5);
       expect(r, isNull);
       expect(await areas.list(), isEmpty);
+      // (and what came in before Stop is gone again)
+      final left = Directory('${dir.path}/o').existsSync()
+          ? Directory('${dir.path}/o').listSync(recursive: true).whereType<File>().toList()
+          : <File>[];
+      expect(left, isEmpty);
       await dir.delete(recursive: true);
     });
   });

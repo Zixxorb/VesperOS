@@ -94,7 +94,10 @@ class OfflineAreas {
     }
 
     await Future.wait([for (var i = 0; i < store.maxParallel; i++) worker()]);
-    if (cancelled?.call() ?? false) return null;
+    if (cancelled?.call() ?? false) {
+      await _removeUnused(plan, await list()); // (stopped: what came in so far goes again)
+      return null;
+    }
     var bytes = 0;
     for (final (s, t) in plan.tiles()) {
       final f = store.offlineFile(s, t.z, t.x, t.y);
@@ -115,16 +118,21 @@ class OfflineAreas {
     bool same(OfflineArea a) =>
         a.name == area.name && a.saved.millisecondsSinceEpoch == area.saved.millisecondsSinceEpoch;
     final others = [for (final a in all) if (!same(a)) a];
+    await _removeUnused(area.plan(), others);
+    await _write(others);
+  }
+
+  // The plan's kept tiles that none of [others] uses
+  Future<void> _removeUnused(AreaPlan plan, List<OfflineArea> others) async {
     final keep = <String>{
       for (final a in others)
         for (final (s, t) in a.plan().tiles()) '${s.id}/$t',
     };
-    for (final (s, t) in area.plan().tiles()) {
+    for (final (s, t) in plan.tiles()) {
       if (keep.contains('${s.id}/$t')) continue;
       try {
         await store.offlineFile(s, t.z, t.x, t.y).delete();
       } catch (_) {}
     }
-    await _write(others);
   }
 }

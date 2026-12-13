@@ -92,7 +92,7 @@ class TileStore {
   int _running = 0;
   final List<Completer<void>> _waiting = [];
   final Map<String, Future<Uint8List?>> _inFlight = {};
-  bool offline = false; // the last fetch failed with no connection (shown on the map)
+  bool offline = false; // the last fetch failed with no connection
 
   TileStore(this.cacheDir, this.offlineDir,
       {TileFetcher? fetch, this.maxParallel = 4, this.refreshAfter = const Duration(days: 30)})
