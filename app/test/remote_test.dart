@@ -125,6 +125,8 @@ void main() {
         3, 136, 1, 2, 3, 4, 5, 6, 7, 8, 9, // GPS
         4, 250, 1, 2, // unknown
       ]));
+      // the reply's zero padding isn't a reading
+      expect(parseLpp(Uint8List.fromList([1, 116, 0x01, 0x9C, 0, 0, 0, 0, 0])).length, 1);
       expect([for (final x in r) '${x.label}=${x.value}'],
           ['Battery=4.12 V', 'Temperature (chip)=-20.0 °C', 'Humidity=47.5 %', 'Position=included']);
     });

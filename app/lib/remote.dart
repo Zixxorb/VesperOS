@@ -122,12 +122,14 @@ class Reading {
 
 String _num(double v, int places) => v.toStringAsFixed(places);
 
-// CayenneLPP: [channel][type][value, big-endian], one after another; an unknown type ends it.
+// CayenneLPP: [channel][type][value, big-endian], one after another; an unknown type ends it, and
+// so do zeros to the end (the encryption's padding, not a "digital input 0" on channel 0).
 List<Reading> parseLpp(Uint8List b) {
   final out = <Reading>[];
   final d = ByteData.sublistView(b);
   var i = 0;
   while (i + 2 <= b.length) {
+    if (b.skip(i).every((x) => x == 0)) break;
     final ch = b[i], type = b[i + 1];
     i += 2;
     int u(int n) {
