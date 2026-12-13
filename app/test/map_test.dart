@@ -69,6 +69,67 @@ void main() {
       expect(h[10 * 256 + 20], closeTo(25, 0.01));
     });
 
+    test('stray pixels put right; real steep ground kept', () {
+      // rolling ground with one needle 5000 m up, one pit 2000 m down, one impossible value
+      double ground(int x, int y) => 200 + 30 * sin(x / 20) + 20 * cos(y / 15);
+      final h = Float32List(65536);
+      for (var y = 0; y < 256; y++) {
+        for (var x = 0; x < 256; x++) {
+          h[y * 256 + x] = ground(x, y);
+        }
+      }
+      h[100 * 256 + 50] = 5200;
+      h[30 * 256 + 200] = -1800;
+      h[0] = 40000; // (a corner)
+      final before = Float32List.fromList(h);
+      expect(despike(h, 8), 3);
+      expect(h[100 * 256 + 50], closeTo(ground(50, 100), 15));
+      expect(h[30 * 256 + 200], closeTo(ground(200, 30), 15));
+      expect(h[0], closeTo(ground(0, 0), 15));
+      var changed = 0;
+      for (var i = 0; i < 65536; i++) {
+        if (h[i] != before[i]) changed++;
+      }
+      expect(changed, 3);
+
+      // a cliff 800 m high, a 3-pixel-wide ridge 250 m up and a steep slope: nothing changed
+      final c = Float32List(65536);
+      for (var y = 0; y < 256; y++) {
+        for (var x = 0; x < 256; x++) {
+          c[y * 256 + x] = (x < 128 ? 100.0 : 900.0) + (y >= 60 && y <= 62 ? 250 : 0) + y * 6.0;
+        }
+      }
+      final c0 = Float32List.fromList(c);
+      expect(despike(c, 8), 0);
+      expect(c, c0);
+
+      // a coarse tile (500 m a pixel): a 2 km needle goes, a big real peak (1.2 km in 1 km) stays
+      final k = Float32List(65536)..fillRange(0, 65536, 400);
+      k[10 * 256 + 10] = 2400;
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          k[(200 + dy) * 256 + 200 + dx] = 400 + 1200 - 600.0 * max(dx.abs(), dy.abs());
+        }
+      }
+      expect(despike(k, 500), 1);
+      expect(k[10 * 256 + 10], 400);
+      expect(k[200 * 256 + 200], 1600);
+    });
+
+    test('a 3D map elevation tile cleaned, the rest unchanged', () {
+      final ok = terrariumPng((x, y) => 300 + x * 0.5);
+      expect(identical(cleanTerrariumPng((ok, 8)), ok), isTrue); // (nothing to fix: sent as it came)
+      final bad = terrariumPng((x, y) => x == 77 && y == 140 ? 6000 : 300 + x * 0.5);
+      final fixed = decodeTerrarium(cleanTerrariumPng((bad, 8)));
+      expect(fixed[140 * 256 + 77], closeTo(300 + 77 * 0.5, 2));
+      final want = decodeTerrarium(ok);
+      for (var i = 0; i < 65536; i++) {
+        if (i != 140 * 256 + 77) expect(fixed[i], want[i]);
+      }
+      // and the line of sight's own reading of it
+      expect(decodeTerrarium(bad, pixelM: 8)[140 * 256 + 77], closeTo(300 + 77 * 0.5, 2));
+    });
+
     test('bilinear between pixels and across tile edges', () {
       const z = 10;
       // two side-by-side tiles forming one slope: height = global pixel x

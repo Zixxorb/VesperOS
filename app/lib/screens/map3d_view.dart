@@ -15,6 +15,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../map/elevation.dart';
 import '../map/map3d.dart';
 import '../map/tiles.dart';
 
@@ -122,6 +123,8 @@ class _Map3dViewState extends State<Map3dView> {
   late final WebViewController _web;
   late final Map3dController _c;
   Timer? _giveUp;
+  int _cleaning = 0;
+  final List<Completer<void>> _cleanWait = [];
   bool _started = false; // the page answered (and was asked to start the map)
 
   @override
@@ -197,12 +200,31 @@ class _Map3dViewState extends State<Map3dView> {
     Uint8List? b;
     try {
       b = await widget.store.get(t.source, t.z, t.x, t.y);
+      if (b != null && t.source.id == elevationSource.id) b = await _clean(b, t);
     } catch (_) {}
     if (!mounted) return;
     final b64 = b == null ? '' : base64Encode(b);
     try {
       await _web.runJavaScript('vesperTile(${t.id},"$b64")');
     } catch (_) {}
+  }
+
+  // An elevation tile with its stray pixels put right (off the main thread, two at a time)
+  Future<Uint8List> _clean(Uint8List b, TileAsk3d t) async {
+    while (_cleaning >= 2) {
+      final c = Completer<void>();
+      _cleanWait.add(c);
+      await c.future;
+    }
+    _cleaning++;
+    try {
+      return await compute(cleanTerrariumPng, (b, tilePixelM(t.z, t.y)));
+    } catch (_) {
+      return b;
+    } finally {
+      _cleaning--;
+      if (_cleanWait.isNotEmpty) _cleanWait.removeAt(0).complete();
+    }
   }
 
   @override

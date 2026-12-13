@@ -1,7 +1,9 @@
 // Ground height from elevation tiles (Terrain Tiles, "terrarium": metres = R*256 + G + B/256 -
 // 32768, mostly bare ground: trees and buildings only partly). Tiles are decoded off the main
 // thread and the last few kept in memory; heights are read between pixels (bilinear), across
-// tile edges too.
+// tile edges too. Bad values in the data (a stray pixel far above or below all around it, or past
+// any real height: the 3D view showed one as a tall spike on the horizon, 2026-12-13) are put back
+// to the height around them, for the line of sight and the 3D map alike.
 
 import 'dart:collection';
 import 'dart:math';
@@ -15,8 +17,62 @@ import 'tiles.dart';
 
 double terrariumMeters(int r, int g, int b) => r * 256.0 + g + b / 256.0 - 32768.0;
 
-// One tile's 256 x 256 heights, row by row
-Float32List decodeTerrarium(Uint8List png) {
+// Metres per pixel in tile row [y] at zoom [z] (its middle)
+double tilePixelM(int z, int y) => metresPerPixel(tileCorner(0, y + 0.5, z).latitude, z);
+
+bool _impossible(double v) => v.isNaN || v > 9000 || v < -12000; // (Everest 8849, Challenger Deep -10935)
+
+// Puts stray pixels back to the middle (median) of the 5 x 5 around them; returns how many. A pixel
+// is stray when it's past any real height, or more than [needle] metres above (or below) every
+// point two pixels away and the middle of its 5 x 5 too: real ground can't do that at this scale
+// (a 300 m needle, or 3 pixels' width, whichever is more: ~56 degrees all round. Far off, the 3D
+// map draws coarse tiles, ~500 m a pixel: 1.5 km there).
+int despike(Float32List h, double pixelM, {int size = 256}) {
+  final needle = max(300.0, 3 * pixelM);
+  final src = Float32List.fromList(h);
+  final win = <double>[];
+  var fixed = 0;
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      final v = src[y * size + x];
+      final impossible = _impossible(v);
+      if (!impossible) {
+        // (quick test: the points two pixels away, those inside the tile)
+        var hi = double.negativeInfinity, lo = double.infinity, n = 0;
+        for (final (dx, dy) in const [(0, -2), (0, 2), (-2, 0), (2, 0)]) {
+          final xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= size || yy >= size) continue;
+          final u = src[yy * size + xx];
+          if (_impossible(u)) continue;
+          hi = max(hi, u);
+          lo = min(lo, u);
+          n++;
+        }
+        if (n < 2 || (v - hi <= needle && lo - v <= needle)) continue;
+      }
+      win.clear();
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          final xx = x + dx, yy = y + dy;
+          if ((dx == 0 && dy == 0) || xx < 0 || yy < 0 || xx >= size || yy >= size) continue;
+          final u = src[yy * size + xx];
+          if (!_impossible(u)) win.add(u);
+        }
+      }
+      if (win.length < 3) continue;
+      win.sort();
+      final mid = win[win.length ~/ 2];
+      if (impossible || (v - mid).abs() > needle) {
+        h[y * size + x] = mid;
+        fixed++;
+      }
+    }
+  }
+  return fixed;
+}
+
+// One tile's 256 x 256 heights, row by row (stray pixels put right when [pixelM] is given)
+Float32List decodeTerrarium(Uint8List png, {double? pixelM}) {
   var im = img.decodePng(png);
   if (im == null) throw const FormatException('Not an elevation tile');
   if (im.hasPalette || im.numChannels < 3) im = im.convert(numChannels: 3);
@@ -29,14 +85,42 @@ Float32List decodeTerrarium(Uint8List png) {
       out[y * 256 + x] = terrariumMeters(rgb[i], rgb[i + 1], rgb[i + 2]);
     }
   }
+  if (pixelM != null) despike(out, pixelM);
   return out;
 }
 
-List<Float32List?> _decodeAll(List<Uint8List> pngs) => [
-      for (final p in pngs)
+// For the 3D map: the tile as it came, or (when it had stray pixels) put right and encoded again
+Uint8List cleanTerrariumPng((Uint8List, double) tile) {
+  final (png, pixelM) = tile;
+  try {
+    var im = img.decodePng(png);
+    if (im == null || im.width != 256 || im.height != 256) return png;
+    if (im.hasPalette || im.numChannels != 3) im = im.convert(numChannels: 3);
+    final rgb = im.getBytes(order: img.ChannelOrder.rgb);
+    final h = Float32List(65536);
+    for (var i = 0; i < 65536; i++) {
+      h[i] = terrariumMeters(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
+    }
+    final before = Float32List.fromList(h);
+    if (despike(h, pixelM) == 0) return png;
+    for (var i = 0; i < 65536; i++) {
+      if (h[i] == before[i]) continue;
+      final v = h[i] + 32768;
+      final r = (v / 256).floor().clamp(0, 255), g = (v - r * 256).floor().clamp(0, 255);
+      final b = ((v - v.floor()) * 256).floor().clamp(0, 255);
+      im.setPixelRgb(i % 256, i ~/ 256, r, g, b);
+    }
+    return img.encodePng(im, level: 1);
+  } catch (_) {
+    return png;
+  }
+}
+
+List<Float32List?> _decodeAll(List<(Uint8List, double)> tiles) => [
+      for (final (p, pixelM) in tiles)
         () {
           try {
-            return decodeTerrarium(p);
+            return decodeTerrarium(p, pixelM: pixelM);
           } catch (_) {
             return null;
           }
@@ -115,7 +199,7 @@ class Elevation {
         if (fetched[i] != null) (missing[i], fetched[i]!),
     ];
     if (toDecode.isNotEmpty) {
-      final pngs = [for (final e in toDecode) e.$2];
+      final pngs = [for (final e in toDecode) (e.$2, tilePixelM(e.$1.z, e.$1.y))];
       // (compute: a top-level function and its message only, nothing of this object goes along)
       final decoded = decodeInIsolate ? await compute(_decodeAll, pngs) : _decodeAll(pngs);
       for (var i = 0; i < toDecode.length; i++) {

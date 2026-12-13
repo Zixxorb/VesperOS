@@ -2,9 +2,9 @@
 // map (topographic, satellite, street), the phone's position, and for each node or any spot
 // (long press) its ground height, distance and direction, and the line of sight from you.
 // Positions are shown on the map only, never as numbers. Nothing here sends on the mesh.
-// Stage 2 (the user's choices 2026-12-13): a 2D/3D switch on the same map; in 3D the terrain (hills
-// 1.5x taller to start, 1x to 3x), nodes on poles as tall as their antennas, you on the ground, and
-// the line of sight drawn over the terrain.
+// Stage 2 (the user's choices 2026-12-13): a 2D/3D switch on the same map; in 3D the terrain (at its
+// real height each time 3D opens, up to 3x taller with the slider), nodes on poles as tall as their
+// antennas, you on the ground, and the line of sight drawn over the terrain.
 
 import 'dart:async';
 
@@ -76,7 +76,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Map3dController? _m3;
   Camera3d? _cam3; // where the 3D camera is (the 2D map goes there on the way back)
   (LatLng, double) _enter3d = (const LatLng(0, 0), 3); // where the 2D map was
-  double _ex = 1.5; // hills taller by
+  double _ex = 1; // hills taller by (1: real height)
   Map<String, double> _antennas = {};
   _Los3d? _los;
   final _bodyKey = GlobalKey();
@@ -107,7 +107,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     for (final k in p.getStringList(_kHidden) ?? const <String>[]) {
       _shown.removeWhere((x) => x.name == k);
     }
-    _ex = (p.getDouble(_kEx) ?? 1.5).clamp(1.0, 3.0);
+    unawaited(p.remove(_kEx)); // (no longer kept: 3D opens at real height every time)
     _antennas = await AntennaHeights.all();
     final store = await TileStore.open();
     if (!mounted) return;
@@ -246,6 +246,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       setState(() {
         _enter3d = (c.center, c.zoom);
         _cam3 = null;
+        _ex = 1;
         _in3d = true;
       });
       return;
@@ -317,8 +318,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _m3?.setExaggeration(v);
     unawaited(_drawLos());
   }
-
-  Future<void> _saveEx() async => (await SharedPreferences.getInstance()).setDouble(_kEx, _ex);
 
   // The line of sight drawn in 3D: the ground read once, then drawn (again after a height changes)
   Future<void> _startLos3d(LatLng to, String name, String key, double antennaDefault) async {
@@ -719,7 +718,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           child: Padding(
                             padding: const EdgeInsets.only(left: 14),
                             child: Row(children: [
-                              Text('Hills ×${_exText(_ex)}'),
+                              Text(_ex == 1 ? 'Hills: real height' : 'Hills: ${_exText(_ex)}× taller'),
                               Expanded(
                                 child: Slider(
                                   value: _ex,
@@ -727,7 +726,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                   max: 3,
                                   divisions: 8,
                                   onChanged: _setEx,
-                                  onChangeEnd: (_) => _saveEx(),
                                 ),
                               ),
                             ]),

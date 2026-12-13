@@ -117,6 +117,7 @@
       const d = nodes[i];
       if (d) m.setOffset([0, -(poleM(d) / mpp(d.lat)) * tilt]);
     });
+    tidyLabels();
   }
 
   // Small drawn icons (no icon font in the page)
@@ -150,6 +151,27 @@
     el.append(label, dot);
     el.addEventListener('click', (e) => { e.stopPropagation(); post({ t: 'node', k: d.k }); });
     return new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.3' }).setLngLat([d.lng, d.lat]).addTo(map);
+  }
+
+  // Labels that overlap: the nearer node's stays, the one behind hides (its pin stays; tap it for
+  // its card). Nearer = lower on the screen, in a tilted view. Checked once per frame at most.
+  let tidyQueued = false;
+  function tidyLabels() {
+    if (tidyQueued || !map) return;
+    tidyQueued = true;
+    requestAnimationFrame(() => {
+      tidyQueued = false;
+      const order = markers.map((m) => ({ m, y: map.project(m.getLngLat()).y })).sort((a, b) => b.y - a.y);
+      const kept = [];
+      for (const o of order) {
+        const label = o.m.getElement().firstChild;
+        if (!label) continue;
+        const r = label.getBoundingClientRect(); // (a hidden label still has its place)
+        const hit = kept.some((k) => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top);
+        label.style.visibility = hit ? 'hidden' : 'visible';
+        if (!hit) kept.push(r);
+      }
+    });
   }
 
   // Long press (or a right click) on the map: that spot
@@ -230,10 +252,12 @@
           again = null;
           for (const m of markers) m.setLngLat(m.getLngLat());
           if (you) you.setLngLat(you.getLngLat());
+          tidyLabels();
         }, 150);
       };
       map.on('sourcedata', (e) => { if (e.sourceId === 'dem' && e.tile) replace(); });
       map.on('idle', replace);
+      map.on('move', tidyLabels);
       map.getCanvas().addEventListener('webglcontextlost', () => post({ t: 'fail', why: 'The 3D view stopped (graphics)' }));
       longPress();
     },
