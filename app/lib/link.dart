@@ -220,9 +220,9 @@ class VesperLink {
     await _conn?.cancel();
     _notes = null;
     _conn = null;
-    try {
-      await UniversalBle.disconnect(deviceId); // (the dropped link's leftovers)
-    } catch (_) {}
+    // (no disconnect() first: its "disconnected" report came just after the new connect() began
+    // listening and ended it at once, every try, 2026-12-13 logcat; the library clears a dropped
+    // link itself. A failed try's disconnect below is followed by the session's wait.)
     try {
       await open(autoConnect: autoConnect, timeout: timeout);
       if (_closed) throw LinkException('Left the board'); // (left while it connected)

@@ -92,7 +92,9 @@ class BoardSession extends ChangeNotifier {
       try {
         await link.reopen(autoConnect: wait, timeout: wait ? left : const Duration(seconds: 15));
         back = true;
-      } catch (_) {
+      } catch (e) {
+        // (the reason, in the phone's log for a USB look; the board's address left out)
+        debugPrint('Vesper reconnect: try $n failed: ${'$e'.replaceAll(RegExp(r'([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}'), '<board>')}');
         if (DateTime.now().isAfter(end)) break;
       }
     }
