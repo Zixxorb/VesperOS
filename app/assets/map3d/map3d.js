@@ -443,7 +443,25 @@
 
     setExaggeration(v) {
       ex = v;
-      map.setTerrain({ source: 'dem', exaggeration: v });
+      // (the ground's own height changed in place: MapLibre 5.24.1's setTerrain builds new ground
+      // without freeing the old one's graphics memory, ~60 MB a time in a small test window, more
+      // on a phone's screen; with the hills slider and eye level it ran out and pieces of ground
+      // near you were drawn blue or black, 2026-12-14. The height is read fresh each frame.)
+      const t = map.terrain;
+      if (t && typeof t.exaggeration === 'number') {
+        t.exaggeration = v;
+        t.options = Object.assign({}, t.options, { exaggeration: v });
+        const tr = map.transform;
+        try {
+          tr.setMinElevationForCurrentTile(t.getMinTileElevationForLngLatZoom(tr.center, tr.tileZoom));
+          if (!eye) tr.setElevation(t.getElevationForLngLatZoom(tr.center, tr.tileZoom));
+        } catch (_) { /* (no ground loaded there yet: on the next move) */ }
+        for (const m of markers) m.setLngLat(m.getLngLat()); // (on the new ground)
+        if (you) you.setLngLat(you.getLngLat());
+        map.triggerRepaint();
+      } else {
+        map.setTerrain({ source: 'dem', exaggeration: v });
+      }
       fastGround();
       drawPoles();
       if (eye) eyeSettle();
