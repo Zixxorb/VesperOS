@@ -270,8 +270,8 @@
         map = new maplibregl.Map({
           container: 'map', style: style(base), center: [o.lng, o.lat], zoom: o.zoom, pitch: o.pitch, bearing: o.bearing || 0,
           maxPitch: 80, maxZoom: 18.5, attributionControl: false, pitchWithRotate: true,
-          // (phones' screens are ~3 pixels to the point: drawn at 2 there, half the work, hardly seen)
-          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+          // (not drawn at fewer pixels than the screen's: MapLibre's hill check, checkCover, then
+          // reads the wrong spot; 5.24.1, depthAtPoint)
         });
       } catch (e) {
         post({ t: 'fail', why: String((e && e.message) || e) });
