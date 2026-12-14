@@ -82,6 +82,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _eye = false;
   double? _exBeforeEye;
   (LatLng, double?)? _eyeWait; // (waiting for the 3D page: the spot and its ground)
+  // Eye level where the phone is (the user's choice 2026-12-14: its own map button, and it follows
+  // them as they walk; the base for the AR view)
+  bool _eyeFollow = false;
+  bool _eyeBusy = false;
+  LatLng? _eyeNext;
   Map<String, double> _antennas = {};
   _Los3d? _los;
   final _bodyKey = GlobalKey();
@@ -140,6 +145,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {});
     final p = _loc.position;
+    if (p != null && _eye && _eyeFollow && _loc.usable) unawaited(_followTo(p));
     if (p != null && !_centred && !_moved && _ready) {
       _centred = true;
       // (after the frame: the map may not be laid out yet)
@@ -267,6 +273,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _m3 = null;
       _los = null;
       _eye = false;
+      _eyeFollow = false;
       _eyeWait = null;
       _exBeforeEye = null;
     });
@@ -328,7 +335,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   // Eye level at [p]: in 3D (switched to it from the flat map), the hills at their real height
-  Future<void> _viewFromHere(LatLng p) async {
+  Future<void> _viewFromHere(LatLng p, {bool follow = false}) async {
+    _eyeFollow = follow;
     double? ground;
     try {
       ground = await _elev?.at(p);
@@ -355,11 +363,54 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_drawLos());
   }
 
+  // Eye level where the phone is, following it (again: leave)
+  Future<void> _eyeHere() async {
+    if (_eye && _eyeFollow) {
+      _leaveEye();
+      return;
+    }
+    final p = _loc.position;
+    if (p == null || !_loc.usable) {
+      if (_loc.state != LocState.ok || p == null) unawaited(_loc.start());
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(_loc.state == LocState.approximate
+            ? 'Eye level where you are needs precise location.'
+            : 'Eye level where you are needs your location.'),
+      ));
+      return;
+    }
+    await _viewFromHere(p, follow: true);
+  }
+
+  // As the phone moves: the eye goes with it (the newest position, once each ground's read)
+  Future<void> _followTo(LatLng p) async {
+    _eyeNext = p;
+    if (_eyeBusy) return;
+    _eyeBusy = true;
+    try {
+      while (_eyeNext != null) {
+        final at = _eyeNext!;
+        _eyeNext = null;
+        double? ground;
+        try {
+          ground = await _elev?.at(at);
+        } catch (_) {
+          // (offline here: the page's own ground)
+        }
+        if (!mounted || !_eye || !_eyeFollow || _eyeWait != null) return;
+        _m3?.eye(at, ground: ground);
+      }
+    } finally {
+      _eyeBusy = false;
+    }
+  }
+
   void _leaveEye() {
     if (!_eye) return;
     final ex = _exBeforeEye ?? 1;
     setState(() {
       _eye = false;
+      _eyeFollow = false;
       _eyeWait = null;
       _exBeforeEye = null;
       _ex = ex;
@@ -674,6 +725,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ),
           floatingActionButton: Column(mainAxisSize: MainAxisSize.min, children: [
             FloatingActionButton.small(
+              heroTag: 'map_eye',
+              tooltip: _eye && _eyeFollow ? 'Leave eye level' : 'Eye level where you are',
+              backgroundColor: _eye && _eyeFollow ? Theme.of(context).colorScheme.primary : null,
+              foregroundColor: _eye && _eyeFollow ? Theme.of(context).colorScheme.onPrimary : null,
+              onPressed: _eyeHere,
+              child: const Icon(Icons.directions_walk),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton.small(
               heroTag: 'map_3d',
               tooltip: _in3d ? 'Flat map' : '3D',
               onPressed: _switch3d,
@@ -786,10 +846,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
                             child: Row(children: [
-                              const Icon(Icons.landscape_outlined),
+                              Icon(_eyeFollow ? Icons.directions_walk : Icons.landscape_outlined),
                               const SizedBox(width: 10),
-                              const Expanded(
-                                child: Text('Eye level, real height\nDrag to look around, pinch to zoom'),
+                              Expanded(
+                                child: Text(_eyeFollow
+                                    ? 'Eye level where you are${_loc.accuracyM == null ? '' : ' (GPS ±${_loc.accuracyM!.round()} m)'}\n'
+                                        'Follows you as you walk. Drag to look around'
+                                    : 'Eye level, real height\nDrag to look around, pinch to zoom'),
                               ),
                               TextButton(onPressed: _leaveEye, child: const Text('Leave')),
                             ]),

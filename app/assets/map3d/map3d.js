@@ -548,6 +548,7 @@
     if (!map || typeof o !== 'object' || !isFinite(o.lat) || !isFinite(o.lng)) return;
     const ll = new maplibregl.LngLat(o.lng, o.lat);
     const h = isFinite(o.h) ? Math.max(0.5, Math.min(200, o.h)) : 1.7;
+    const first = !eye;
     if (!eye) {
       eye = {
         saved: { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), fov: map.getVerticalFieldOfView() },
@@ -566,8 +567,9 @@
     eye.ll = ll;
     eye.h = h;
     eye.ground = o.ground;
-    eyeLook(isFinite(o.bearing) ? o.bearing : map.getBearing(), 88);
-    drawPoles();
+    // (looking level at first; moving on, as you walk, the way you're looking is kept)
+    eyeLook(isFinite(o.bearing) ? o.bearing : map.getBearing(), first ? 88 : map.getPitch());
+    if (first) drawPoles(); else placePins();
     // (and twice a second while there: as ground loads under you the height follows it)
     if (!eye.timer) eye.timer = setInterval(eyeSettle, 500);
   }
