@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../map/elevation.dart';
 import '../map/map3d.dart';
@@ -248,9 +249,17 @@ class _Map3dViewState extends State<Map3dView> {
   }
 
   @override
-  Widget build(BuildContext context) => WebViewWidget(
-        controller: _web,
-        // (every touch to the map: pan, pinch, two-finger tilt and turn)
-        gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())},
+  Widget build(BuildContext context) {
+    // (every touch to the map: pan, pinch, two-finger tilt and turn)
+    final touches = {Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())};
+    final p = _web.platform;
+    if (p is AndroidWebViewController) {
+      // The web view drawn by Android itself (hybrid composition), not copied through a texture
+      // every frame: smoother on the user's phone (2026-12-14)
+      return WebViewWidget.fromPlatformCreationParams(
+        params: AndroidWebViewWidgetCreationParams(controller: p, gestureRecognizers: touches, displayWithHybridComposition: true),
       );
+    }
+    return WebViewWidget(controller: _web, gestureRecognizers: touches);
+  }
 }

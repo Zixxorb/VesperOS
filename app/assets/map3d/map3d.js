@@ -124,7 +124,7 @@
     markers.forEach((m, i) => {
       const d = nodes[i];
       if (!d) return;
-      m.getElement().style.display = '';
+      park(m, false);
       m.setOffset([0, -(poleM(d) / mpp(d.lat)) * tilt]);
     });
     if (you) you.getElement().style.display = '';
@@ -134,13 +134,16 @@
   function placeExact() {
     const tr = map.transform, ter = map.terrain;
     const cam = eye ? tr.getCameraLngLat() : null;
+    // (half the view's width in degrees, and some: pins further round are off the screen)
+    const cv = map.getCanvas();
+    const side = Math.atan(Math.tan(toRad(map.getVerticalFieldOfView() / 2)) * cv.clientWidth / Math.max(1, cv.clientHeight)) * 180 / Math.PI + 8;
     markers.forEach((m, i) => {
       const d = nodes[i];
       if (!d) return;
       const ll = m.getLngLat();
       const el = m.getElement();
-      const behind = cam !== null && (ll.distanceTo(cam) < 3 || turnFrom(bearing([cam.lng, cam.lat], [ll.lng, ll.lat])) > 80);
-      el.style.display = behind ? 'none' : '';
+      const behind = cam !== null && (ll.distanceTo(cam) < 3 || turnFrom(bearing([cam.lng, cam.lat], [ll.lng, ll.lat])) > side);
+      park(m, behind);
       if (behind) return;
       let off = null;
       try {
@@ -150,15 +153,33 @@
         if (isFinite(top.x) && isFinite(top.y)) off = [top.x - base.x, top.y - base.y];
       } catch (_) { /* (below: the simple way) */ }
       if (!off) off = [0, -(poleM(d) / mpp(d.lat)) * Math.sin(map.getPitch() * Math.PI / 180)];
-      m.setOffset(off);
+      const was = m.getOffset();
+      if (Math.abs(was.x - off[0]) > 0.3 || Math.abs(was.y - off[1]) > 0.3) m.setOffset(off); // (which moves it again)
     });
     if (you) {
       const ll = you.getLngLat();
-      const hide = cam !== null && (ll.distanceTo(cam) < 15 || turnFrom(bearing([cam.lng, cam.lat], [ll.lng, ll.lat])) > 80);
+      const hide = cam !== null && (ll.distanceTo(cam) < 15 || turnFrom(bearing([cam.lng, cam.lat], [ll.lng, ll.lat])) > side);
       you.getElement().style.display = hide ? 'none' : '';
     }
     tidyNow();
   }
+  // A pin out of view: hidden, and MapLibre stops placing it every frame (each pin's own
+  // 'move' handler; at eye level most are round the side or behind) until it's back in view
+  const parked = new WeakSet();
+  function park(m, out) {
+    if (out === parked.has(m)) return;
+    const el = m.getElement();
+    if (out) {
+      parked.add(m);
+      el.style.display = 'none';
+      if (typeof m._update === 'function') map.off('move', m._update);
+    } else {
+      parked.delete(m);
+      el.style.display = '';
+      if (typeof m._update === 'function') { map.on('move', m._update); m._update(); }
+    }
+  }
+
   // How far [b] (degrees) is from the way the camera faces, 0 to 180
   const turnFrom = (b) => { const t = Math.abs(((b - map.getBearing()) % 360 + 540) % 360 - 180); return t; };
 
@@ -299,6 +320,32 @@
     post({ t: 'cam', lat: c.lat, lng: c.lng, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
   }
 
+  // MapLibre 5.24.1 finds the ground under a point (every pin's place, every frame) by first
+  // working out every map piece in view, to pick the detail level: with 291 pins, 291 times a
+  // frame, the 3D map's main lag. That level is the same for the whole frame: worked out once
+  // per camera position (the camera's matrix is new for each), then the plain lookup.
+  function fastGround() {
+    const ter = map.terrain;
+    if (!ter) return;
+    const T = Object.getPrototypeOf(ter);
+    if (T.vesperFast || typeof T.getElevationForLngLat !== 'function' || typeof T.getElevationForLngLatZoom !== 'function') return;
+    const slow = T.getElevationForLngLat;
+    T.vesperFast = true;
+    T.getElevationForLngLat = function (ll, tr) {
+      const key = tr && tr._pixelMatrix3D;
+      if (key && this.vesperKey === key && this.vesperTr === tr) return this.getElevationForLngLatZoom(ll, this.vesperZ);
+      let z = null;
+      const own = T.getElevationForLngLatZoom;
+      this.getElevationForLngLatZoom = (l, zz) => { z = zz; return own.call(this, l, zz); };
+      try {
+        return slow.call(this, ll, tr);
+      } finally {
+        delete this.getElevationForLngLatZoom;
+        if (key && z !== null) { this.vesperKey = key; this.vesperTr = tr; this.vesperZ = z; }
+      }
+    };
+  }
+
   const toRad = (d) => d * Math.PI / 180;
   function bearing(a, b) { // degrees from a to b ([lng, lat])
     const y = Math.sin(toRad(b[0] - a[0])) * Math.cos(toRad(b[1]));
@@ -324,12 +371,14 @@
         return;
       }
       map.on('error', () => { /* (a missing tile: left blank) */ });
+      map.on('terrain', fastGround);
       // Ready once the style is set up: not waiting for tiles (on a weak signal they can take a
       // while, and the app gives the page 20 s to answer)
       let started = false;
       const start = () => {
         if (started) return;
         started = true;
+        fastGround();
         shade();
         drawPoles();
         post({ t: 'ready' });
@@ -383,6 +432,7 @@
     setExaggeration(v) {
       ex = v;
       map.setTerrain({ source: 'dem', exaggeration: v });
+      fastGround();
       drawPoles();
       if (eye) eyeSettle();
     },
@@ -428,10 +478,17 @@
   const EYE_FOV = 60, EYE_PITCH_MIN = 55, EYE_PITCH_MAX = 89.5;
   const HANDLERS = ['dragPan', 'dragRotate', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'touchPitch', 'keyboard'];
 
+  // The camera's height: the ground as drawn there, plus head height. Where no ground's loaded
+  // yet MapLibre says 0 m (sea level: 250 m under these hills, on the phone), and a coarse
+  // piece can be off by tens of metres: the app's own height there (from the same elevation)
+  // is used unless the drawn ground agrees with it, and kept as a floor; re-checked as pieces
+  // load.
   function eyeAlt() {
     let g = null;
     try { g = map.queryTerrainElevation(eye.ll); } catch (_) { /* (not drawn there yet) */ }
-    if (typeof g !== 'number' || !isFinite(g)) g = (typeof eye.ground === 'number' ? eye.ground : 0) * ex;
+    const own = typeof eye.ground === 'number' && isFinite(eye.ground) ? eye.ground * ex : null;
+    if (typeof g !== 'number' || !isFinite(g)) g = own !== null ? own : 0;
+    else if (own !== null && Math.abs(g - own) > 30) g = Math.max(g, own);
     return g + eye.h;
   }
 
@@ -511,11 +568,14 @@
     eye.ground = o.ground;
     eyeLook(isFinite(o.bearing) ? o.bearing : map.getBearing(), 88);
     drawPoles();
+    // (and twice a second while there: as ground loads under you the height follows it)
+    if (!eye.timer) eye.timer = setInterval(eyeSettle, 500);
   }
 
   function eyeLeave() {
     if (!eye || !map) return;
     const s = eye.saved;
+    clearInterval(eye.timer);
     eye = null;
     eyeTouch = null;
     const box = map.getCanvasContainer();
