@@ -497,6 +497,22 @@
     const p = Math.max(EYE_PITCH_MIN, Math.min(EYE_PITCH_MAX, pitch));
     // (roll 0 given: left out, the answer's roll is undefined and the jump breaks MapLibre's matrices)
     map.jumpTo(map.calculateCameraOptionsFromCameraLngLatAltRotation(eye.ll, eyeAlt(), br, p, 0));
+    nearClip();
+  }
+
+  // MapLibre (5.24.1) draws nothing nearer the camera than a fiftieth of the screen's height in
+  // map pixels at the point looked at: ~10 km ahead at eye level, that's tens to hundreds of
+  // metres, and the ground at your feet went missing (the next piece's hanging edge showing as
+  // streaks, on the phone). Its far limit there is ~6 km, cutting off hills on the skyline. At
+  // eye level: from half a metre to EYE_FAR_M.
+  const EYE_FAR_M = 50000;
+  function nearClip() {
+    const tr = map.transform;
+    if (typeof tr.overrideNearFarZ !== 'function') return;
+    tr.clearNearFarZOverride(); // (MapLibre's own limits, for this view)
+    const ppm = tr.worldSize * maplibregl.MercatorCoordinate.fromLngLat(tr.center).meterInMercatorCoordinateUnits();
+    if (!isFinite(ppm) || ppm <= 0) return;
+    tr.overrideNearFarZ(Math.min(tr.nearZ, 0.5 * ppm), Math.max(isFinite(tr.farZ) ? tr.farZ : 0, (window.FARM || EYE_FAR_M) * ppm));
   }
 
   // Again on the ground as drawn (finer heights come in after the jump): only when it's moved
@@ -585,6 +601,7 @@
     box.style.touchAction = '';
     for (const n of HANDLERS) map[n].enable();
     map.setCenterClampedToGround(true);
+    if (typeof map.transform.clearNearFarZOverride === 'function') map.transform.clearNearFarZOverride();
     map.setVerticalFieldOfView(s.fov);
     map.jumpTo({ center: s.center, zoom: s.zoom, pitch: s.pitch, bearing: s.bearing });
     map.setMaxPitch(80);
