@@ -22,6 +22,7 @@ const cmdAppStart = 1;
 const cmdSendTxtMsg = 2;
 const cmdSendChannelTxtMsg = 3;
 const cmdGetContacts = 4;
+const cmdGetDeviceTime = 5;
 const cmdSetDeviceTime = 6;
 const cmdSendSelfAdvert = 7;
 const cmdAddUpdateContact = 9;
@@ -53,6 +54,7 @@ const respSelfInfo = 5;
 const respSent = 6;
 const respContactMsgRecv = 7;
 const respChannelMsgRecv = 8;
+const respCurrTime = 9;
 const respNoMoreMessages = 10;
 const respExportContact = 11;
 const respBattAndStorage = 12;
@@ -401,6 +403,13 @@ class VesperLink {
   }
 
   // ---- Chats (docs/companion-protocol.md sections 7-9) ----
+
+  // The board's clock (unix seconds)
+  Future<int> getDeviceTime() async {
+    final r = await request([cmdGetDeviceTime], {respCurrTime});
+    if (r.length < 5) throw LinkException('The board sent a short time');
+    return ByteData.sublistView(r).getUint32(1, Endian.little);
+  }
 
   // The board's clock; one earlier than the board's own is refused (ERR 6: it never goes back), fine.
   Future<void> setDeviceTime(int unixSeconds) async {

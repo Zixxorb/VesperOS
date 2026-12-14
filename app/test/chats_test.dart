@@ -89,6 +89,15 @@ class FakeChatBoard extends VesperLink {
   void Function(int attempt, int ack)? onSent;
   int nextAck = 0x1000;
 
+  int? clock; // the board's clock (null: no answer)
+
+  @override
+  Future<int> getDeviceTime() async {
+    log.add('clock');
+    if (clock == null) throw LinkException('no answer');
+    return clock!;
+  }
+
   @override
   Future<void> setDeviceTime(int unixSeconds) async => log.add('time');
 
@@ -411,6 +420,44 @@ void main() {
     });
   });
 
+  group('contacts read again', () {
+    test('only the changed ones, unless the board\'s clock went back (switched off): then all', () async {
+      final a = key(0x41), b = key(0x42);
+      final board = FakeChatBoard()
+        ..clock = 6000
+        ..contacts.addAll([contactRecord(a, 'A', lastmod: 4000), contactRecord(b, 'B', lastmod: 5000)]);
+      final c = ChatsController(board, storeRoot: tmp);
+      final me = SelfInfo('Me', key(0x99)), dev = DeviceInfo(14, 'v1.19', 'x', maxChannels: 1);
+      await c.start(me, dev);
+      expect(board.log.where((l) => l.startsWith('contacts')), ['contacts 0']); // (the first time: all)
+      expect(c.store!.contactsLastmod, 5000);
+
+      // the clock still ahead of the last read: only what changed since
+      board.log.clear();
+      await c.start(me, dev);
+      expect(board.log.take(3), ['clock', 'time', 'contacts 5000']);
+
+      // switched off and on: its clock started again from a fixed date, behind the last read; a
+      // repeater heard meanwhile has an older lastmod than the last read: all read again, so it comes
+      final r = key(0x43);
+      board
+        ..clock = 3500 // (behind the last read, 5000)
+        ..contacts.add(contactRecord(r, 'Hill Repeater', type: contactRepeater, lastmod: 3000));
+      board.log.clear();
+      await c.start(me, dev);
+      expect(board.log.take(3), ['clock', 'time', 'contacts 0']);
+      expect(c.store!.contacts.map((x) => x.name), containsAll(['A', 'B', 'Hill Repeater']));
+
+      // no answer about the clock: as before
+      board
+        ..clock = null
+        ..log.clear();
+      await c.start(me, dev);
+      expect(board.log.take(3), ['clock', 'time', 'contacts 5000']);
+      c.dispose();
+    });
+  });
+
   group('sync progress', () {
     test('contacts n / total, channels i / max, messages counted, then idle; at most every 100 ms', () async {
       final board = FakeChatBoard()
@@ -552,7 +599,7 @@ void main() {
       expect(await c.contactLink(pals()), 'meshcore://1122ab');
       await c.removeContact(pals());
       expect(c.store!.contacts, isEmpty);
-      expect(board.log.where((l) => !l.startsWith('contacts') && l != 'time'),
+      expect(board.log.where((l) => !l.startsWith('contacts') && l != 'time' && l != 'clock'),
           ['add Pal flags 0', 'add Pal flags 1', 'reset', 'share', 'remove']);
       c.dispose();
     });

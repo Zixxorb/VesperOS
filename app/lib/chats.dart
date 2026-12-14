@@ -221,12 +221,22 @@ class ChatsController extends ChangeNotifier {
     _notify();
     events?.syncStarted(); // (the board's queue comes as one batch: no burst of notifications)
     try {
+      // The board's clock first: the contacts are read by it (only those changed since the last
+      // read). Switched fully off, a board starts its clock again from 1 March 2026 until the app
+      // sets it: what it hears meanwhile is older than the last read, and was never read (the user
+      // saw repeaters missing from the map until the app was installed afresh, 2026-12-13).
+      int? boardNow;
+      try {
+        boardNow = await link.getDeviceTime();
+      } catch (_) {
+        // (not answered: read as before)
+      }
       try {
         await link.setDeviceTime(_nowS);
       } catch (_) {
         // (the board keeps its own time: messages still go)
       }
-      await _syncContacts();
+      await _syncContacts(clockWentBack: boardNow != null && boardNow < store!.contactsLastmod);
       await _syncChannels(device != null && device.maxChannels > 0 ? device.maxChannels : 8);
       _phase(SyncPhase.messages);
       await drain();
@@ -240,9 +250,10 @@ class ChatsController extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncContacts() async {
+  // [clockWentBack]: the board's clock is behind the last read: everything read again
+  Future<void> _syncContacts({bool clockWentBack = false}) async {
     final s = store!;
-    final since = s.contactsLastmod;
+    final since = clockWentBack ? 0 : s.contactsLastmod;
     _phase(SyncPhase.contacts);
     // (only the changed ones come: the board's total isn't how many, so no end shown)
     var r = await link.getContacts(since: since, progress: (got, total) => _progress(got, since > 0 ? 0 : total));

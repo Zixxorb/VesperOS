@@ -152,26 +152,73 @@
     dot.innerHTML = svg(d.kind); // (fixed drawings only, nothing from the mesh)
     el.append(label, dot);
     el.addEventListener('click', (e) => { e.stopPropagation(); post({ t: 'node', k: d.k }); });
-    return new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.3' }).setLngLat([d.lng, d.lat]).addTo(map);
+    return quiet(new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.3' }).setLngLat([d.lng, d.lat])).addTo(map);
+  }
+
+  // Pins behind a hill are faded. MapLibre checks each pin for that up to 10 times a second while
+  // the map moves, each check a read back from the graphics chip that makes it stop and wait: with
+  // all the user's repeaters the 3D map crawled (2026-12-13; 80 pins: ~700 waits a second). Here
+  // not while moving: once the map is still, a few pins a frame. (MapLibre's own check, called by
+  // name: the bundled version is fixed.)
+  const coverCheck = maplibregl.Marker.prototype._updateOpacity;
+  function quiet(m) {
+    m._updateOpacity = () => { /* (checked when still: checkCover) */ };
+    return m;
+  }
+  let coverQueue = [], coverRunning = false;
+  function checkCover() {
+    if (!map || typeof coverCheck !== 'function') return;
+    coverQueue = markers.concat(you ? [you] : []);
+    if (coverRunning) return;
+    coverRunning = true;
+    const step = () => {
+      if (!map || map.isMoving()) { coverQueue = []; coverRunning = false; return; }
+      for (const m of coverQueue.splice(0, 6)) {
+        try { coverCheck.call(m, true); } catch (_) { /* (a pin just removed) */ }
+      }
+      if (coverQueue.length) requestAnimationFrame(step); else coverRunning = false;
+    };
+    requestAnimationFrame(step);
   }
 
   // Labels that overlap: the nearer node's stays, the one behind hides (its pin stays; tap it for
-  // its card). Nearer = lower on the screen, in a tilted view. Checked once per frame at most.
+  // its card). Nearer = lower on the screen, in a tilted view. Checked once per frame at most, from
+  // where MapLibre puts each pin and its label's box measured once (labels don't change size):
+  // measuring every label every frame made the page lay itself out again and again.
+  const boxes = new WeakMap(); // marker -> its label's box from the pin's point
+  const shown = new WeakMap(); // marker -> its label showing
   let tidyQueued = false;
   function tidyLabels() {
     if (tidyQueued || !map) return;
     tidyQueued = true;
     requestAnimationFrame(() => {
       tidyQueued = false;
-      const order = markers.map((m) => ({ m, y: map.project(m.getLngLat()).y })).sort((a, b) => b.y - a.y);
-      const kept = [];
-      for (const o of order) {
-        const label = o.m.getElement().firstChild;
+      if (!map) return;
+      for (const m of markers) { // (new pins: measured, all before anything's changed)
+        if (boxes.has(m)) continue;
+        const el = m.getElement(), label = el.firstChild;
         if (!label) continue;
-        const r = label.getBoundingClientRect(); // (a hidden label still has its place)
-        const hit = kept.some((k) => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top);
-        label.style.visibility = hit ? 'hidden' : 'visible';
-        if (!hit) kept.push(r);
+        const e = el.getBoundingClientRect(), r = label.getBoundingClientRect();
+        if (!e.width) continue; // (not laid out yet)
+        const ax = e.left + e.width / 2, ay = e.bottom;
+        boxes.set(m, { l: r.left - ax, t: r.top - ay, r: r.right - ax, b: r.bottom - ay });
+      }
+      const order = [];
+      for (const m of markers) {
+        const b = boxes.get(m);
+        if (!b) continue;
+        const p = map.project(m.getLngLat()), o = m.getOffset();
+        const x = p.x + o.x, y = p.y + o.y;
+        order.push({ m, y: p.y, l: x + b.l, t: y + b.t, r: x + b.r, b: y + b.b });
+      }
+      order.sort((a, b) => b.y - a.y);
+      const kept = [];
+      for (const k of order) {
+        const hit = kept.some((q) => k.l < q.r && k.r > q.l && k.t < q.b && k.b > q.t);
+        if (!hit) kept.push(k);
+        if (shown.get(k.m) === !hit) continue;
+        shown.set(k.m, !hit);
+        k.m.getElement().firstChild.style.visibility = hit ? 'hidden' : 'visible';
       }
     });
   }
@@ -223,6 +270,8 @@
         map = new maplibregl.Map({
           container: 'map', style: style(base), center: [o.lng, o.lat], zoom: o.zoom, pitch: o.pitch, bearing: o.bearing || 0,
           maxPitch: 80, maxZoom: 18.5, attributionControl: false, pitchWithRotate: true,
+          // (phones' screens are ~3 pixels to the point: drawn at 2 there, half the work, hardly seen)
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         });
       } catch (e) {
         post({ t: 'fail', why: String((e && e.message) || e) });
@@ -255,6 +304,7 @@
           for (const m of markers) m.setLngLat(m.getLngLat());
           if (you) you.setLngLat(you.getLngLat());
           tidyLabels();
+          checkCover();
         }, 150);
       };
       map.on('sourcedata', (e) => { if (e.sourceId === 'dem' && e.tile) replace(); });
@@ -277,7 +327,7 @@
       if (!you) {
         const el = document.createElement('div');
         el.className = 'you';
-        you = new maplibregl.Marker({ element: el, opacityWhenCovered: '0.4' }).setLngLat([p.lng, p.lat]).addTo(map);
+        you = quiet(new maplibregl.Marker({ element: el, opacityWhenCovered: '0.4' }).setLngLat([p.lng, p.lat])).addTo(map);
       } else {
         you.setLngLat([p.lng, p.lat]);
       }
