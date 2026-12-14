@@ -77,6 +77,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Camera3d? _cam3; // where the 3D camera is (the 2D map goes there on the way back)
   (LatLng, double) _enter3d = (const LatLng(0, 0), 3); // where the 2D map was
   double _ex = 1; // hills taller by (1: real height)
+  // Eye level ("View from here", the user's choice 2026-12-14): standing at a spot at head height,
+  // the hills at their real height (the slider's setting kept for after)
+  bool _eye = false;
+  double? _exBeforeEye;
+  (LatLng, double?)? _eyeWait; // (waiting for the 3D page: the spot and its ground)
   Map<String, double> _antennas = {};
   _Los3d? _los;
   final _bodyKey = GlobalKey();
@@ -230,6 +235,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       unawaited(_loc.start());
       return;
     }
+    if (_eye) _leaveEye();
     if (_in3d) {
       _m3?.flyTo(p, 13);
       return;
@@ -260,6 +266,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _in3d = false;
       _m3 = null;
       _los = null;
+      _eye = false;
+      _eyeWait = null;
+      _exBeforeEye = null;
     });
     // (the flat map goes where the 3D view was looking)
     if (cam != null) _map.move(cam.center, fromPageZoom(cam.zoom).clamp(3.0, 19.0));
@@ -274,6 +283,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       case Ready3d():
         setState(() {}); // (the nodes and you go to the page in build)
         if (_los?.result != null) unawaited(_drawLos(fit: true));
+        final w = _eyeWait;
+        if (w != null) {
+          _eyeWait = null;
+          _m3?.eye(w.$1, ground: w.$2, bearing: 0);
+        }
       case Failed3d():
         _leave3d(why: m.why);
       case Camera3d():
@@ -311,6 +325,48 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ),
     ]);
     c.setYou(_loc.position);
+  }
+
+  // Eye level at [p]: in 3D (switched to it from the flat map), the hills at their real height
+  Future<void> _viewFromHere(LatLng p) async {
+    double? ground;
+    try {
+      ground = await _elev?.at(p);
+    } catch (_) {
+      // (offline here: the page's own ground is used)
+    }
+    if (!mounted || !_ready) return;
+    if (!_in3d) {
+      _switch3d(); // (3D opens at real height: back to that after)
+      setState(() {
+        _eye = true;
+        _exBeforeEye = 1;
+        _eyeWait = (p, ground);
+      });
+      return;
+    }
+    _exBeforeEye ??= _ex;
+    setState(() {
+      _eye = true;
+      _ex = 1;
+    });
+    _m3?.setExaggeration(1);
+    _m3?.eye(p, ground: ground, bearing: _cam3?.bearing);
+    unawaited(_drawLos());
+  }
+
+  void _leaveEye() {
+    if (!_eye) return;
+    final ex = _exBeforeEye ?? 1;
+    setState(() {
+      _eye = false;
+      _eyeWait = null;
+      _exBeforeEye = null;
+      _ex = ex;
+    });
+    _m3?.eyeOff();
+    _m3?.setExaggeration(ex);
+    unawaited(_drawLos());
   }
 
   Future<void> _setEx(double v) async {
@@ -510,6 +566,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         antennaKey: 'spot',
         antennaDefault: AntennaHeights.repeaterDefault,
         onLineOfSight: _in3d ? () => _startLos3d(p, 'This spot', 'spot', AntennaHeights.repeaterDefault) : null,
+        onViewFromHere: () => _viewFromHere(p),
       ),
     );
   }
@@ -586,6 +643,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // (Back at eye level: out of it, not off the map)
+    return PopScope(
+      canPop: !_eye,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leaveEye();
+      },
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([_s, _s.chats]),
       builder: (context, _) {
@@ -710,7 +778,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ),
                         ]),
                       ),
-                      if (_in3d) ...[
+                      if (_in3d && _eye) ...[
+                        const SizedBox(height: 6),
+                        Material(
+                          color: Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                            child: Row(children: [
+                              const Icon(Icons.landscape_outlined),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text('Eye level, real height\nDrag to look around, pinch to zoom'),
+                              ),
+                              TextButton(onPressed: _leaveEye, child: const Text('Leave')),
+                            ]),
+                          ),
+                        ),
+                      ],
+                      if (_in3d && !_eye) ...[
                         const SizedBox(height: 6),
                         Material(
                           color: Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.92),
@@ -767,6 +853,7 @@ class _SpotCard extends StatefulWidget {
   final double antennaDefault;
   final VoidCallback? onContact;
   final VoidCallback? onLineOfSight; // (3D: drawn on the map instead of the profile page)
+  final VoidCallback? onViewFromHere; // (eye level there, in 3D)
   const _SpotCard(
       {required this.session,
       required this.elevation,
@@ -779,7 +866,8 @@ class _SpotCard extends StatefulWidget {
       required this.antennaKey,
       required this.antennaDefault,
       this.onContact,
-      this.onLineOfSight});
+      this.onLineOfSight,
+      this.onViewFromHere});
 
   @override
   State<_SpotCard> createState() => _SpotCardState();
@@ -912,6 +1000,17 @@ class _SpotCardState extends State<_SpotCard> {
                   widget.onContact!();
                 },
                 child: const Text('Contact'),
+              ),
+            ],
+            if (widget.onViewFromHere != null) ...[
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.landscape_outlined),
+                label: const Text('View from here'),
+                onPressed: () {
+                  Navigator.pop(context);
+                  widget.onViewFromHere!();
+                },
               ),
             ],
           ]),

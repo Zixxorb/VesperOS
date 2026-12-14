@@ -93,6 +93,18 @@ class Map3dController {
 
   void clearLos() => unawaited(_run('vesper.clearLos()'));
 
+  // Eye level at [p]: [height] m over the ground ([ground]: the app's height there, until the page
+  // has its own), facing [bearing]
+  void eye(LatLng p, {double? ground, double height = eyeHeight, double? bearing}) => unawaited(_run('vesper.eye(${jsonEncode({
+        'lat': p.latitude,
+        'lng': p.longitude,
+        'h': height,
+        'ground': ?ground,
+        'bearing': ?bearing,
+      })})'));
+
+  void eyeOff() => unawaited(_run('vesper.eyeOff()'));
+
   void flyTo(LatLng p, double mapZoom) =>
       unawaited(_run('vesper.flyTo(${jsonEncode({'lat': p.latitude, 'lng': p.longitude, 'zoom': toPageZoom(mapZoom)})})'));
 }

@@ -136,6 +136,9 @@ Map<String, Object?> node3d(
 
 const losClear = 0xFF4FC37A, losPartial = 0xFFE0A84F, losBlocked = 0xFFE5675F;
 
+// Eye level ("View from here"): head height over the ground (m)
+const eyeHeight = 1.7;
+
 double ribbonWidth(double length) => (length / 160).clamp(4.0, 80.0);
 double ribbonThickness(double length) => (length / 400).clamp(2.0, 30.0);
 

@@ -94,7 +94,8 @@
   // Metres per screen pixel at [lat] (MapLibre's world is 512 px at zoom 0)
   const mpp = (lat) => 40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
   // A pole: as tall as the antenna, stretched like the hills, but never under ~30 px
-  const poleM = (d) => Math.max(d.ant * ex, 30 * mpp(d.lat));
+  // (at eye level: real size; the scale there is the map centre's, far ahead)
+  const poleM = (d) => (eye ? d.ant * ex : Math.max(d.ant * ex, 30 * mpp(d.lat)));
 
   // Poles ~3 px wide (redrawn after zooming)
   function drawPoles() {
@@ -105,22 +106,61 @@
       features: nodes.map((d) => ({
         type: 'Feature',
         properties: { c: colour(d.c), h: poleM(d) },
-        geometry: { type: 'Polygon', coordinates: square(d.lng, d.lat, Math.max(1.5, 1.5 * mpp(d.lat))) },
+        geometry: { type: 'Polygon', coordinates: square(d.lng, d.lat, eye ? 1 : Math.max(1.5, 1.5 * mpp(d.lat))) },
       })),
     });
     placePins();
   }
 
-  // Each pin on its pole's top (a vertical height looks shorter the more the map is tilted)
+  // Each pin on its pole's top. From above: the pole's height in screen pixels at the map's scale,
+  // after a zoom or tilt (cheap, and close enough there). At eye level the scale differs with
+  // distance, so the top is projected as MapLibre draws the pole (its ground plus the pole), every
+  // move (with 80 pins that every move halved the frame rate from above: eye level only). Pins
+  // behind you are hidden there (a point behind the camera lands mirrored on screen).
   function placePins() {
     if (!map) return;
+    if (eye) { placeExact(); return; }
     const tilt = Math.sin(map.getPitch() * Math.PI / 180);
     markers.forEach((m, i) => {
       const d = nodes[i];
-      if (d) m.setOffset([0, -(poleM(d) / mpp(d.lat)) * tilt]);
+      if (!d) return;
+      m.getElement().style.display = '';
+      m.setOffset([0, -(poleM(d) / mpp(d.lat)) * tilt]);
     });
+    if (you) you.getElement().style.display = '';
     tidyLabels();
   }
+
+  function placeExact() {
+    const tr = map.transform, ter = map.terrain;
+    const cam = eye ? tr.getCameraLngLat() : null;
+    markers.forEach((m, i) => {
+      const d = nodes[i];
+      if (!d) return;
+      const ll = m.getLngLat();
+      const el = m.getElement();
+      const behind = cam !== null && (ll.distanceTo(cam) < 3 || turnFrom(bearing([cam.lng, cam.lat], [ll.lng, ll.lat])) > 80);
+      el.style.display = behind ? 'none' : '';
+      if (behind) return;
+      let off = null;
+      try {
+        const base = map.project(ll);
+        const g = ter ? ter.getElevationForLngLat(ll, tr) : 0;
+        const top = tr.coordinatePoint(maplibregl.MercatorCoordinate.fromLngLat(ll), g + poleM(d), tr._pixelMatrix3D);
+        if (isFinite(top.x) && isFinite(top.y)) off = [top.x - base.x, top.y - base.y];
+      } catch (_) { /* (below: the simple way) */ }
+      if (!off) off = [0, -(poleM(d) / mpp(d.lat)) * Math.sin(map.getPitch() * Math.PI / 180)];
+      m.setOffset(off);
+    });
+    if (you) {
+      const ll = you.getLngLat();
+      const hide = cam !== null && (ll.distanceTo(cam) < 15 || turnFrom(bearing([cam.lng, cam.lat], [ll.lng, ll.lat])) > 80);
+      you.getElement().style.display = hide ? 'none' : '';
+    }
+    tidyNow();
+  }
+  // How far [b] (degrees) is from the way the camera faces, 0 to 180
+  const turnFrom = (b) => { const t = Math.abs(((b - map.getBearing()) % 360 + 540) % 360 - 180); return t; };
 
   // Small drawn icons (no icon font in the page)
   const ICONS = {
@@ -193,9 +233,14 @@
     tidyQueued = true;
     requestAnimationFrame(() => {
       tidyQueued = false;
-      if (!map) return;
+      tidyNow();
+    });
+  }
+  function tidyNow() {
+    if (!map) return;
+    {
       for (const m of markers) { // (new pins: measured, all before anything's changed)
-        if (boxes.has(m)) continue;
+        if (boxes.has(m) || m.getElement().style.display === 'none') continue;
         const el = m.getElement(), label = el.firstChild;
         if (!label) continue;
         const e = el.getBoundingClientRect(), r = label.getBoundingClientRect();
@@ -206,7 +251,7 @@
       const order = [];
       for (const m of markers) {
         const b = boxes.get(m);
-        if (!b) continue;
+        if (!b || m.getElement().style.display === 'none') continue;
         const p = map.project(m.getLngLat()), o = m.getOffset();
         const x = p.x + o.x, y = p.y + o.y;
         order.push({ m, y: p.y, l: x + b.l, t: y + b.t, r: x + b.r, b: y + b.b });
@@ -220,7 +265,7 @@
         shown.set(k.m, !hit);
         k.m.getElement().firstChild.style.visibility = hit ? 'hidden' : 'visible';
       }
-    });
+    }
   }
 
   // Long press (or a right click) on the map: that spot
@@ -249,6 +294,7 @@
   }
 
   function camera() {
+    if (eye) return; // (at eye level the app keeps the camera from before)
     const c = map.getCenter();
     post({ t: 'cam', lat: c.lat, lng: c.lng, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
   }
@@ -294,6 +340,7 @@
       map.on('moveend', camera);
       map.on('zoomend', drawPoles);
       map.on('pitchend', placePins);
+      map.on('move', () => { if (eye) placeExact(); else tidyLabels(); });
       // Pins made before the detailed heights came in stay where they were put (MapLibre moves
       // them only with the camera): put them back on the ground as heights arrive, and when idle
       let again = null;
@@ -303,13 +350,13 @@
           again = null;
           for (const m of markers) m.setLngLat(m.getLngLat());
           if (you) you.setLngLat(you.getLngLat());
-          tidyLabels();
+          if (eye) eyeSettle();
+          placePins();
           checkCover();
         }, 150);
       };
       map.on('sourcedata', (e) => { if (e.sourceId === 'dem' && e.tile) replace(); });
       map.on('idle', replace);
-      map.on('move', tidyLabels);
       map.getCanvas().addEventListener('webglcontextlost', () => post({ t: 'fail', why: 'The 3D view stopped (graphics)' }));
       longPress();
     },
@@ -337,6 +384,7 @@
       ex = v;
       map.setTerrain({ source: 'dem', exaggeration: v });
       drawPoles();
+      if (eye) eyeSettle();
     },
 
     setStyle(b) {
@@ -352,7 +400,7 @@
     // [fit]: the camera looks at it from the side, you on the left (like the profile).
     showLos(geo, a, b, fit) {
       map.getSource('los').setData(geo);
-      if (!fit) return;
+      if (!fit || eye) return; // (at eye level the view stays where you stand)
       const br = bearing(a, b);
       const bounds = new maplibregl.LngLatBounds(a, a).extend(b);
       const cam = map.cameraForBounds(bounds, { padding: 70, bearing: br - 90 });
@@ -364,7 +412,123 @@
     flyTo(p) { map.flyTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), p.zoom || 0), duration: 800 }); },
 
     north() { map.easeTo({ bearing: 0, duration: 500 }); },
+
+    // Eye level at {lat, lng}: head height [h] m over the ground ([ground]: the app's height there,
+    // until the page's own is in), facing [bearing]
+    eye(o) { eyeOn(o); },
+    eyeOff() { eyeLeave(); },
   };
+
+  // ---- Eye level (the user's choice 2026-12-14: to judge how steep the ground really is) ----
+  // The camera stands at a spot, head height over the ground as drawn, the hills at their real
+  // height (the app sets 1x), and looks out level, with a field of view near a phone camera's.
+  // MapLibre's gestures turn the map about the point looked at, far ahead at eye level: here a drag
+  // turns the view about you instead, and a pinch narrows or widens it; you stay put.
+  let eye = null; // {ll, h, ground, saved}
+  const EYE_FOV = 60, EYE_PITCH_MIN = 55, EYE_PITCH_MAX = 89.5;
+  const HANDLERS = ['dragPan', 'dragRotate', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'touchPitch', 'keyboard'];
+
+  function eyeAlt() {
+    let g = null;
+    try { g = map.queryTerrainElevation(eye.ll); } catch (_) { /* (not drawn there yet) */ }
+    if (typeof g !== 'number' || !isFinite(g)) g = (typeof eye.ground === 'number' ? eye.ground : 0) * ex;
+    return g + eye.h;
+  }
+
+  function eyeLook(br, pitch) {
+    if (!eye || !map) return;
+    const p = Math.max(EYE_PITCH_MIN, Math.min(EYE_PITCH_MAX, pitch));
+    // (roll 0 given: left out, the answer's roll is undefined and the jump breaks MapLibre's matrices)
+    map.jumpTo(map.calculateCameraOptionsFromCameraLngLatAltRotation(eye.ll, eyeAlt(), br, p, 0));
+  }
+
+  // Again on the ground as drawn (finer heights come in after the jump): only when it's moved
+  function eyeSettle() {
+    if (!eye || !map) return;
+    if (Math.abs(map.transform.getCameraAltitude() - eyeAlt()) < 0.3 && map.transform.getCameraLngLat().distanceTo(eye.ll) < 1) return;
+    eyeLook(map.getBearing(), map.getPitch());
+  }
+
+  let eyeTouch = null;
+  function eyeDown(e) {
+    const t = e.touches;
+    if (t && t.length === 2) {
+      eyeTouch = { pinch: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), fov: map.getVerticalFieldOfView() };
+    } else {
+      const p = t ? t[0] : e;
+      eyeTouch = { x: p.clientX, y: p.clientY };
+    }
+  }
+  function eyeMove(e) {
+    if (!eyeTouch || !eye) return;
+    const t = e.touches;
+    if (e.cancelable) e.preventDefault();
+    if (t && t.length === 2 && eyeTouch.pinch) {
+      const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      if (d < 10) return;
+      map.setVerticalFieldOfView(Math.max(15, Math.min(80, eyeTouch.fov * eyeTouch.pinch / d)));
+      eyeLook(map.getBearing(), map.getPitch());
+      return;
+    }
+    if (eyeTouch.pinch) return; // (a pinch ending: one finger left)
+    const p = t ? t[0] : e;
+    if (!t && !(e.buttons & 1)) return;
+    // (the scene follows the finger: as many degrees as the view shows per pixel)
+    const k = map.getVerticalFieldOfView() / map.getCanvas().clientHeight;
+    const dx = p.clientX - eyeTouch.x, dy = p.clientY - eyeTouch.y;
+    eyeTouch.x = p.clientX;
+    eyeTouch.y = p.clientY;
+    eyeLook(map.getBearing() - dx * k, map.getPitch() + dy * k);
+  }
+  function eyeUp(e) {
+    if (e.touches && e.touches.length === 1) { eyeDown(e); return; } // (from a pinch to a drag)
+    eyeTouch = null;
+  }
+  const EYE_EVENTS = [['touchstart', eyeDown], ['touchmove', eyeMove], ['touchend', eyeUp], ['touchcancel', eyeUp],
+    ['mousedown', eyeDown], ['mousemove', eyeMove], ['mouseup', eyeUp]];
+
+  function eyeOn(o) {
+    if (!map || typeof o !== 'object' || !isFinite(o.lat) || !isFinite(o.lng)) return;
+    const ll = new maplibregl.LngLat(o.lng, o.lat);
+    const h = isFinite(o.h) ? Math.max(0.5, Math.min(200, o.h)) : 1.7;
+    if (!eye) {
+      eye = {
+        saved: { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), fov: map.getVerticalFieldOfView() },
+      };
+      for (const n of HANDLERS) map[n].disable();
+      const box = map.getCanvasContainer();
+      box.style.touchAction = 'none';
+      for (const [ev, f] of EYE_EVENTS) box.addEventListener(ev, f, { passive: false });
+      map.setMaxZoom(24);
+      map.setMaxPitch(EYE_PITCH_MAX);
+      map.setVerticalFieldOfView(EYE_FOV);
+      // (MapLibre otherwise keeps putting the point looked at, ~10 km ahead here, on the ground
+      // there, and the camera goes up or down with it: 300 m up in a test)
+      map.setCenterClampedToGround(false);
+    }
+    eye.ll = ll;
+    eye.h = h;
+    eye.ground = o.ground;
+    eyeLook(isFinite(o.bearing) ? o.bearing : map.getBearing(), 88);
+    drawPoles();
+  }
+
+  function eyeLeave() {
+    if (!eye || !map) return;
+    const s = eye.saved;
+    eye = null;
+    eyeTouch = null;
+    const box = map.getCanvasContainer();
+    for (const [ev, f] of EYE_EVENTS) box.removeEventListener(ev, f);
+    box.style.touchAction = '';
+    for (const n of HANDLERS) map[n].enable();
+    map.setCenterClampedToGround(true);
+    map.setVerticalFieldOfView(s.fov);
+    map.jumpTo({ center: s.center, zoom: s.zoom, pitch: s.pitch, bearing: s.bearing });
+    map.setMaxPitch(80);
+    map.setMaxZoom(18.5);
+    drawPoles();
+  }
 
   post({ t: 'page' });
 })();
