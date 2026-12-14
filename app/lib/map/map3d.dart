@@ -111,7 +111,9 @@ double fromPageZoom(double pageZoom) => pageZoom + 1;
 
 String hexColour(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
-Map<String, Object?> styleFor3d(TileSource s) => {'id': s.id, 'maxzoom': s.maxNativeZoom};
+// [dark]: the phone in dark mode (the map recoloured, a night sky; the user's choice 2026-12-14)
+Map<String, Object?> styleFor3d(TileSource s, {bool dark = false}) =>
+    {'id': s.id, 'maxzoom': s.maxNativeZoom, if (dark) 'dark': true};
 
 // One node for the page: [antenna] metres above the ground, [top] its antenna top above sea level
 // (shown in the label, repeaters only), [kind] 'repeater' / 'room' / 'person' / 'sensor'

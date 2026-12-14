@@ -78,6 +78,24 @@ final elevationSource = TileSource(
 
 final mapStyles = [topoSource, imagerySource, streetSource];
 
+// Dark maps (the phone in dark mode; the user's choice 2026-12-14: our own maps recoloured, so
+// offline areas work and no other server's asked). Drawn maps: brightness turned over (white
+// paper -> dark grey 25, black lines -> light 230) with the hues turned back (water stays blue):
+// -0.8 x a 180 degree hue turn, plus 229.5. Photos: only dimmed.
+const darkPaperMatrix = <double>[
+  0.4592, -1.144, -0.1152, 0, 229.5,
+  -0.3408, -0.344, -0.1152, 0, 229.5,
+  -0.3408, -1.144, 0.6848, 0, 229.5,
+  0, 0, 0, 1, 0,
+];
+const dimPhotoMatrix = <double>[
+  0.7, 0, 0, 0, 0,
+  0, 0.7, 0, 0, 0,
+  0, 0, 0.7, 0, 0,
+  0, 0, 0, 1, 0,
+];
+List<double> darkMatrixFor(TileSource s) => s.id == imagerySource.id ? dimPhotoMatrix : darkPaperMatrix;
+
 const userAgent = 'Vesper/1.0 (MeshCore companion app)';
 
 // Fetches one tile's bytes; null: none there (404) or no answer. Tests pass their own.

@@ -87,7 +87,8 @@ class Map3dController {
 
   void setExaggeration(double v) => unawaited(_run('vesper.setExaggeration(${v.toStringAsFixed(2)})'));
 
-  void setStyle(TileSource s) => unawaited(_run('vesper.setStyle(${jsonEncode(styleFor3d(s))})'));
+  void setStyle(TileSource s, {bool dark = false}) =>
+      unawaited(_run('vesper.setStyle(${jsonEncode(styleFor3d(s, dark: dark))})'));
 
   void showLos(Map<String, Object?> ribbon, LatLng a, LatLng b, {bool fit = false}) => unawaited(_run(
       'vesper.showLos(${jsonEncode(ribbon)}, [${a.longitude}, ${a.latitude}], [${b.longitude}, ${b.latitude}], $fit)'));
@@ -115,6 +116,7 @@ class Map3dView extends StatefulWidget {
   final LatLng center;
   final double mapZoom; // flutter_map's zoom (the 2D map's)
   final TileSource style;
+  final bool dark;
   final double exaggeration;
   final void Function(Map3dController c) onCreated;
   final void Function(Msg3d m) onEvent; // ready, failed, camera, node tap, spot press
@@ -124,6 +126,7 @@ class Map3dView extends StatefulWidget {
       required this.center,
       required this.mapZoom,
       required this.style,
+      this.dark = false,
       required this.exaggeration,
       required this.onCreated,
       required this.onEvent});
@@ -188,7 +191,7 @@ class _Map3dViewState extends State<Map3dView> {
         if (_started) return;
         _started = true;
         final init = {
-          'style': styleFor3d(widget.style),
+          'style': styleFor3d(widget.style, dark: widget.dark),
           'lat': widget.center.latitude,
           'lng': widget.center.longitude,
           'zoom': toPageZoom(widget.mapZoom),

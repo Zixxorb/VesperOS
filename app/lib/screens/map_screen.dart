@@ -85,6 +85,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // Eye level where the phone is (the user's choice 2026-12-14: its own map button, and it follows
   // them as they walk; the base for the AR view)
   bool _eyeFollow = false;
+  // The phone in dark mode: maps darkened (the user's choice 2026-12-14)
+  bool _dark = false;
+  // The 3D map's style: satellite at eye level (the user's choice 2026-12-14: the topographic
+  // map's white paper washed the ground out there), the chosen one otherwise
+  TileSource get _style3d => _eye ? imagerySource : _style;
+  void _apply3dStyle() => _m3?.setStyle(_style3d, dark: _dark);
   bool _eyeBusy = false;
   LatLng? _eyeNext;
   Map<String, double> _antennas = {};
@@ -177,7 +183,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _style = s;
       _tiles = StoreTileProvider(_store!, s);
     });
-    _m3?.setStyle(s);
+    _apply3dStyle();
     final p = await SharedPreferences.getInstance();
     await p.setString(_kStyle, s.id);
   }
@@ -293,6 +299,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         final w = _eyeWait;
         if (w != null) {
           _eyeWait = null;
+          _apply3dStyle();
           _m3?.eye(w.$1, ground: w.$2, bearing: 0);
         }
       case Failed3d():
@@ -359,6 +366,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _ex = 1;
     });
     _m3?.setExaggeration(1);
+    _apply3dStyle();
     _m3?.eye(p, ground: ground, bearing: _cam3?.bearing);
     unawaited(_drawLos());
   }
@@ -417,6 +425,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     });
     _m3?.eyeOff();
     _m3?.setExaggeration(ex);
+    _apply3dStyle();
     unawaited(_drawLos());
   }
 
@@ -710,6 +719,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       builder: (context, _) {
         final nodes = mapNodes(_s.chats);
         _wantTops(nodes);
+        final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+        if (dark != _dark) {
+          _dark = dark;
+          _apply3dStyle(); // (the phone switched while the map's open)
+        }
         if (_in3d) _push3d(nodes);
         final counts = {for (final k in NodeKind.values) k: nodes.where((n) => n.kind == k).length};
         final (center, zoom) = _start(nodes);
@@ -770,6 +784,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         maxNativeZoom: _style.maxNativeZoom,
                         maxZoom: 19,
                         userAgentPackageName: 'io.github.zixxorb.vesper',
+                        tileBuilder: dark
+                            ? (context, tile, _) =>
+                                ColorFiltered(colorFilter: ColorFilter.matrix(darkMatrixFor(_style)), child: tile)
+                            : null,
                       ),
                       MarkerLayer(markers: _markers(nodes)),
                       if (you != null)
@@ -797,7 +815,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         store: _store!,
                         center: _enter3d.$1,
                         mapZoom: _enter3d.$2,
-                        style: _style,
+                        style: _style3d,
+                        dark: dark,
                         exaggeration: _ex,
                         onCreated: (c) => _m3 = c,
                         onEvent: _on3d,

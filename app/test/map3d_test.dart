@@ -87,6 +87,25 @@ void main() {
       expect(n.containsKey('top'), false);
       expect(jsonDecode(jsonEncode(n))['c'], '#8c8cff');
       expect(styleFor3d(topoSource), {'id': 'usgs_topo', 'maxzoom': 16});
+      expect(styleFor3d(imagerySource, dark: true), {'id': 'usgs_imagery', 'maxzoom': 16, 'dark': true});
+    });
+
+    test('dark maps: paper dark, lines light, water still blue, photos dimmed', () {
+      List<double> apply(List<double> m, List<double> c) => [
+            for (var r = 0; r < 3; r++)
+              (m[r * 5] * c[0] + m[r * 5 + 1] * c[1] + m[r * 5 + 2] * c[2] + m[r * 5 + 4]).clamp(0.0, 255.0),
+          ];
+      final paper = darkMatrixFor(topoSource);
+      for (final v in apply(paper, [255, 255, 255])) {
+        expect(v, closeTo(25.5, 0.5));
+      }
+      for (final v in apply(paper, [0, 0, 0])) {
+        expect(v, closeTo(229.5, 0.5));
+      }
+      final water = apply(paper, [160, 200, 255]); // (a light blue: lighter and bluer than the rest)
+      expect(water[2] > water[0] && water[2] > water[1], true);
+      expect(darkMatrixFor(streetSource), same(paper));
+      expect(apply(darkMatrixFor(imagerySource), [100, 200, 50]), [70, 140, 35]);
     });
   });
 

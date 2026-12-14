@@ -50,13 +50,28 @@
   const baseSource = (b) => ({ type: 'raster', tiles: ['vesper://' + b.id + '/{z}/{x}/{y}'], tileSize: 256, maxzoom: b.maxzoom });
   const demSource = () => ({ type: 'raster-dem', tiles: ['vesper://terrarium/{z}/{x}/{y}'], tileSize: 256, maxzoom: 14, encoding: 'terrarium' });
 
+  // Dark mode (the phone's): drawn maps' brightness turned over with the hues turned back (white
+  // paper dark grey, water still blue), photos dimmed; a night sky. Same as the flat map's.
+  const rasterPaint = (b) => (!b.dark ? {}
+    : b.id === 'usgs_imagery' ? { 'raster-brightness-max': 0.7 }
+      : { 'raster-brightness-min': 0.9, 'raster-brightness-max': 0.1, 'raster-hue-rotate': 180 });
+  const sky = (b) => (b.dark
+    ? {
+      'sky-color': '#0b1424', 'horizon-color': '#24324a', 'fog-color': '#24324a',
+      'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0,
+    }
+    : {
+      'sky-color': '#7aa6d6', 'horizon-color': '#d6e4f0', 'fog-color': '#d6e4f0',
+      'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0,
+    });
+
   function style(b) {
     return {
       version: 8,
       sources: { base: baseSource(b), dem: demSource(), poles: { type: 'geojson', data: empty() }, los: { type: 'geojson', data: empty() } },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#1b1f24' } },
-        { id: 'base', type: 'raster', source: 'base' },
+        { id: 'base', type: 'raster', source: 'base', paint: rasterPaint(b) },
         {
           id: 'poles', type: 'fill-extrusion', source: 'poles',
           paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.95 },
@@ -67,10 +82,7 @@
         },
       ],
       terrain: { source: 'dem', exaggeration: ex },
-      sky: {
-        'sky-color': '#7aa6d6', 'horizon-color': '#d6e4f0', 'fog-color': '#d6e4f0',
-        'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0,
-      },
+      sky: sky(b),
     };
   }
 
@@ -437,13 +449,36 @@
       if (eye) eyeSettle();
     },
 
+    // (the same map darkened or not: only recoloured, the tiles kept)
     setStyle(b) {
+      if (!map) return;
+      const same = base && base.id === b.id && base.maxzoom === b.maxzoom;
       base = b;
-      map.removeLayer('base');
-      map.removeSource('base');
-      map.addSource('base', baseSource(b));
-      map.addLayer({ id: 'base', type: 'raster', source: 'base' }, 'poles');
-      shade();
+      if (same) {
+        for (const k of ['raster-brightness-min', 'raster-brightness-max', 'raster-hue-rotate']) {
+          map.setPaintProperty('base', k + '-transition', { duration: 0, delay: 0 }); // (at once, not faded in)
+          map.setPaintProperty('base', k, undefined);
+        }
+        for (const [k, v] of Object.entries(rasterPaint(b))) map.setPaintProperty('base', k, v);
+        // (with terrain each ground piece is drawn once into an image and kept until its tiles
+        // change, not its colours (5.24.1): those images dropped, so they're drawn again; and
+        // again once it's settled, in case one was drawn before the new colours applied)
+        const redraw = () => {
+          const tm = map && map.terrain && map.terrain.tileManager;
+          if (tm && typeof tm.freeRtt === 'function') tm.freeRtt();
+          if (map) map.triggerRepaint();
+        };
+        redraw();
+        requestAnimationFrame(redraw);
+        map.once('idle', redraw);
+      } else {
+        map.removeLayer('base');
+        map.removeSource('base');
+        map.addSource('base', baseSource(b));
+        map.addLayer({ id: 'base', type: 'raster', source: 'base', paint: rasterPaint(b) }, map.getLayer('shade') ? 'shade' : 'poles');
+        shade();
+      }
+      map.setSky(sky(b));
     },
 
     // The line of sight: ribbon segments (GeoJSON from the app) between a and b ([lng, lat]).
