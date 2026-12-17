@@ -48,6 +48,9 @@ class SpotPress3d extends Msg3d {
   SpotPress3d(this.at);
 }
 
+// A drag at eye level with the compass on: paused, looking round by hand
+class HandLook3d extends Msg3d {}
+
 final _sources3d = {for (final s in [...mapStyles, elevationSource]) s.id: s};
 
 int? _int(Object? v) => v is int ? v : (v is double && v == v.roundToDouble() && v.isFinite ? v.toInt() : null);
@@ -97,6 +100,8 @@ Msg3d? parseMsg3d(String raw) {
     case 'spot':
       final p = _latLng(j['lat'], j['lng']);
       return p == null ? null : SpotPress3d(p);
+    case 'hand':
+      return HandLook3d();
   }
   return null;
 }

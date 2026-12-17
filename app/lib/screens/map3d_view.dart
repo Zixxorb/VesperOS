@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../map/compass.dart';
 import '../map/elevation.dart';
 import '../map/map3d.dart';
 import '../map/tiles.dart';
@@ -106,6 +107,23 @@ class Map3dController {
       })})'));
 
   void eyeOff() => unawaited(_run('vesper.eyeOff()'));
+
+  // The compass at eye level ([run]: how many times it's been turned on: after a drag the page lets
+  // go of the readings still on their way). To a tenth of a degree, only when changed, and not kept
+  // for later while the page starts (30 a second).
+  String? _lastFace;
+  void face(Facing f, int run) {
+    if (!ready) return;
+    final j = '{"s":$run,"b":${f.bearing.toStringAsFixed(1)},"p":${f.pitch.toStringAsFixed(1)}}';
+    if (j == _lastFace) return;
+    _lastFace = j;
+    unawaited(_run('vesper.face($j)'));
+  }
+
+  void faceOff() {
+    _lastFace = null;
+    unawaited(_run('vesper.face(null)'));
+  }
 
   void flyTo(LatLng p, double mapZoom) =>
       unawaited(_run('vesper.flyTo(${jsonEncode({'lat': p.latitude, 'lng': p.longitude, 'zoom': toPageZoom(mapZoom)})})'));

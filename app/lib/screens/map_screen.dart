@@ -13,6 +13,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../map/compass.dart';
 import '../map/elevation.dart';
 import '../map/geo.dart';
 import '../map/los.dart';
@@ -85,6 +86,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // Eye level where the phone is (the user's choice 2026-12-14: its own map button, and it follows
   // them as they walk; the base for the AR view)
   bool _eyeFollow = false;
+  // Its compass (the user's choices 2026-12-17): on by itself there, a button in the banner turns it
+  // off and on; turning and tilting the phone turn and tilt the view; a drag pauses it. The phone's
+  // sensor is read only while it's on and the app's in front.
+  bool _compass = false;
+  bool _noCompass = false; // (this phone has none)
+  int _compassRun = 0; // (each time it's turned on)
+  StreamSubscription<Facing>? _facingSub;
+  Facing? _facing;
   // The phone in dark mode: maps darkened (the user's choice 2026-12-14)
   bool _dark = false;
   // The 3D map's style: satellite at eye level (the user's choice 2026-12-14: the topographic
@@ -110,10 +119,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_init());
   }
 
-  // Back from the phone's settings (location turned on, or precise allowed): look again
+  // Back from the phone's settings (location turned on, or precise allowed): look again. The
+  // compass stops while the app's in the background, and goes on again when it's back.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _ready && _loc.state != LocState.ok) unawaited(_loc.start());
+    if (state == AppLifecycleState.resumed && _compass && _facingSub == null) _compassListen();
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _compassStop();
   }
 
   Future<void> _init() async {
@@ -142,6 +154,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     AntennaHeights.changed.removeListener(_antennaChanged);
     _loc.removeListener(_onLocation);
     _loc.dispose();
+    _compassStop();
     super.dispose();
   }
 
@@ -274,6 +287,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _leave3d({String? why}) {
     final cam = _cam3;
+    _compassOff(page: false);
     setState(() {
       _in3d = false;
       _m3 = null;
@@ -311,6 +325,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (n != null) _nodeCard(n);
       case SpotPress3d():
         _spotCard(m.at);
+      case HandLook3d():
+        _compassOff(page: false); // (a drag: looking round by hand)
       default:
     }
   }
@@ -344,6 +360,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // Eye level at [p]: in 3D (switched to it from the flat map), the hills at their real height
   Future<void> _viewFromHere(LatLng p, {bool follow = false}) async {
     _eyeFollow = follow;
+    if (!follow) _compassOff(); // (a spot elsewhere: looked round by hand)
     double? ground;
     try {
       ground = await _elev?.at(p);
@@ -388,6 +405,69 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
     await _viewFromHere(p, follow: true);
+    if (mounted && _eye && _eyeFollow) _compassOn();
+  }
+
+  // The compass on: readings from the phone to the 3D view
+  void _compassOn() {
+    if (_noCompass) return;
+    _compassRun++;
+    setState(() => _compass = true);
+    _compassListen();
+  }
+
+  void _compassListen() {
+    _facingSub?.cancel();
+    final run = _compassRun;
+    _facingSub = Compass.watch(_loc.position).listen((f) {
+      if (!mounted || run != _compassRun || !_compass) return;
+      final was = _facing;
+      _facing = f;
+      _m3?.face(f, run);
+      // (the banner: only when what it says changes)
+      if (was == null || was.unsure != f.unsure || _accText(was) != _accText(f)) setState(() {});
+    }, onError: (Object _) {
+      _compassStop();
+      if (!mounted) return;
+      setState(() {
+        _noCompass = true;
+        _compass = false;
+      });
+    });
+  }
+
+  // Off: by its button, a drag (the page has stopped already), leaving eye level
+  void _compassOff({bool page = true}) {
+    _compassStop();
+    if (page && _compass) _m3?.faceOff();
+    if (_compass && mounted) setState(() => _compass = false);
+    _compass = false;
+  }
+
+  // (the phone's sensor no longer read; the compass stays on to go again)
+  void _compassStop() {
+    unawaited(_facingSub?.cancel());
+    _facingSub = null;
+    _facing = null;
+  }
+
+  // The eye-level banner's words
+  String _eyeText() {
+    if (!_eyeFollow) return 'Eye level, real height\nDrag to look around, pinch to zoom';
+    final f = _facing;
+    final bits = [
+      if (_loc.accuracyM != null) 'GPS ±${_loc.accuracyM!.round()} m',
+      if (_compass && _accText(f) != null) 'compass ${_accText(f)}',
+    ];
+    final head = 'Eye level where you are${bits.isEmpty ? '' : ' (${bits.join(', ')})'}';
+    if (!_compass) return '$head\nFollows you as you walk. Drag to look around';
+    if (f != null && f.unsure) return '$head\nCompass unsure: move the phone in a figure 8';
+    return '$head\nTurns and tilts with the phone. Drag to look by hand';
+  }
+
+  static String? _accText(Facing? f) {
+    final a = f?.accuracyDeg;
+    return a == null ? null : '±${a.round()}°';
   }
 
   // As the phone moves: the eye goes with it (the newest position, once each ground's read)
@@ -415,6 +495,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _leaveEye() {
     if (!_eye) return;
+    _compassOff(page: false); // (the page's eye level stops it)
     final ex = _exBeforeEye ?? 1;
     setState(() {
       _eye = false;
@@ -867,12 +948,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             child: Row(children: [
                               Icon(_eyeFollow ? Icons.directions_walk : Icons.landscape_outlined),
                               const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(_eyeFollow
-                                    ? 'Eye level where you are${_loc.accuracyM == null ? '' : ' (GPS ±${_loc.accuracyM!.round()} m)'}\n'
-                                        'Follows you as you walk. Drag to look around'
-                                    : 'Eye level, real height\nDrag to look around, pinch to zoom'),
-                              ),
+                              Expanded(child: Text(_eyeText())),
+                              if (_eyeFollow && !_noCompass)
+                                IconButton(
+                                  tooltip: _compass ? 'Compass on: turn it off' : 'Compass off: turn it on',
+                                  isSelected: _compass,
+                                  icon: const Icon(Icons.explore_off_outlined),
+                                  selectedIcon: Icon(Icons.explore, color: Theme.of(context).colorScheme.primary),
+                                  onPressed: () => _compass ? _compassOff() : _compassOn(),
+                                ),
                               TextButton(onPressed: _leaveEye, child: const Text('Leave')),
                             ]),
                           ),

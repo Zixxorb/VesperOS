@@ -520,6 +520,9 @@
     // until the page's own is in), facing [bearing]
     eye(o) { eyeOn(o); },
     eyeOff() { eyeLeave(); },
+    // The compass at eye level: {s: the app's count of times it was turned on, b: bearing from true
+    // north, p: pitch (90 level)}, or null (off)
+    face(o) { faceTo(o); },
   };
 
   // ---- Eye level (the user's choice 2026-12-14: to judge how steep the ground really is) ----
@@ -528,7 +531,8 @@
   // MapLibre's gestures turn the map about the point looked at, far ahead at eye level: here a drag
   // turns the view about you instead, and a pinch narrows or widens it; you stay put.
   let eye = null; // {ll, h, ground, saved}
-  const EYE_FOV = 60, EYE_PITCH_MIN = 55, EYE_PITCH_MAX = 89.5;
+  // (up to 30 degrees over level: a hilltop above you, the phone tilted up at it)
+  const EYE_FOV = 60, EYE_PITCH_MIN = 55, EYE_PITCH_MAX = 120;
   const HANDLERS = ['dragPan', 'dragRotate', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'touchPitch', 'keyboard'];
 
   // The camera's height: the ground as drawn there, plus head height. Where no ground's loaded
@@ -582,7 +586,7 @@
       eyeTouch = { pinch: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), fov: map.getVerticalFieldOfView() };
     } else {
       const p = t ? t[0] : e;
-      eyeTouch = { x: p.clientX, y: p.clientY };
+      eyeTouch = { x: p.clientX, y: p.clientY, sx: p.clientX, sy: p.clientY };
     }
   }
   function eyeMove(e) {
@@ -599,6 +603,13 @@
     if (eyeTouch.pinch) return; // (a pinch ending: one finger left)
     const p = t ? t[0] : e;
     if (!t && !(e.buttons & 1)) return;
+    // (a drag with the compass on pauses it: looking round by hand; the app's button turns it back on)
+    if (face) {
+      if (Math.hypot(p.clientX - eyeTouch.sx, p.clientY - eyeTouch.sy) < 8) return;
+      if (isFinite(face.s)) faceHand = Math.max(faceHand, face.s);
+      faceTo(null);
+      post({ t: 'hand' });
+    }
     // (the scene follows the finger: as many degrees as the view shows per pixel)
     const k = map.getVerticalFieldOfView() / map.getCanvas().clientHeight;
     const dx = p.clientX - eyeTouch.x, dy = p.clientY - eyeTouch.y;
@@ -643,9 +654,47 @@
     if (!eye.timer) eye.timer = setInterval(eyeSettle, 500);
   }
 
+  // The compass (the user's choices 2026-12-17: on by itself at eye level where you are; turning and
+  // tilting the phone turn and tilt the view; a drag pauses it). The phone's readings come ~30 times a
+  // second, a little jittery: the view eases to the newest (most of the way in a tenth of a second),
+  // the short way round, and stops once there. Each time the app turns the compass on it numbers the
+  // readings anew [s]: after a drag, readings already on their way (that number or older) are let go.
+  let face = null, faceAt = null, faceRaf = 0, faceT = 0, faceHand = 0;
+  function faceTo(o) {
+    if (!o || !eye || !map || !isFinite(o.b) || !isFinite(o.p)) {
+      face = null;
+      if (faceRaf) cancelAnimationFrame(faceRaf);
+      faceRaf = 0;
+      return;
+    }
+    if (isFinite(o.s) && o.s <= faceHand) return; // (paused by a drag)
+    face = { s: o.s, b: ((o.b % 360) + 360) % 360, p: Math.max(EYE_PITCH_MIN, Math.min(EYE_PITCH_MAX, o.p)) };
+    if (!faceRaf) {
+      faceAt = { b: map.getBearing(), p: map.getPitch() };
+      // (held still, the readings wobble a few tenths of a degree: not redrawn for that, which
+      // would keep the 3D view drawing all the time)
+      const db = ((face.b - faceAt.b) % 360 + 540) % 360 - 180;
+      if (Math.abs(db) < 0.4 && Math.abs(face.p - faceAt.p) < 0.4) return;
+      faceT = performance.now();
+      faceRaf = requestAnimationFrame(faceStep);
+    }
+  }
+  function faceStep(now) {
+    faceRaf = 0;
+    if (!face || !eye || !map) return;
+    const db = ((face.b - faceAt.b) % 360 + 540) % 360 - 180, dp = face.p - faceAt.p;
+    if (Math.abs(db) < 0.05 && Math.abs(dp) < 0.05) return; // (there: the next reading starts it again)
+    const k = 1 - Math.exp(-Math.max(0, Math.min(200, now - faceT)) / 45);
+    faceT = now;
+    faceAt = { b: faceAt.b + db * k, p: faceAt.p + dp * k };
+    eyeLook(faceAt.b, faceAt.p);
+    faceRaf = requestAnimationFrame(faceStep);
+  }
+
   function eyeLeave() {
     if (!eye || !map) return;
     const s = eye.saved;
+    faceTo(null);
     clearInterval(eye.timer);
     eye = null;
     eyeTouch = null;
