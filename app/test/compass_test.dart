@@ -62,6 +62,7 @@ void main() {
     expect(f.accuracyDeg, closeTo(5.73, 0.01));
     expect(f.unsure, isFalse);
     expect(facingFrom(reading(e, up, s))!.accuracyDeg, isNull);
+    expect(facingFrom(reading(e, up, s, accRad: 0))!.accuracyDeg, isNull); // (0: unknown on some phones)
     expect(facingFrom(reading(e, up, s, status: 1))!.unsure, isTrue);
     expect(facingFrom(reading(e, up, s, accRad: 0.7))!.unsure, isTrue);
   });

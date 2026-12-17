@@ -7,6 +7,7 @@
 // antennas, you on the ground, and the line of sight drawn over the terrain.
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -465,9 +466,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     return '$head\nTurns and tilts with the phone. Drag to look by hand';
   }
 
+  // (in 5-degree steps: the phone's estimate wanders, and each change redraws the screen)
   static String? _accText(Facing? f) {
     final a = f?.accuracyDeg;
-    return a == null ? null : '±${a.round()}°';
+    return a == null ? null : '±${max(5, (a / 5).round() * 5)}°';
   }
 
   // As the phone moves: the eye goes with it (the newest position, once each ground's read)

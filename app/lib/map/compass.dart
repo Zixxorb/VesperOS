@@ -40,7 +40,7 @@ Facing? facingFrom(List<double> v) {
   if (hx * hx + hy * hy < 1e-6) return null;
   final b = (atan2(hx, hy) * 180 / pi + v[12]) % 360;
   final up = asin(fz.clamp(-1.0, 1.0)) * 180 / pi;
-  final acc = v[10] >= 0 ? v[10] * 180 / pi : null;
+  final acc = v[10] > 0 ? v[10] * 180 / pi : null; // (some phones give 0 for unknown)
   return Facing(b < 0 ? b + 360 : b, 90 + up, accuracyDeg: acc, unsure: v[11] <= 1 || (acc != null && acc > 30));
 }
 
