@@ -118,6 +118,10 @@ void main() {
     expect(html, contains("connect-src 'none'"));
     expect(html, contains('maplibregl.addProtocol'));
     expect(html.length, greaterThan(1000000));
+    // MapLibre's ground haze, worked out per pixel (tools/patch_maplibre_fog.py; unpatched: pure
+    // blue and black at your feet at eye level). A MapLibre update needs the patch again.
+    expect(html, contains('v_fog_zw=pos.zw;'));
+    expect(html, isNot(contains('v_fog_depth=pos.z/pos.w')));
     final out = Platform.environment['VESPER_DUMP_PAGE'];
     if (out != null) File(out).writeAsStringSync(html);
   });

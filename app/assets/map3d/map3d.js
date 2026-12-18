@@ -52,6 +52,8 @@
 
   // Dark mode (the phone's): drawn maps' brightness turned over with the hues turned back (white
   // paper dark grey, water still blue), photos dimmed; a night sky. Same as the flat map's.
+  // (The haze on the ground is MapLibre's, patched: see tools/patch_maplibre_fog.py. Unpatched,
+  // the ground at your feet at eye level went pure blue and black.)
   const rasterPaint = (b) => (!b.dark ? {}
     : b.id === 'usgs_imagery' ? { 'raster-brightness-max': 0.7 }
       : { 'raster-brightness-min': 0.9, 'raster-brightness-max': 0.1, 'raster-hue-rotate': 180 });

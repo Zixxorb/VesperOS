@@ -46,6 +46,7 @@ Copied from the SiFli SDK's LVGL (`external/lvgl_v8/src/extra/libs/qrcode`).
 |---|---|
 | universal_ble (Navideck), Bluetooth LE for Android / iOS | BSD-3-Clause |
 | material_ui (The Flutter Authors), Material widgets | BSD-3-Clause |
+| MapLibre GL JS 5.24.1 (MapLibre contributors), the 3D map (`app/assets/map3d/`). Modified: the ground's haze worked out per pixel (`tools/patch_maplibre_fog.py`) | BSD-3-Clause, `app/assets/map3d/MAPLIBRE_LICENSE.txt` |
 
 The app's About box (and any store build) must carry these packages' notices; Flutter's
 `showLicensePage` lists them all.
