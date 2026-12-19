@@ -50,6 +50,15 @@ int main() {
   RUN(sun_times);
   RUN(moon_phase);
   RUN(moon_rise_to_set);
+  RUN(activity_counting);
+  RUN(activity_too_early);
+  RUN(activity_hours);
+  RUN(activity_millis_wrap);
+  RUN(finds_lines);
+  RUN(finds_best_only);
+  RUN(finds_caps);
+  RUN(finds_days);
+  RUN(finds_saved_record);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

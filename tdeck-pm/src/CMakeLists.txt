@@ -22,6 +22,7 @@ idf_component_register(SRCS
   "../../src/platform/SF32RTCClock.cpp"
   "../../src/platform/SF32TouchInput.cpp"
   "../../src/companion_ui/UITask.cpp"
+  "../../src/vesper/Activity.cpp"
   "../../src/vesper/AdvertSchedule.cpp"  # Vesper's logic apart from the screens (src/vesper/)
   "../../src/vesper/Alerts.cpp"
   "../../src/vesper/MeshTime.cpp"
@@ -29,6 +30,7 @@ idf_component_register(SRCS
   "../../src/vesper/SpamFilter.cpp"
   "../../src/vesper/SunMoon.cpp"
   "../../src/vesper/TimeRules.cpp"
+  "../../src/vesper/TodayFinds.cpp"
   "../../lib/MeshCore/src/Dispatcher.cpp"
   "../../lib/MeshCore/src/Identity.cpp"
   "../../lib/MeshCore/src/Mesh.cpp"

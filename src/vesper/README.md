@@ -29,6 +29,8 @@ add new files there).
 | `MuteList` | muted channels (Settings > Messages > Muted) and their saved list's format (the board reads and writes the file, and says which channels it has) |
 | `MeshTime` | the clock from contacts' adverts while it isn't known (3 agreeing, set behind; the board sets the clock) |
 | `SunMoon` | sunrise, sunset, the moon's place and phase (the board gives the location and the local date) |
+| `Activity` | packets per hour for 24 hours, how busy the channel is (the board gives the radio's totals) |
+| `TodayFinds` | today's finds (the Starlit page's line) and their saved record's format (the board reads and writes the file, and gives the local day) |
 
 ## What moves, what stays (the finish line)
 
@@ -45,8 +47,8 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `mute` | moved: `MuteList` (the file and the board's channels stay: board) |
 | `meshtime` | moved: `MeshTime` (setting the clock stays: board) |
 | `sun` | moved: `SunMoon` (the node's location and the test location stay: board) |
-| `activity` | moves: packets per hour (the graph stays: screen) |
-| `finds` | moves: today's finds and their file |
+| `activity` | moved: `Activity` (the radio's totals stay: board; the graph: screen) |
+| `finds` | moved: `TodayFinds` (the file and the local day stay: board) |
 | `battery` | moves: the battery history and its file (the graph stays: screen) |
 | `usage` | moves: the battery-use estimate (the menu stays: screen) |
 | `echo` | moves: heard repeats, when to resend (sending stays: board) |

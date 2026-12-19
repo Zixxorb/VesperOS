@@ -429,7 +429,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   spam_filter.begin(spamRead, spamWrite);  // Settings > Spam filter (ui_spam.inc)
   faceMotionLoad();                     // Clock > Motion (ui_faces.inc)
   hash_sizes.begin();                   // SF32: read now, not first from a mesh hook with the screen off
-  today_finds.begin();
+  today_finds.begin(findsRead, findsWrite, findsToday);
   s_finds_ui = this;
   vesperCliBegin();                     // the Vesper app's commands (ui_vesper_cli.inc)
   setCurrScreen(splash);
@@ -944,7 +944,7 @@ void UITask::loop() {
 #ifdef TDECK_WATCH
   g_where = "activity";
 #endif
-  mesh_activity.loop();  // SF32: packet counts per hour (Activity page)
+  mesh_activity.loop(millis(), activityTotals);  // SF32: packet counts per hour (Activity page)
 #ifdef TDECK_WATCH
   g_where = "advert";
 #endif

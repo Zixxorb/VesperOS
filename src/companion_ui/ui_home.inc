@@ -1470,7 +1470,7 @@ public:
       themeLabel(display, UI_C3(2) + 4, 30, "Airtime");  // the share of time the radio is receiving or sending
       display.setTextSize(1);
       display.setColor(UIColor::primary_txt);
-      sprintf(tmp, "%lu", (unsigned long)mesh_activity.lastHourPackets());
+      sprintf(tmp, "%lu", (unsigned long)mesh_activity.lastHourPackets(millis()));
       display.setTextSize(2);
       display.setCursor(8, 40);
       display.print(tmp);
@@ -1478,7 +1478,7 @@ public:
       display.setTextSize(mesh_activity.dayPackets() >= 1000 ? 1 : 2);
       display.setCursor(UI_C3(1) + 4, mesh_activity.dayPackets() >= 1000 ? 44 : 40);
       display.print(tmp);
-      int busy = mesh_activity.busyPercentNow();
+      int busy = mesh_activity.busyPercentNow(millis());
       if (busy < 0) strcpy(tmp, "-");
       else sprintf(tmp, "%d%%", busy);
       display.setTextSize(2);
