@@ -54,6 +54,10 @@ src/arduino/      minimal Arduino layer: Arduino.h (+Serial, GPIO), Stream.h,
 src/companion_ui/ the companion's screen UI: UITask.cpp is MeshCore's ui-new (changes
                   marked "SF32"); the board's screens, menus, settings and features are in
                   ui_*.inc, #included by it (see its header)
+src/vesper/       Vesper's logic apart from the screens (being moved out of companion_ui/, 2026-12):
+                  plain C++ with no screen, so every board uses it (one without a screen too) and
+                  tests/host checks it on a PC. See src/vesper/README.md.
+tests/host/       those checks: ./tests/host/run.sh (g++; GitHub runs it on every push)
 src/selftest/     bring-up self-tests
 lib/              vendored Crypto, CayenneLPP, base64, and MeshCore (lib/MeshCore,
                   fetched by setup.sh; its files used as they are, a few build-time changes: tools/gen_meshcore.py). See lib/README.md.

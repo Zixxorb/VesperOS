@@ -34,6 +34,10 @@ jobs:
           path: ~/.platformio
           key: pio-${{ hashFiles('tdeck/platformio.ini', 'ci/build-tdeck.sh') }}
 
+      # Vesper's logic apart from the screens (src/vesper/), checked on the PC: quick, so first
+      - name: Logic tests (tests/host)
+        run: tests/host/run.sh
+
       - name: Build companion, repeater, room server
         run: ci/build-all.sh
 

@@ -84,6 +84,8 @@ elif firmware == 'companion':
     objs += DefineGroup('Companion',
                         [File(cr + f) for f in ('main.cpp', 'MyMesh.cpp', 'DataStore.cpp')] +
                         [File('../src/companion_ui/UITask.cpp')] +  # relative: the linker breaks on spaces
+                        # Vesper's logic apart from the screens (src/vesper/: every board, tests/host)
+                        [File('../src/vesper/' + f) for f in sorted(os.listdir(os.path.join(cwd, '..', 'src', 'vesper'))) if f.endswith('.cpp')] +
                         [File('MeshCore/src/helpers/' + f) for f in ('BaseChatMesh.cpp', 'ArduinoSerialInterface.cpp')],
                         depend=[''],
                         CPPPATH=[os.path.join(cwd, '.gen_companion'), os.path.join(mc, 'examples', 'companion_radio'), ui],

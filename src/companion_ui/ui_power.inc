@@ -191,12 +191,7 @@ bool UITask::nightHours() const {
   if (!rtc_clock.timeKnown()) return false;
   uint32_t utc = rtc_clock.getCurrentTime();
   if (utc < 1735689600UL) return false;
-  time_t lt = (time_t)(utc + localOffsetSecs(utc));
-  struct tm tm;
-  gmtime_r(&lt, &tm);
-  int h = tm.tm_hour, a = _ui_prefs.night_from, b = _ui_prefs.night_until;
-  if (a == b) return false;
-  return a < b ? (h >= a && h < b) : (h >= a || h < b);  // e.g. 22..7 wraps midnight
+  return inHours(localHour(utc, localOffsetSecs(utc)), _ui_prefs.night_from, _ui_prefs.night_until);
 }
 bool UITask::nightNow() const { return _ui_prefs.night_on && nightHours(); }  // night dim
 bool UITask::dndNow() const { return _ui_prefs.night_dnd && nightHours(); }   // do not disturb

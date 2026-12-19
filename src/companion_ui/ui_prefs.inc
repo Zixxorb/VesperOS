@@ -2,8 +2,7 @@
 // Time zone offset, screen resume, the UI settings file (/sf32_ui).
 
 int32_t UITask::localOffsetSecs(uint32_t utc) const {
-  int std_m = tzMins(_node_prefs->tz_offset);
-  return std_m * 60 + (dstActive(_ui_prefs.dst_rule, std_m, utc) ? 3600 : 0);
+  return vesper::localOffsetSecs(tzMins(_node_prefs->tz_offset), _ui_prefs.dst_rule, utc);
 }
 
 // Settings > Display > Resume: woken this soon after the screen went off, it's where it was; later,
