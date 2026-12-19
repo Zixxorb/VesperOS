@@ -10,13 +10,13 @@ import '../session.dart';
 import 'conversation_screen.dart';
 import 'link_banner.dart';
 
-// "14:05" today, "Mon" this week, "Dec 3" (US) or "3 Dec" before
+// "2:05 PM" (or "14:05", as the phone's clock) today, "Mon" this week, "Dec 3" (US) or "3 Dec" before
 String shortTime(int ms) {
   if (ms == 0) return '';
   final t = DateTime.fromMillisecondsSinceEpoch(ms);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  if (!t.isBefore(today)) return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  if (!t.isBefore(today)) return clockTime(t);
   if (today.difference(t).inDays < 6) return const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1];
   return shortDay(t);
 }

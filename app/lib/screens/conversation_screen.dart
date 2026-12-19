@@ -191,19 +191,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
-  // the sender's clock: "14:05", or with the day if not today
+  // the sender's clock: "2:05 PM" (or "14:05", as the phone's clock), with the day if not today
   static String _time(int unixSeconds) {
     final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
-    final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final hm = clockTime(t);
     final now = DateTime.now();
     if (t.year == now.year && t.month == now.month && t.day == now.day) return hm;
     return '${numericDay(t)} $hm'; // (12/18 in the US, 18/12 elsewhere: dates.dart)
   }
 
+  // "12/18/2026 7:11:05 PM" (the phone's date order and clock)
   static String _full(int ms) {
     final t = DateTime.fromMillisecondsSinceEpoch(ms);
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+    return '${numericDate(t)} ${clockTime(t, seconds: true)}';
   }
 
   Future<void> _failed(BuildContext context, ChatMessage m) async {
