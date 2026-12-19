@@ -15,6 +15,30 @@ date = "%d %s %d" % (t.tm_mday, "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
 env.Append(CPPDEFINES=[("VESPER_VERSION", env.StringifyMacro(version)),  # type: ignore
                        ("FIRMWARE_BUILD_DATE", env.StringifyMacro(date))])
 
+# Files from beyond ../src (MeshCore's own, the generated companion files in .pio/gen) compile into
+# folders shared by every environment (.pio/build/lib, .pio/build/tdeck), while each one's build
+# records them as its own. So after building another kind (the repeater after the companion) the
+# next build reused objects compiled with the other's settings: a companion failed to link,
+# 2026-12-19 (MeshCore's BaseChatMesh without its channels); a mismatch that still linked would
+# have gone unnoticed, flashed and all. When the environment changes, those shared folders go
+# (rebuilt in a minute). The environments' own folders stay.
+import shutil  # noqa: E402
+
+_build_root = env.subst("$PROJECT_BUILD_DIR")  # type: ignore
+_stamp = os.path.join(_build_root, ".vesper_last_env")
+_last = open(_stamp).read().strip() if os.path.exists(_stamp) else None
+if _last != env["PIOENV"]:  # type: ignore
+    _envs = set(env.GetProjectConfig().envs())  # type: ignore
+    if os.path.isdir(_build_root):
+        for _d in os.listdir(_build_root):
+            _p = os.path.join(_build_root, _d)
+            if os.path.isdir(_p) and _d not in _envs:
+                print("vesper.py: %s (built for %s before): cleared" % (_p, _last or "another environment"))
+                shutil.rmtree(_p)
+    os.makedirs(_build_root, exist_ok=True)
+    with open(_stamp, "w") as _f:
+        _f.write(env["PIOENV"])  # type: ignore
+
 # Every C++ file gets src/tdeck/tdeck_platform.h first (like the SF32's sf32_platform.h). An
 # absolute path: libraries compile from other folders. (A list item: SCons quotes the spaces.)
 env.Append(CXXFLAGS=["-include", os.path.realpath(os.path.join(root, "src", "tdeck", "tdeck_platform.h"))])  # type: ignore
