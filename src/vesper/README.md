@@ -23,3 +23,5 @@ add new files there).
 | File | What |
 |------|------|
 | `TimeRules` | daylight saving, time zone offsets, hours of the day (the night hours) |
+| `Alerts` | when a new message alerts and an event sound plays (Alerts setting, face down, do not disturb, low power) |
+| `AdvertSchedule` | when the scheduled adverts are due (Settings > Auto advert; the board sends them) |

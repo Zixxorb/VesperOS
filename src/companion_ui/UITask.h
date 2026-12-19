@@ -22,6 +22,9 @@
 #endif
 
 #include <helpers/ui/AbstractUITask.h>  // (MeshCore 1.19: moved from companion_radio)
+// Vesper's logic apart from the screens (src/vesper/: every board, tests/host)
+#include "../vesper/Alerts.h"
+#include "../vesper/AdvertSchedule.h"
 #include <helpers/CompanionNodePrefs.h>
 
 #ifdef UI_NO_DISCOVER_SCREEN
@@ -336,6 +339,7 @@ public:
   void closeAbout();
   bool isRadioScreen() const;
   bool dndNow() const;  // do not disturb active (night hours)
+  vesper::Quiet quietNow() const;  // what keeps it quiet now: face down, do not disturb (ui_power.inc)
   bool radioHasChanges() const;
   void openLora();   // LoRa networks (ui_lora.inc)
   void closeLora();
@@ -365,8 +369,8 @@ public:
   void applyRotation();  // ui_power.inc: Display > Rotation (auto: from the accelerometer)
   bool sendAdvert(bool mesh_wide);  // ui_adverts.inc: nearby (zero hop) or the whole mesh
   void advertLoop();                // scheduled adverts (Settings > Auto advert)
-  uint8_t _adv_nearby_h = 0, _adv_mesh_h = 0;
-  unsigned long _adv_nearby_at = 0, _adv_mesh_at = 0;  // power menu > Flashlight (ui_qr.inc: the QR screen, all lit)
+  vesper::AdvertSchedule _adv_sched;  // when they're due (src/vesper)
+  // power menu > Flashlight (ui_qr.inc: the QR screen, all lit)
   bool flashlightOn() const;
   void openSos();
   void stopSos();

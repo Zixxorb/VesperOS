@@ -195,6 +195,7 @@ bool UITask::nightHours() const {
 }
 bool UITask::nightNow() const { return _ui_prefs.night_on && nightHours(); }  // night dim
 bool UITask::dndNow() const { return _ui_prefs.night_dnd && nightHours(); }   // do not disturb
+vesper::Quiet UITask::quietNow() const { return {_ui_prefs.flip_quiet && motion.faceDown(), dndNow()}; }
 
 // the brightness to use now: the setting, lowered by night dim and the always-on dim
 // ---- Low power mode ----

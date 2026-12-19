@@ -16,6 +16,13 @@ int main() {
   RUN(time_rules_offsets);
   RUN(time_rules_zones);
   RUN(time_rules_hours);
+  RUN(alerts_messages);
+  RUN(alerts_event_sounds);
+  RUN(advert_schedule_off);
+  RUN(advert_schedule_nearby);
+  RUN(advert_schedule_mesh_covers_nearby);
+  RUN(advert_schedule_millis_wrap);
+  RUN(advert_schedule_labels);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

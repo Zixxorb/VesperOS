@@ -479,10 +479,10 @@ static uint32_t findsToday() {
 // view, from the envelope on the clock or "Read messages" in the page menu. No typing or
 // replying on the device: that's the phone's job.
 void UITask::showNewMessage(bool direct) {
-  // alert: chime + light the screen briefly (also while a phone is connected)
-  bool alert = _ui_prefs.alerts == 0 || (_ui_prefs.alerts == 1 && direct);
-  if (_ui_prefs.flip_quiet && motion.faceDown()) alert = false;  // lying face down: quiet
-  if (dndNow()) alert = false;  // do not disturb (night hours): no chime, no wake; still unread
+  // alert: chime + light the screen briefly (also while a phone is connected): by the Alerts
+  // setting, never face down or in the night hours with do not disturb (still unread):
+  // src/vesper/Alerts
+  bool alert = messageAlerts(_ui_prefs.alerts, direct, quietNow());
 #ifdef SF32_LINK_AB
   alert = false;  // battery test: messages leave the screen dark, so the stretches stay comparable
 #endif

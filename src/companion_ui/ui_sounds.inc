@@ -26,10 +26,9 @@ void UITask::saveSoundPrefs() {
 }
 
 // an event's sound: at the Sound volume, only with Events on, and never when it should be
-// quiet (do not disturb, lying face down, low power mode)
+// quiet (do not disturb, lying face down, low power mode): src/vesper/Alerts
 void UITask::eventSound(SF32Sound::Chime kind) {
-  if (!_snd_events || !_ui_prefs.sound || lowPower() || dndNow()) return;
-  if (_ui_prefs.flip_quiet && motion.faceDown()) return;
+  if (!eventSoundPlays(_snd_events, _ui_prefs.sound, lowPower(), quietNow())) return;
   sound.chime(kind, (SF32Sound::Volume)_ui_prefs.sound);
 }
 
