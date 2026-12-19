@@ -25,6 +25,7 @@ idf_component_register(SRCS
   "../../src/vesper/Activity.cpp"
   "../../src/vesper/AdvertSchedule.cpp"  # Vesper's logic apart from the screens (src/vesper/)
   "../../src/vesper/Alerts.cpp"
+  "../../src/vesper/Battery.cpp"
   "../../src/vesper/MeshTime.cpp"
   "../../src/vesper/MuteList.cpp"
   "../../src/vesper/SpamFilter.cpp"

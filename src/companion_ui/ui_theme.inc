@@ -93,72 +93,20 @@ static ColorVal battColor(int pct, ColorVal normal) {
   return pct <= 20 ? THEME_RED : pct <= 50 ? THEME_YELLOW : THEME_GREEN;
 }
 
-// Li-ion open-circuit voltage -> charge, roughly (better than linear at the ends).
+// The battery's charge: Vesper's logic (src/vesper/Battery, with its tests: the curves, each
+// board's charge shown and its charging estimate, the charge limits); here, the board's side.
+#include "../vesper/Battery.h"
 // charge left from the battery voltage (resting LiPo curve), fractional (time-left estimates)
-static float sf32BatteryPercentF(uint16_t mv) {
-  static const uint16_t curve[][2] = {{4180, 100}, {4100, 90}, {4000, 79}, {3900, 66}, {3800, 52},
-                                      {3750, 42}, {3700, 31}, {3650, 21}, {3600, 13}, {3500, 6}, {3300, 0}};
-  if (mv >= curve[0][0]) return 100;
-  for (unsigned i = 1; i < sizeof(curve) / sizeof(curve[0]); i++) {
-    if (mv >= curve[i][0]) {
-      return curve[i][1] + (float)(mv - curve[i][0]) * (curve[i - 1][1] - curve[i][1]) / (curve[i - 1][0] - curve[i][0]);
-    }
-  }
-  return 0;
-}
+static float sf32BatteryPercentF(uint16_t mv) { return lipoPercentF(mv); }
 static int sf32BatteryPercent(uint16_t mv) { return (int)sf32BatteryPercentF(mv); }
 #ifdef VESPER_TDECK
-// The T-Deck's own charge: the share of its running time left before the empty-battery
-// power-off (3.40 V), from its voltage as read in use. Measured on this T-Deck's own full
-// discharge (2026-11-22: 4.09 V to 3.40 V in 13.0 h, screen mostly off, CPU 80/240 MHz by
-// turns): its cell runs lower than the textbook curve, so that curve showed 10 % at 3.62 V
-// with ~6 h still left. Here: 3.60 V ~47 %, 3.50 V ~18 %. (Other nodes keep the plain curve.)
-static float sf32OwnPercentF(uint16_t mv) {
-  static const uint16_t curve[][2] = {{4150, 100}, {4050, 97}, {3950, 89}, {3850, 79}, {3800, 71},
-                                      {3700, 61}, {3650, 52}, {3600, 47}, {3550, 38}, {3500, 18},
-                                      {3450, 6}, {SF32_BATT_EMPTY_MV, 0}};
-  if (mv >= curve[0][0]) return 100;
-  for (unsigned i = 1; i < sizeof(curve) / sizeof(curve[0]); i++) {
-    if (mv >= curve[i][0]) {
-      return curve[i][1] + (float)(mv - curve[i][0]) * (curve[i - 1][1] - curve[i][1]) / (curve[i - 1][0] - curve[i][0]);
-    }
-  }
-  return 0;
-}
+static float sf32OwnPercentF(uint16_t mv) { return tdeckOwnPercentF(mv, SF32_BATT_EMPTY_MV); }  // the T-Deck's own (measured)
 #define BOARD_PERCENT_F sf32OwnPercentF  // this board's charge, for rates and time left
 #else
-// This board's own charge: 0 % at its low-battery power-off (3550 mV, ~9.5 % on the curve
-// above), not at the cell's 3.3 V. (Other nodes' batteries keep the plain curve.)
-static float sf32OwnPercentF(uint16_t mv) {
-  static const float empty = sf32BatteryPercentF(SF32_BATT_EMPTY_MV);
-  float p = (sf32BatteryPercentF(mv) - empty) * 100.0f / (100.0f - empty);
-  return p < 0 ? 0 : p;
-}
+static float sf32OwnPercentF(uint16_t mv) { return scaledOwnPercentF(mv, SF32_BATT_EMPTY_MV); }  // 0 % at its power-off
 #define BOARD_PERCENT_F sf32BatteryPercentF  // (the same hours as the scaled one: the scale cancels)
 #endif
-
-// The charge shown for this board's own battery (header, Battery page, warnings, log).
-// On battery it's the voltage. While charging the charger lifts the reading ~0.33 V (measured:
-// 3.87 V on battery read 4.21 V minutes after plugging in), so the voltage alone would jump
-// from 60 % to 85+ % on plugging in: instead it carries on
-// from the last reading before USB and climbs at a realistic pace (charger ~200 mA into
-// 480 mAh, slower near full), pulled up only by the voltage minus that lift; 100 % only
-// when the charger says it's done. Just after unplugging the voltage still reads high:
-// for half an hour it's never shown above what it was.
-#define CHG_LIFT_MV        330
-#define CHG_RATE_PCT_H     35.0f   // below 80 %
-#define CHG_RATE_TOP_PCT_H 15.0f   // 80 % and up (the charger tapers)
-#define CHG_SETTLE_MS      (30UL * 60 * 1000)
-// Just after a start on battery the reading sags (the start-up's load: Wi-Fi joining, the radio,
-// the screen): 2026-12-10 a T-Deck at ~40 % read ~3.42 V, said "Battery 2%: charge soon", and
-// plugged in soon after, climbed from 2 %. For this long after a start the battery history's
-// newest % is shown instead (the voltage if there's none).
-#define BATT_SETTLE_MS     45000UL
-// Settings > Battery > Charge to: the limits, their charger voltage, and the % shown when done
-static const uint8_t CHG_LIMITS[] = {100, 90, 80};
-static const uint16_t CHG_LIMIT_MV[] = {4200, 4095, 3990};  // on the charger's 15 mV steps
-#define NUM_CHG_LIMITS 3
-static int g_chg_full_pct = 100;
+static int g_chg_full_pct = 100;  // Settings > Battery > Charge to (CHG_LIMITS: src/vesper/Battery.h)
 // Settings > Bot: replies a day in all, how soon one sender can get another, the least time
 // between any two replies (ui_bot.inc)
 static const uint8_t BOT_MAX_DAY[] = {5, 10, 20, 50};
@@ -171,94 +119,19 @@ static const uint8_t BATT_WARN_LEVELS[] = {0, 10, 15, 20, 30};
 static const uint8_t LP_AUTO_LEVELS[] = {0, 10, 15, 20, 30};  // low power mode on by itself at this % (0: never)
 #define NUM_LP_AUTO 5
 static int sf32HistoryLastPercent();  // ui_battery.inc: the newest sample's %, -1: none
+// The charge shown for this board's own battery (header, Battery page, warnings, log)
 #ifdef VESPER_TDECK
-// The T-Deck's shown charge. On battery: the voltage, smoothed (a ~3 min average: the screen,
-// sending and the speaker pull it down for a moment, and around 3.5-3.6 V each 10 mV is ~4 %),
-// and not going back up by less than 3 % (a load just ended). On USB the cell can't be read
-// (TDeckBoard.h), so it's an estimate: from the last charge known (before USB, or the battery
-// history's newest sample after a restart), climbing at the charger's pace (TP4065B, 500 mA:
-// about 35 %/h, 15 %/h from 80 %, so ~3.5 h from empty). Unplugged, it's the voltage again
-// at once (no charger lift in this reading).
 static int sf32ShownPercent(uint16_t mv) {
-  static float est = -1, avg_mv = 0;  // -1: none yet
-  static unsigned long last = 0;
-  static bool was_usb = false;
+  static ChargeShownTDeck shown;
   if (mv == 0) return 0;
-  unsigned long now = millis();
-  float dt_h = last ? (now - last) / 3600000.0f : 0;
-  last = now;
-  bool usb = board.isExternalPowered();
-  if (usb) {
-    if (est < 0) {
-      int h = sf32HistoryLastPercent();
-      // nothing known (a new node, a factory reset, on USB): unknown (-1, shown "--") until it's
-      // unplugged once, not a climb from a made-up 0 %
-      if (h < 0) { was_usb = true; return -1; }
-      est = h;
-    }
-    while (dt_h > 0) {
-      float step = dt_h > 0.05f ? 0.05f : dt_h;
-      est += step * (est < 80 ? CHG_RATE_PCT_H : CHG_RATE_TOP_PCT_H);
-      dt_h -= step;
-    }
-    if (est > g_chg_full_pct) est = g_chg_full_pct;
-    avg_mv = 0;
-  } else {
-    if (est < 0 && now < BATT_SETTLE_MS) {  // just started: not the sagging voltage yet
-      int h = sf32HistoryLastPercent();
-      if (h >= 0) { was_usb = usb; return h; }
-    }
-    float dt_s = dt_h * 3600.0f;
-    if (was_usb || avg_mv <= 0) avg_mv = mv;
-    else avg_mv += (mv - avg_mv) * (dt_s / (180.0f + dt_s));
-    float volt = sf32OwnPercentF((uint16_t)(avg_mv + 0.5f));
-    if (was_usb || est < 0 || volt < est || volt >= est + 3) est = volt;
-  }
-  was_usb = usb;
-  return (int)est;
+  return shown.shown(millis(), mv, board.isExternalPowered(), g_chg_full_pct, sf32OwnPercentF, sf32HistoryLastPercent);
 }
 #else
 static int sf32ShownPercent(uint16_t mv) {
-  static float est = -1;  // -1: none yet
-  static unsigned long last = 0, unplugged_at = 0;
-  static bool was_usb = false;
+  static ChargeShownSF32 shown;
   if (mv == 0) return 0;
-  unsigned long now = millis();
-  float dt_h = last ? (now - last) / 3600000.0f : 0;
-  last = now;
   bool usb = board.isExternalPowered();
-  if (usb) {
-    float floor = sf32OwnPercentF(mv > CHG_LIFT_MV ? mv - CHG_LIFT_MV : 0);
-    if (est < 0) {  // started on USB (a restart or a flash while plugged in): from the last % saved,
-                    // not the voltage less the charger's lift alone (seen: 22 % for a ~58 % cell)
-      int h = sf32HistoryLastPercent();
-      est = h > floor ? h : floor;
-    }
-    uint8_t st = board.chargeState();
-    if (st == 3) est = floor > g_chg_full_pct ? floor : g_chg_full_pct;  // charge done (to the limit, or above it if lowered since)
-    else if (st == 1 || st == 2) {
-      // after a full charge the charger tops up now and then: stay at the top through it
-      float cap = est >= g_chg_full_pct ? g_chg_full_pct : g_chg_full_pct - 1;
-      while (dt_h > 0) {       // (in steps: the pace changes at 80 %)
-        float step = dt_h > 0.05f ? 0.05f : dt_h;
-        est += step * (est < 80 ? CHG_RATE_PCT_H : CHG_RATE_TOP_PCT_H);
-        dt_h -= step;
-      }
-      if (floor > est) est = floor;
-      if (est > cap) est = cap;
-    }
-  } else {
-    if (est < 0 && now < BATT_SETTLE_MS) {  // just started: not the sagging voltage yet
-      int h = sf32HistoryLastPercent();
-      if (h >= 0) { was_usb = usb; return h; }
-    }
-    if (was_usb) unplugged_at = now | 1;
-    float volt = sf32OwnPercentF(mv);
-    if (est >= 0 && unplugged_at && now - unplugged_at < CHG_SETTLE_MS) { if (volt < est) est = volt; }
-    else { est = volt; unplugged_at = 0; }
-  }
-  was_usb = usb;
-  return (int)est;
+  return shown.shown(millis(), mv, usb, usb ? board.chargeState() : 0, g_chg_full_pct, sf32OwnPercentF, sf32HistoryLastPercent);
 }
 #endif
 

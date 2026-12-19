@@ -59,6 +59,13 @@ int main() {
   RUN(finds_caps);
   RUN(finds_days);
   RUN(finds_saved_record);
+  RUN(battery_curves);
+  RUN(battery_shown_sf32);
+  RUN(battery_shown_tdeck);
+  RUN(battery_history_samples);
+  RUN(battery_history_restart);
+  RUN(battery_history_format);
+  RUN(battery_drain_rate);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

@@ -106,6 +106,9 @@ extern "C" volatile int sf32_glass_force;  // (TDeckRemote.cpp, debug glasstest 
 extern "C" void vesper_trace(const char* tag) __attribute__((weak));
 #define VTRACE(t) do { if (vesper_trace) vesper_trace(t); } while (0)
 
+// Vesper's logic apart from the screens (src/vesper/: every board, tests/host): its names used as they are
+using namespace vesper;
+
 #include "ui_theme.inc"  // the "MeshCore" theme: colours, cards, header, values, scrolling labels, page dots
 
 class SplashScreen : public UIScreen {

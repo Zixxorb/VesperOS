@@ -31,6 +31,7 @@ add new files there).
 | `SunMoon` | sunrise, sunset, the moon's place and phase (the board gives the location and the local date) |
 | `Activity` | packets per hour for 24 hours, how busy the channel is (the board gives the radio's totals) |
 | `TodayFinds` | today's finds (the Starlit page's line) and their saved record's format (the board reads and writes the file, and gives the local day) |
+| `Battery` | the charge from the voltage (the plain curve, each board's own), the charge shown (each board's charging estimate), the charge limits, the battery history and its saved file's format (the board reads the voltage, the charger, the temperature and the clock) |
 
 ## What moves, what stays (the finish line)
 
@@ -49,7 +50,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `sun` | moved: `SunMoon` (the node's location and the test location stay: board) |
 | `activity` | moved: `Activity` (the radio's totals stay: board; the graph: screen) |
 | `finds` | moved: `TodayFinds` (the file and the local day stay: board) |
-| `battery` | moves: the battery history and its file (the graph stays: screen) |
+| `battery` | moved: `Battery` (the file, the clock and the readings stay: board; the graph: screen) |
 | `usage` | moves: the battery-use estimate (the menu stays: screen) |
 | `echo` | moves: heard repeats, when to resend (sending stays: board) |
 | `nodes` | moves: My Nodes' request timing (requests stay: board) |
@@ -65,4 +66,5 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `bot` | moves, last: when the bot replies (sending stays: board) |
 | `sos` | stays: left alone by rule (#emergency) |
 | `gps`, `wifi`, `sdcard`, `tidy`, `storage`, `regions` | stay: the board's hardware and files, MeshCore's regions |
-| `theme`, `faces`, `home`, `menu`, `navigation`, `screens`, `quick`, `radio_editor`, `qr`, `scan`, `lora`, `spam_menu` | stay: screen |
+| `theme` | its battery part moved: `Battery` (the curves, the charge shown); its settings tables move with their features; the rest stays: screen |
+| `faces`, `home`, `menu`, `navigation`, `screens`, `quick`, `radio_editor`, `qr`, `scan`, `lora`, `spam_menu` | stay: screen |

@@ -50,5 +50,4 @@ static void drawSelBar(DisplayDriver& d, const Btn& b) {
 
 // ---- daylight saving, time zone offsets, hours of the day: src/vesper/TimeRules (shared logic,
 // no screen: every board, and tests/host) ----
-#include "../vesper/TimeRules.h"
-using namespace vesper;
+#include "../vesper/TimeRules.h"  // (its names used as they are: UITask.cpp says so)
