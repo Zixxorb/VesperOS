@@ -186,6 +186,12 @@ class ChatsController extends ChangeNotifier {
     if (openId == c.id) openId = null;
   }
 
+  // Read without opening it (a long press in the Chats list, 2026-12-19): its notification goes too.
+  void readFromList(Conversation c) {
+    markRead(c);
+    events?.opened(c);
+  }
+
   void markRead(Conversation c) {
     c.lastRead = _nowMs;
     if (c.unread != 0) {

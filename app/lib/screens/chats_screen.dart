@@ -4,12 +4,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../chats.dart';
+import '../dates.dart';
 import '../mesh.dart';
 import '../session.dart';
 import 'conversation_screen.dart';
 import 'link_banner.dart';
 
-// "14:05" today, "Mon" this week, "3 Dec" before
+// "14:05" today, "Mon" this week, "Dec 3" (US) or "3 Dec" before
 String shortTime(int ms) {
   if (ms == 0) return '';
   final t = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -17,8 +18,7 @@ String shortTime(int ms) {
   final today = DateTime(now.year, now.month, now.day);
   if (!t.isBefore(today)) return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   if (today.difference(t).inDays < 6) return const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${t.day} ${months[t.month - 1]}';
+  return shortDay(t);
 }
 
 class ChatsScreen extends StatelessWidget {
@@ -95,6 +95,8 @@ class ChatsScreen extends StatelessWidget {
           name: ch.name,
           conversation: conv,
           onTap: () => _open(context, _c.conversationForChannel(ch)),
+          // a long press: read, without opening it (the user's ask, 2026-12-19)
+          onLongPress: conv != null && conv.unread > 0 ? () => _c.readFromList(conv) : null,
         ),
     ]);
   }
@@ -126,7 +128,9 @@ class _ChatRow extends StatelessWidget {
   final String name;
   final Conversation? conversation;
   final VoidCallback onTap;
-  const _ChatRow({required this.icon, required this.name, required this.conversation, required this.onTap});
+  final VoidCallback? onLongPress;
+  const _ChatRow(
+      {required this.icon, required this.name, required this.conversation, required this.onTap, this.onLongPress});
 
   @override
   Widget build(BuildContext context) {
@@ -156,6 +160,7 @@ class _ChatRow extends StatelessWidget {
         ],
       ),
       onTap: onTap,
+      onLongPress: onLongPress, // (the list tile's own buzz says it took)
     );
   }
 }

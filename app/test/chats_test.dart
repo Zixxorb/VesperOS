@@ -542,6 +542,21 @@ void main() {
       expect(ev.log, ['opened Friend', 'got Friend while open self=false screen=true']);
       c.dispose();
     });
+
+    test('read from the list (a long press): unread gone, its notification too, not opened', () async {
+      final board = FakeChatBoard();
+      final c = ChatsController(board, storeRoot: tmp);
+      final ev = _Events();
+      c.events = ev;
+      await c.start(SelfInfo('Me', key(0x99)), null);
+      ev.log.clear();
+      final ch = c.store!.conversation('c3:#zixx', '#zixx')..unread = 3;
+      expect(c.unreadIn(channels: true), 3);
+      c.readFromList(ch);
+      expect([ch.unread, c.unreadIn(channels: true), c.openId], [0, 0, null]);
+      expect(ev.log, ['opened #zixx']); // (its notification cleared)
+      c.dispose();
+    });
   });
 
   group('contacts', () {

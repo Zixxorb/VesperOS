@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../chats.dart';
+import '../dates.dart';
 import '../mesh.dart';
 import '../session.dart';
 import 'remote_screens.dart';
@@ -196,7 +197,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
     final now = DateTime.now();
     if (t.year == now.year && t.month == now.month && t.day == now.day) return hm;
-    return '${t.day}/${t.month} $hm';
+    return '${numericDay(t)} $hm'; // (12/18 in the US, 18/12 elsewhere: dates.dart)
   }
 
   static String _full(int ms) {

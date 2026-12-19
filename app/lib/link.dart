@@ -188,6 +188,7 @@ class VesperLink {
     for (var tries = 1;; tries++) {
       try {
         await UniversalBle.connect(deviceId, timeout: timeout, autoConnect: autoConnect);
+        _ble = true;
         break;
       } catch (e) {
         if (tries >= 3 || !'$e'.contains('133')) rethrow;
@@ -247,6 +248,21 @@ class VesperLink {
   }
 
   bool _closed = false; // close(): for good (reopen() refuses)
+  bool _ble = false; // a real Bluetooth link (not a test's)
+
+  // Android's fast Bluetooth rhythm (~7.5-15 ms between turns) while there's a lot to read (the
+  // sync: a request and its reply each time), then its normal one (~30-50 ms), so neither battery
+  // pays for it. A board left to itself can be slow to answer: a T1000-E asks for 15-30 ms and may
+  // skip 4 turns in a row when idle, which every request then waited for (the sync was slow there,
+  // 2026-12-19). A board can still ask for its own afterwards (Vesper's low power mode: a slow one
+  // after 30 s of quiet). Other systems pick their own: nothing happens there.
+  Future<void> setFast(bool on) async {
+    if (!_ble || !_open) return;
+    try {
+      await UniversalBle.requestConnectionPriority(
+          deviceId, on ? BleConnectionPriority.highPerformance : BleConnectionPriority.balanced);
+    } catch (_) {}
+  }
 
   Future<void> close() async {
     _closed = true;

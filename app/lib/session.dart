@@ -124,6 +124,7 @@ class BoardSession extends ChangeNotifier {
   // After a reconnect: the board's details, the chats (what changed), Vesper's info; the
   // settings already read are kept (each Settings page reads its group again when opened).
   Future<void> _readAgain() async {
+    await link.setFast(true); // (the fast rhythm while it reads: link.dart)
     try {
       device = await link.deviceQuery();
       self = await link.appStart();
@@ -148,6 +149,7 @@ class BoardSession extends ChangeNotifier {
     } catch (e) {
       if (link.isOpen) error = '$e';
     }
+    await link.setFast(false);
     if (!_disposed) notifyListeners();
   }
 
@@ -193,6 +195,7 @@ class BoardSession extends ChangeNotifier {
     done = 0;
     total = 0;
     notifyListeners();
+    await link.setFast(true); // (the fast rhythm while it reads: link.dart)
     try {
       device = await link.deviceQuery();
       self = await link.appStart();
@@ -223,6 +226,7 @@ class BoardSession extends ChangeNotifier {
     } catch (e) {
       error = '$e';
     }
+    await link.setFast(false);
     notifyListeners();
   }
 
