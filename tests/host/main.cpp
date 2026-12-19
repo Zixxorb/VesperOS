@@ -37,6 +37,10 @@ int main() {
   RUN(spam_filter_saved_format);
   RUN(spam_filter_bad_file);
   RUN(spam_split_sender);
+  RUN(mute_list_toggle);
+  RUN(mute_list_gone_channels);
+  RUN(mute_list_full);
+  RUN(mute_list_saved_format);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

@@ -26,3 +26,39 @@ add new files there).
 | `Alerts` | when a new message alerts and an event sound plays (Alerts setting, face down, do not disturb, low power) |
 | `AdvertSchedule` | when the scheduled adverts are due (Settings > Auto advert; the board sends them) |
 | `SpamFilter` | what the spam filter hides (blocked senders, words, repeats) and never hides (an SOS, emergency channels, the SOS channel); its saved rules' format (the board reads and writes the file) |
+| `MuteList` | muted channels (Settings > Messages > Muted) and their saved list's format (the board reads and writes the file, and says which channels it has) |
+
+## What moves, what stays (the finish line)
+
+Every `src/companion_ui/ui_*.inc`, with its verdict. **Moves**: its rules, decisions, schedules,
+counters and saved-file formats come here, with tests; drawing, menus and the board's side (files,
+sends, sounds, the radio) stay. The refactor is done when every "moves" row is ticked.
+
+| `ui_*.inc` | Verdict |
+|------------|---------|
+| `widgets` | moved: `TimeRules` (the buttons stay: screen) |
+| `power` | moves: battery warnings, low power mode's thresholds (`Alerts` moved; burn-in care, night dim, always-on display, the back gesture stay: screen) |
+| `adverts` | moved: `AdvertSchedule` (sending stays: board) |
+| `spam` | moved: `SpamFilter` (the file stays: board; `spam_menu`: screen) |
+| `mute` | moved: `MuteList` (the file and the board's channels stay: board) |
+| `meshtime` | moves: time from the mesh (setting the clock stays: board) |
+| `sun` | moves: sunrise, sunset, the moon |
+| `activity` | moves: packets per hour (the graph stays: screen) |
+| `finds` | moves: today's finds and their file |
+| `battery` | moves: the battery history and its file (the graph stays: screen) |
+| `usage` | moves: the battery-use estimate (the menu stays: screen) |
+| `echo` | moves: heard repeats, when to resend (sending stays: board) |
+| `nodes` | moves: My Nodes' request timing (requests stay: board) |
+| `signal` | moves: the signal tester's rounds and history (pings stay: board; the graph: screen) |
+| `ping` | moves: a trace's path and result (sending stays: board) |
+| `meet` | moves: Starlits meeting: its message format, timing (sending stays: board) |
+| `pet` | moves: the pet's needs and state (its look and drawing stay: screen) |
+| `events` | moves: the random events' rolls and journal (drawing stays: screen) |
+| `sounds` | moves: the sound settings file (playing stays: board) |
+| `prefs` | moves: the settings file (`/sf32_ui`) and its older versions |
+| `vesper_cli` | moves: the app's settings table (reading and changing settings) |
+| `messages` | moves: the message history (the T-Deck's typing and screens stay) |
+| `bot` | moves, last: when the bot replies (sending stays: board) |
+| `sos` | stays: left alone by rule (#emergency) |
+| `gps`, `wifi`, `sdcard`, `tidy`, `storage`, `regions` | stay: the board's hardware and files, MeshCore's regions |
+| `theme`, `faces`, `home`, `menu`, `navigation`, `screens`, `quick`, `radio_editor`, `qr`, `scan`, `lora`, `spam_menu` | stay: screen |
