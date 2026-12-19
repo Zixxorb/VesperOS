@@ -426,7 +426,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   batt_history.begin();                 // SF32
   radio_driver.raw_tap = echoRawTap;    // SF32: heard repeats / resend
   channel_mutes.begin();                // SF32: muted channels
-  spam_filter.begin();                  // Settings > Spam filter (ui_spam.inc)
+  spam_filter.begin(spamRead, spamWrite);  // Settings > Spam filter (ui_spam.inc)
   faceMotionLoad();                     // Clock > Motion (ui_faces.inc)
   hash_sizes.begin();                   // SF32: read now, not first from a mesh hook with the screen off
   today_finds.begin();
@@ -633,10 +633,8 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 
 void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) {
   {  // Settings > Spam filter: hidden (listed there; no sound, banner, conversation or bot reply)
-    char who[SPAM_LEN] = "";
-    const char* body = text;
-    const char* sep = strstr(text, ": ");
-    if (sep && sep > text && sep - text < (int)sizeof(who)) { memcpy(who, text, sep - text); who[sep - text] = 0; body = sep + 2; }
+    char who[SPAM_LEN];
+    const char* body = spamSplitSender(text, who, sizeof(who));  // "<sender>: <message>"
     ChannelDetails sos;  // Settings > SOS's channel (0xFF: #emergency, caught by its name): never hidden
     bool sos_chan = _ui_prefs.sos_chan != 0xFF && the_mesh.getChannel(_ui_prefs.sos_chan, sos) &&
                     memcmp(sos.channel.secret, channel_details.channel.secret, 16) == 0;

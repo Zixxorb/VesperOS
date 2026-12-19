@@ -25,3 +25,4 @@ add new files there).
 | `TimeRules` | daylight saving, time zone offsets, hours of the day (the night hours) |
 | `Alerts` | when a new message alerts and an event sound plays (Alerts setting, face down, do not disturb, low power) |
 | `AdvertSchedule` | when the scheduled adverts are due (Settings > Auto advert; the board sends them) |
+| `SpamFilter` | what the spam filter hides (blocked senders, words, repeats) and never hides (an SOS, emergency channels, the SOS channel); its saved rules' format (the board reads and writes the file) |

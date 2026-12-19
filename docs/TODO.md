@@ -405,8 +405,9 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   some exist), Hidden (the Logs screen listing the last 20; tap for the whole message and why).
   Message view menu: Hide sender (blocks, and turns the filter on). Hidden = no sound / wake /
   banner / conversation / unread / bot reply; the phone still gets it. Channels carry no sender
-  key: blocks there are by name only (told the user). Rules: /vesper_spam (ui_spam.inc; menus
-  ui_spam_menu.inc reuse list codes inside their own menus). Matching tested on the PC. Later:
+  key: blocks there are by name only (told the user). Rules: src/vesper/SpamFilter (tests/host:
+  every rule, the never-hidden cases, the /vesper_spam byte format); the file read and written in
+  ui_spam.inc; menus ui_spam_menu.inc (they reuse list codes inside their own menus). Later:
   Hide sender in the T-Deck's conversation view; an on-board test with a fake channel only.
   Never hidden (added the same day): SOS texts ("SOS..." / "SOS!"), channels named like
   "emergency", and the channel Settings > SOS sends to.

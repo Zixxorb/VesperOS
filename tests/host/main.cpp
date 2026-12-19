@@ -23,6 +23,20 @@ int main() {
   RUN(advert_schedule_mesh_covers_nearby);
   RUN(advert_schedule_millis_wrap);
   RUN(advert_schedule_labels);
+  RUN(spam_filter_sos_never_hidden);
+  RUN(spam_filter_sos_never_hidden_direct);
+  RUN(spam_filter_sos_text);
+  RUN(spam_filter_off);
+  RUN(spam_filter_names);
+  RUN(spam_filter_blocks);
+  RUN(spam_filter_words);
+  RUN(spam_filter_repeats);
+  RUN(spam_filter_repeats_clock);
+  RUN(spam_filter_hidden_list);
+  RUN(spam_filter_lists);
+  RUN(spam_filter_saved_format);
+  RUN(spam_filter_bad_file);
+  RUN(spam_split_sender);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
