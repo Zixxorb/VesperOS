@@ -707,7 +707,7 @@ void UITask::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path
   // SF32: time from the mesh. Only nodes already in the contacts count: brand-new
   // identities cost nothing to make, so a stranger can't outvote them.
   if (_ui_prefs.mesh_time && !is_new && !rtc_clock.timeKnown()) {
-    uint32_t t = mesh_time.add(contact.id.pub_key, contact.last_advert_timestamp);
+    uint32_t t = mesh_time.add(contact.id.pub_key, contact.last_advert_timestamp, millis());
     if (t) {
       rtc_clock.setFromMesh(t);
       if (rtc_clock.timeFromMesh()) {

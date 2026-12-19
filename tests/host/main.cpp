@@ -41,6 +41,15 @@ int main() {
   RUN(mute_list_gone_channels);
   RUN(mute_list_full);
   RUN(mute_list_saved_format);
+  RUN(mesh_time_agreeing);
+  RUN(mesh_time_one_node_once);
+  RUN(mesh_time_disagreeing);
+  RUN(mesh_time_ageing);
+  RUN(mesh_time_full);
+  RUN(mesh_time_millis_wrap);
+  RUN(sun_times);
+  RUN(moon_phase);
+  RUN(moon_rise_to_set);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

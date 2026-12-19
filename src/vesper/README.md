@@ -27,6 +27,8 @@ add new files there).
 | `AdvertSchedule` | when the scheduled adverts are due (Settings > Auto advert; the board sends them) |
 | `SpamFilter` | what the spam filter hides (blocked senders, words, repeats) and never hides (an SOS, emergency channels, the SOS channel); its saved rules' format (the board reads and writes the file) |
 | `MuteList` | muted channels (Settings > Messages > Muted) and their saved list's format (the board reads and writes the file, and says which channels it has) |
+| `MeshTime` | the clock from contacts' adverts while it isn't known (3 agreeing, set behind; the board sets the clock) |
+| `SunMoon` | sunrise, sunset, the moon's place and phase (the board gives the location and the local date) |
 
 ## What moves, what stays (the finish line)
 
@@ -41,8 +43,8 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `adverts` | moved: `AdvertSchedule` (sending stays: board) |
 | `spam` | moved: `SpamFilter` (the file stays: board; `spam_menu`: screen) |
 | `mute` | moved: `MuteList` (the file and the board's channels stay: board) |
-| `meshtime` | moves: time from the mesh (setting the clock stays: board) |
-| `sun` | moves: sunrise, sunset, the moon |
+| `meshtime` | moved: `MeshTime` (setting the clock stays: board) |
+| `sun` | moved: `SunMoon` (the node's location and the test location stay: board) |
 | `activity` | moves: packets per hour (the graph stays: screen) |
 | `finds` | moves: today's finds and their file |
 | `battery` | moves: the battery history and its file (the graph stays: screen) |
