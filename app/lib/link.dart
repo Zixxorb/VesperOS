@@ -92,6 +92,11 @@ class LinkException implements Exception {
   String toString() => message;
 }
 
+// The board answered with an error frame: it got the command and said no (or doesn't know it).
+class BoardRefused extends LinkException {
+  BoardRefused(super.message);
+}
+
 class DeviceInfo {
   final int protocolVersion;
   final String firmwareVersion; // MeshCore's
@@ -309,7 +314,7 @@ class VesperLink {
         await writeFrame(Uint8List.fromList(frame));
         final r = await w.done.future;
         if (r.last[0] == respErr && !okErr) {
-          throw LinkException('The board refused the command (error ${r.last.length > 1 ? r.last[1] : '?'})');
+          throw BoardRefused('The board refused the command (error ${r.last.length > 1 ? r.last[1] : '?'})');
         }
         return r;
       } finally {

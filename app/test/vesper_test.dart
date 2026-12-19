@@ -1,6 +1,8 @@
 // The settings protocol against a fake board that answers as the firmware does
 // (src/companion_ui/ui_vesper_cli.inc), including option lists split over several replies.
 
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesper/link.dart';
 import 'package:vesper/session.dart';
@@ -123,8 +125,41 @@ void main() {
 
   test('an old board without the commands says so', () async {
     final v = Vesper(_OldBoard());
-    expect(v.info(), throwsA(isA<VesperException>()));
+    expect(v.info(), throwsA(isA<NoVesperException>()));
+    // a MeshCore from before the app's CLI command: an error frame
+    expect(Vesper(_RefusingBoard()).info(), throwsA(isA<NoVesperException>()));
   });
+
+  test('a board without Vesper: MeshCore\'s own settings, no error', () async {
+    final s = BoardSession(_PlainBoard(), 'Tracker');
+    await s.load();
+    expect([s.plain, s.error, s.info], [true, null, null]);
+    expect(s.settings, isEmpty);
+    expect(s.groups, meshGroups);
+    s.dispose();
+  });
+}
+
+class _RefusingBoard extends VesperLink {
+  _RefusingBoard() : super('older');
+  @override
+  Future<String> cli(String command) async => throw BoardRefused('The board refused the command (error 1)');
+}
+
+// MeshCore's own companion (a T1000-E, say): answers the app but not Vesper's commands
+class _PlainBoard extends VesperLink {
+  _PlainBoard() : super('plain') {
+    openForTest = true;
+  }
+  @override
+  Future<DeviceInfo> deviceQuery() async => DeviceInfo(9, 'v1.11.0', 'Seeed Tracker T1000-E');
+  @override
+  Future<SelfInfo> appStart() async => SelfInfo('Tracker', Uint8List(32));
+  @override
+  Future<String> cli(String command) async => 'Unknown command';
+  // (the chats and the battery: no board behind this one)
+  @override
+  Future<void> writeFrame(Uint8List frame) async => throw LinkException('fake');
 }
 
 class _OldBoard extends VesperLink {

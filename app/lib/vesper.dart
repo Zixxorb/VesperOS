@@ -64,6 +64,12 @@ class VesperException implements Exception {
   String toString() => message;
 }
 
+// The board has no Vesper commands: plain MeshCore (or a Vesper from before 1.5.0). The app then
+// shows MeshCore's own settings only.
+class NoVesperException extends VesperException {
+  NoVesperException() : super('This board runs MeshCore without Vesper.');
+}
+
 class Vesper {
   final VesperLink link;
   Vesper(this.link);
@@ -77,12 +83,14 @@ class Vesper {
   }
 
   Future<VesperInfo> info() async {
-    final r = (await link.cli('vesper info')).trim();
-    if (!r.startsWith('api=')) {
-      // MeshCore's own "Unknown command": a board without these commands
-      throw VesperException('This board\'s firmware has no Vesper app support yet '
-          '(Vesper 1.5.0 or later is needed).');
+    final String r;
+    try {
+      r = (await link.cli('vesper info')).trim();
+    } on BoardRefused {
+      throw NoVesperException(); // a MeshCore from before the app's CLI command
     }
+    // MeshCore's own "Unknown command": a board without these commands
+    if (!r.startsWith('api=')) throw NoVesperException();
     final kv = <String, String>{};
     for (final part in r.split(' ')) {
       final eq = part.indexOf('=');

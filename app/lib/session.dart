@@ -31,7 +31,8 @@ class BoardSession extends ChangeNotifier {
 
   DeviceInfo? device;
   SelfInfo? self;
-  VesperInfo? info;
+  VesperInfo? info; // null on a board without Vesper ([plain])
+  bool plain = false; // the board runs MeshCore without Vesper: MeshCore's own settings only
   Battery? battery;
   List<Setting>? settings;
   String? error; // loading failed (null while fine)
@@ -129,14 +130,17 @@ class BoardSession extends ChangeNotifier {
       try {
         await chats.start(self!, device);
       } catch (_) {}
-      info = await vesper.info();
+      final i = info = await _readInfo();
       try {
         battery = await link.battery();
       } catch (_) {}
-      if (settings == null) {
-        total = info!.count;
+      if (i == null) {
+        settings = [];
+      } else if (settings == null || settings!.isEmpty) {
+        // (empty: it was a board without Vesper until now)
+        total = i.count;
         notifyListeners();
-        settings = await vesper.loadSettings(info!.count, progress: (d, t) {
+        settings = await vesper.loadSettings(i.count, progress: (d, t) {
           done = d;
           notifyListeners();
         });
@@ -198,24 +202,40 @@ class BoardSession extends ChangeNotifier {
       try {
         await chats.start(self!, device);
       } catch (_) {}
-      final i = await vesper.info();
-      if (i.api > Vesper.supportedApi) {
+      final i = await _readInfo();
+      if (i != null && i.api > Vesper.supportedApi) {
         throw VesperException('This board\'s Vesper is newer than this app: update the app.');
       }
       info = i;
       try {
         battery = await link.battery();
       } catch (_) {}
-      total = i.count;
-      notifyListeners();
-      settings = await vesper.loadSettings(i.count, progress: (d, t) {
-        done = d;
+      if (i == null) {
+        settings = []; // (MeshCore's own settings only)
+      } else {
+        total = i.count;
         notifyListeners();
-      });
+        settings = await vesper.loadSettings(i.count, progress: (d, t) {
+          done = d;
+          notifyListeners();
+        });
+      }
     } catch (e) {
       error = '$e';
     }
     notifyListeners();
+  }
+
+  // Vesper's info, or null for a board running MeshCore without Vesper ([plain]).
+  Future<VesperInfo?> _readInfo() async {
+    try {
+      final i = await vesper.info();
+      plain = false;
+      return i;
+    } on NoVesperException {
+      plain = true;
+      return null;
+    }
   }
 
   // The board's own details again: name, radio, battery (the dashboard, coming back to it).

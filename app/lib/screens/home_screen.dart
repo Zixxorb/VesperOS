@@ -154,10 +154,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                if (_s.info != null)
+                if (_s.info != null || _s.plain)
                   Text(
-                    'Vesper ${_s.info!.version} · ${_s.info!.board}'
-                    '${_s.device != null && _s.device!.firmwareVersion.isNotEmpty ? ' · MeshCore ${_s.device!.firmwareVersion}' : ''}',
+                    _runs,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
@@ -167,6 +166,16 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       },
     );
+  }
+
+  // What the board runs, under the tiles: Vesper and MeshCore, or (a board without Vesper) MeshCore
+  // and the board's maker and model.
+  String get _runs {
+    final d = _s.device;
+    final mesh = d != null && d.firmwareVersion.isNotEmpty ? 'MeshCore ${d.firmwareVersion}' : null;
+    final i = _s.info;
+    if (i != null) return ['Vesper ${i.version}', i.board, ?mesh].join(' · ');
+    return [mesh ?? 'MeshCore', if (d != null && d.manufacturer.isNotEmpty) d.manufacturer].join(' · ');
   }
 
   // What's being read from the board, under the title: the chats (contacts, channels, messages),
