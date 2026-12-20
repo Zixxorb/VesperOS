@@ -10,11 +10,7 @@
 static_assert(ECHO_HASH_SIZE == MAX_HASH_SIZE, "a followed message is known by its packet hash");
 static_assert(ECHO_MAX_BYTES == MAX_TRANS_UNIT, "a followed message's bytes: a whole packet");
 
-#ifdef VESPER_TDECK
-static constexpr int ECHO_TAGS = 3;  // ECHO_TAG_BOT, + the T-Deck's messages (ECHO_TAG_MSG: ui_messages.inc)
-#else
-static constexpr int ECHO_TAGS = 2;  // ECHO_TAG_BOT
-#endif
+static constexpr int ECHO_TAGS = 3;  // ECHO_TAG_BOT, + our messages (ECHO_TAG_MSG: ui_messages.inc; the SF32: the phone's, 2026-12-20)
 static_assert(ECHO_TAGS <= ECHO_TAGS_MAX, "HeardRepeats keeps this many results");
 
 static uint32_t echoAirtime(int len) { return radio_driver.getEstAirtimeFor(len); }
@@ -31,7 +27,8 @@ class EchoTracker {
 
 public:
   // the next channel message sent is this one (the bot's reply)
-  void tagNext(uint8_t tag) { _r.tagNext(tag); }
+  void tagNext(uint8_t tag) { _r.tagNext(tag, millis()); }
+  void untag(uint8_t tag) { _r.untag(tag); }  // (that one didn't go)
   bool takeResult(uint8_t tag, uint8_t& echoes, uint8_t& tries) { return _r.takeResult(tag, echoes, tries); }
   uint32_t resentCount() const { return _r.resentCount(); }
 

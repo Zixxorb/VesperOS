@@ -179,7 +179,7 @@ TEST(msg_store_find_and_evict) {
   ConvCache* k3 = st.loadCache(2);
   CHECK(k3 && k3->loaded);
   CHECK_EQ(k3->n, 0);
-  CHECK_EQ(h.opens, opens);
+  CHECK_EQ(h.opens, opens + 1);  // (its file looked for once after boot: check)
   // ties: the lowest slot
   for (int i = 0; i < CONV_MAX; i++) st.convs()[i].last_ts = 7;
   key6(kn, 210);
@@ -201,7 +201,7 @@ TEST(msg_store_append_and_cache) {
   MessageStore::path(st.convs()[ci], p, sizeof(p));
   int opens = h.opens;
   CHECK_EQ(st.append(ci, textRec(100, "first @[Bob] here", 1)), 0);
-  CHECK_EQ(h.opens, opens + 1);  // one open ("a")
+  CHECK_EQ(h.opens, opens + 2);  // its file looked for (check: none), then "w" (the first)
   CHECK_EQ(h.records(p), 1);
   CHECK_EQ(st.convs()[ci].count, 1);
   CHECK_EQ(st.convs()[ci].last_ts, 100);
@@ -267,7 +267,7 @@ TEST(msg_store_append_and_cache) {
   opens = h.opens;
   ConvCache* ke = st.loadCache(ce);
   CHECK(ke && ke->loaded && ke->n == 0);
-  CHECK_EQ(h.opens, opens);
+  CHECK_EQ(h.opens, opens + 1);  // (check)
   // no file: nothing (first and n set)
   st.convs()[ce].count = 25;
   ke->loaded = false;
@@ -514,6 +514,170 @@ TEST(msg_store_save) {
   none.changed();
   none.save();  // (no index: nothing)
   CHECK(none.dirty());
+}
+
+// the conversation on screen (hold) is never the one given up, even when it's the least recent
+// (2026-12-20: a message typed there could go to the newcomer that took its slot)
+TEST(msg_store_hold) {
+  MemHost h;
+  MessageStore st(&h);
+  uint8_t k[6];
+  for (int i = 0; i < CONV_MAX; i++) {
+    key6(k, (uint8_t)(10 + i));
+    int ci = st.find(false, k, "x", true);
+    st.convs()[ci].last_ts = 1000 + i;
+  }
+  key6(k, 10);
+  int open = st.find(false, k, "x", false);
+  st.convs()[open].last_ts = 5;  // (opened, nothing new in it: the least recent)
+  st.hold(open);
+  CHECK_EQ(st.held(), open);
+  key6(k, 99);
+  int n = st.find(false, k, "Eve", true);
+  CHECK(n != open);
+  CHECK_EQ(st.convs()[n].last_ts, 0u);
+  key6(k, 11);
+  CHECK_EQ(st.find(false, k, "x", false), -1);  // (the next least recent went: 1001)
+  key6(k, 10);
+  CHECK_EQ(st.find(false, k, "x", false), open);
+  // held at the last slot, all tied: the first other one goes
+  for (int i = 0; i < CONV_MAX; i++) st.convs()[i].last_ts = 7;
+  st.hold(0);
+  key6(k, 120);
+  CHECK_EQ(st.find(false, k, "y", true), 1);
+  st.hold(-1);
+  for (int i = 0; i < CONV_MAX; i++) st.convs()[i].last_ts = 7;
+  key6(k, 121);
+  CHECK_EQ(st.find(false, k, "z", true), 0);
+}
+
+// the file is the truth: a conversation's count is read from its file the first time it's used
+// after boot, so a restart before the index was saved numbers new records right (2026-12-20)
+TEST(msg_store_file_is_truth) {
+  MemHost h;
+  uint8_t k[6];
+  key6(k, 1);
+  char p[24];
+  {
+    MessageStore st(&h);
+    int ci = st.find(false, k, "Ann", true);
+    MessageStore::path(st.convs()[ci], p, sizeof(p));
+    for (int i = 0; i < 3; i++) st.append(ci, textRec(100 + i, "a"));
+    st.save();  // (the index: 3)
+    for (int i = 3; i < 5; i++) st.append(ci, textRec(100 + i, "a"));  // (then a restart: not saved)
+  }
+  CHECK_EQ(h.records(p), 5);
+  {
+    MessageStore st(&h);
+    st.load();
+    int ci = st.find(false, k, "Ann", false);
+    CHECK_EQ(st.convs()[ci].count, 3);  // (the index, behind)
+    CHECK(!st.dirty());
+    ConvRec r0;
+    CHECK(st.read(ci, 4, r0));  // (first looked at: the file's 5, and the index to be saved)
+    CHECK_EQ(st.convs()[ci].count, 5);
+    CHECK(st.dirty());
+    ConvRec m = textRec(200, "mine", 1);
+    m.status = MS_SENDING;
+    int recno = st.append(ci, m);
+    CHECK_EQ(recno, 5);
+    CHECK_EQ(st.convs()[ci].count, 6);
+    CHECK(st.dirty());
+    ConvRec r;
+    CHECK(st.read(ci, 5, r));
+    CHECK_EQ(r.ts, 200u);
+    r.status = MS_DELIVERED;
+    st.write(ci, recno, r);
+    CHECK_EQ(h.rec(p, 5).status, MS_DELIVERED);
+    CHECK_EQ(h.rec(p, 3).status, MS_IN);  // (not an older one's)
+    CHECK_EQ(h.rec(p, 4).ts, 104u);
+    ConvCache* kc = st.loadCache(ci);
+    CHECK(kc && kc->n == 6 && kc->r[5].ts == 200u);
+    st.save();
+  }
+  // ahead of the file (a trim, then a restart before the index was saved): trims again
+  {
+    MessageStore st(&h);
+    st.load();
+    int ci = st.find(false, k, "Ann", false);
+    st.convs()[ci].count = 121;
+    int opens = h.opens;
+    ConvRec r;
+    CHECK(!st.read(ci, 6, r));
+    CHECK_EQ(st.convs()[ci].count, 6);
+    CHECK(h.opens > opens);
+    for (int i = 0; i < 130; i++) st.append(ci, textRec(1000 + i, "b"));
+    CHECK(h.records(p) <= CONV_TRIM_AT);
+    CHECK_EQ(h.records(p), st.convs()[ci].count);
+    CHECK_EQ(h.rec(p, h.records(p) - 1).ts, 1129u);
+  }
+  // a half-written record at the end (a power cut): not counted, written over by the next
+  {
+    std::vector<uint8_t>& f = h.files[p];
+    int whole = (int)(f.size() / sizeof(ConvRec));
+    f.resize(f.size() + 98, 0x55);
+    MessageStore st(&h);
+    st.load();
+    int ci = st.find(false, k, "Ann", false);
+    st.convs()[ci].count = (uint16_t)(whole + 1);
+    CHECK_EQ(st.append(ci, textRec(5000, "c")), whole);
+    CHECK_EQ(f.size(), (size_t)(whole + 1) * sizeof(ConvRec));
+    CHECK_EQ(h.rec(p, whole).ts, 5000u);
+  }
+  // a lost index: a conversation made again finds its file's messages
+  {
+    h.files.erase(MSG_INDEX);
+    MessageStore st(&h);
+    int ci = st.find(false, k, "Ann", true);
+    ConvCache* kc = st.loadCache(ci);
+    CHECK(kc != nullptr);
+    CHECK(st.convs()[ci].count > 100);
+    CHECK_EQ(kc->r[kc->n - 1].ts, 5000u);
+    st.save();
+  }
+  // a write that comes up short (a full disk): not counted
+  {
+    MessageStore st(&h);
+    st.load();
+    int ci = st.find(false, k, "Ann", false);
+    ConvRec r;
+    st.read(ci, 0, r);  // (checked)
+    int c0 = st.convs()[ci].count;
+    h.short_write = 0;
+    CHECK_EQ(st.append(ci, textRec(6000, "d")), -1);
+    CHECK_EQ(st.convs()[ci].count, c0);
+    CHECK_EQ(st.append(ci, textRec(6001, "e")), c0);  // (written over the half)
+    CHECK_EQ(h.rec(p, c0).ts, 6001u);
+  }
+  // no file and no index entry's count: a new conversation starts its file with "w"
+  {
+    MessageStore st(&h);
+    uint8_t k2[6];
+    key6(k2, 50);
+    int ci = st.find(true, k2, "#new", true);
+    char p2[24];
+    MessageStore::path(st.convs()[ci], p2, sizeof(p2));
+    h.files[p2] = std::vector<uint8_t>(50, 0x77);  // (junk shorter than a record)
+    CHECK_EQ(st.append(ci, textRec(7, "f")), 0);
+    CHECK_EQ(h.records(p2), 1);
+    CHECK_EQ(h.files[p2].size(), sizeof(ConvRec));
+  }
+}
+
+// a damaged index: every title and preview ends inside its own place (2026-12-20)
+TEST(msg_store_damaged_index) {
+  MemHost h;
+  std::vector<uint8_t> idx(sizeof(Conv) * CONV_MAX, 0x41);
+  for (int i = 0; i < CONV_MAX; i++) { idx[i * sizeof(Conv)] = 1; idx[i * sizeof(Conv) + 1] = (uint8_t)(i & 1); }
+  h.files[MSG_INDEX] = idx;
+  MessageStore st(&h);
+  st.load();
+  for (int i = 0; i < CONV_MAX; i++) {
+    CHECK(strlen(st.convs()[i].title) < sizeof(st.convs()[i].title));
+    CHECK(strlen(st.convs()[i].last) < sizeof(st.convs()[i].last));
+    char t[64];
+    snprintf(t, sizeof(t), "%s", st.convs()[i].title);  // (as the screens do: ASan watches)
+  }
 }
 
 TEST(msg_store_preload) {

@@ -635,12 +635,12 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 }
 
 void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) {
+  ChannelDetails sos;  // Settings > SOS's channel (0xFF: #emergency, caught by its name): never hidden, no bot
+  bool sos_chan = _ui_prefs.sos_chan != 0xFF && the_mesh.getChannel(_ui_prefs.sos_chan, sos) &&
+                  memcmp(sos.channel.secret, channel_details.channel.secret, 16) == 0;
   {  // Settings > Spam filter: hidden (listed there; no sound, banner, conversation or bot reply)
     char who[SPAM_LEN];
     const char* body = spamSplitSender(text, who, sizeof(who));  // "<sender>: <message>"
-    ChannelDetails sos;  // Settings > SOS's channel (0xFF: #emergency, caught by its name): never hidden
-    bool sos_chan = _ui_prefs.sos_chan != 0xFF && the_mesh.getChannel(_ui_prefs.sos_chan, sos) &&
-                    memcmp(sos.channel.secret, channel_details.channel.secret, 16) == 0;
     if (spam_filter.checkChannel(channel_details.channel.secret, channel_details.name, who, body, rtc_clock.getCurrentTime(), sos_chan)) return;
   }
   // hops, as the preview shows them (path_len's top bits are the path-hash size: on a 2-byte-hash
@@ -662,7 +662,7 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
     ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, channel_details.name, text, true);
     showNewMessage(false);  // SF32: channel
   }
-  botCheck(pkt, NULL, &channel_details, text);  // SF32
+  botCheck(pkt, NULL, &channel_details, text, sos_chan);  // SF32
   if (pkt->isRouteFlood()) {  // SF32: a channel message carries its sender's hash size: if the name is a contact's, note it
     const char* sep = strstr(text, ": ");
     char name[32];
@@ -778,6 +778,7 @@ void UITask::setCurrScreen(UIScreen* c) {
   hardware-agnostic pre-shutdown activity should be done here
 */
 void UITask::shutdown(bool restart){
+  if (msg_store.dirty()) msg_store.save();  // the history's index: unread counts, the list's order
   batt_history.save();  // SF32
   sdShutdown();         // SF32: the card's logs written, the card let go (ui_sdcard.inc)
   pet.save();

@@ -12,6 +12,7 @@ bool UITask::vsShown(int id) const {  // on this board
   switch (id) {
 #ifdef VESPER_TDECK  // (no AMOLED, one screen direction, no motion sensor, a fixed charger)
     case VS_AOD: case VS_ROTATION: case VS_LIFT_WAKE: case VS_FLIP_QUIET: case VS_CHG_LIMIT: return false;
+    case VS_TILT_LIGHT: return false;  // (its menu hides it too: no motion sensor; 2026-12-20)
 #endif
     case VS_SLEEP: return board.sleepSupported();
     default: return true;

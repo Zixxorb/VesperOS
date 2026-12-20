@@ -208,7 +208,7 @@ TEST(heard_repeats_resend_pool_full) {
   CHECK_EQ(g_asked, 6);
   // bytes that don't decode: given up, not counted
   Msg c(3);
-  r.tagNext(ECHO_TAG_BOT);
+  r.tagNext(ECHO_TAG_BOT, 50000);
   r.onSent(c.hash, 0, c.bytes, c.len, 50000);
   g_answer = HeardRepeats::BAD_BYTES;
   r.loop(50000 + c.wait(), 1, airtime, resend);
@@ -347,6 +347,7 @@ TEST(heard_repeats_tags) {
   r.loop(200 + b.wait(), 0, airtime, resend);
   r.tagNext(2);
   CHECK(r.takeResult(1, echoes, tries));
+  r.untag(2);  // (it never went)
   // a resend going out doesn't take the tag: the next new message does
   r.tagNext(1);
   r.onSent(b.hash, 0, b.bytes, b.len, 300);
@@ -386,6 +387,82 @@ TEST(heard_repeats_tags) {
   r.onHeard(e.hash, 1, 502 + e.wait());
   CHECK(r.takeResult(1, echoes, tries));
   CHECK_EQ(echoes, 1);
+}
+
+// tags wait in a line (2026-12-20): a bot reply and our message queued back to back each get their
+// own count; one that didn't go is taken out; one that never went out in 30 s is dropped
+TEST(heard_repeats_tag_line) {
+  reset();
+  uint8_t echoes = 0, tries = 0;
+  Msg a(1), b(2), c(3), d(4), e(5), f(6);
+  {
+    HeardRepeats r(3);
+    r.tagNext(1, 100);  // the bot's reply queued
+    r.tagNext(2, 101);  // then the phone's message, before the reply went out
+    r.onSent(a.hash, 0, a.bytes, a.len, 900);  // the reply goes out first
+    r.onHeard(a.hash, 1, 950);
+    r.onSent(b.hash, 0, b.bytes, b.len, 1000);  // then the message
+    r.onHeard(b.hash, 1, 1050);
+    r.onHeard(b.hash, 2, 1060);
+    r.loop(1000 + b.wait(), 0, airtime, resend);
+    CHECK(r.takeResult(1, echoes, tries));
+    CHECK_EQ(echoes, 1);
+    CHECK(r.takeResult(2, echoes, tries));
+    CHECK_EQ(echoes, 2);
+    r.onSent(c.hash, 0, c.bytes, c.len, 5000);  // (the line's empty: untagged)
+    r.loop(5000 + c.wait(), 0, airtime, resend);
+    CHECK(!r.takeResult(1, echoes, tries));
+    CHECK(!r.takeResult(2, echoes, tries));
+  }
+  {  // one that didn't go: out of the line, the next keeps its own
+    HeardRepeats r(3);
+    r.tagNext(2, 100);
+    r.tagNext(1, 100);
+    r.untag(2);
+    r.untag(7);  // (none: nothing)
+    r.onSent(a.hash, 0, a.bytes, a.len, 200);
+    r.loop(200 + a.wait(), 0, airtime, resend);
+    CHECK(r.takeResult(1, echoes, tries));
+    CHECK(!r.takeResult(2, echoes, tries));
+    // the newest of two the same taken out
+    r.tagNext(1, 300);
+    r.tagNext(2, 301);
+    r.tagNext(1, 302);
+    r.untag(1);
+    r.onSent(b.hash, 0, b.bytes, b.len, 400);  // (1's)
+    r.onHeard(b.hash, 1, 410);
+    r.onSent(c.hash, 0, c.bytes, c.len, 401);  // (2's)
+    r.onSent(d.hash, 0, d.bytes, d.len, 402);
+    r.loop(402 + d.wait(), 0, airtime, resend);
+    CHECK(r.takeResult(1, echoes, tries));
+    CHECK_EQ(echoes, 1);
+    CHECK(r.takeResult(2, echoes, tries));
+    CHECK_EQ(echoes, 0);
+  }
+  {  // never went out in 30 s: dropped (the next of ours isn't it)
+    HeardRepeats r(3);
+    r.tagNext(1, 1000);
+    r.onSent(a.hash, 0, a.bytes, a.len, 1000 + ECHO_TAG_WAIT_MS + 1);
+    r.loop(1000 + ECHO_TAG_WAIT_MS + 1 + a.wait(), 0, airtime, resend);
+    CHECK(!r.takeResult(1, echoes, tries));
+    r.tagNext(1, 0xFFFFF000u);  // (at 30 s exactly, across millis() wrapping: still its)
+    r.onSent(b.hash, 0, b.bytes, b.len, 0xFFFFF000u + ECHO_TAG_WAIT_MS);
+    r.loop(0xFFFFF000u + ECHO_TAG_WAIT_MS + b.wait(), 0, airtime, resend);
+    CHECK(r.takeResult(1, echoes, tries));
+  }
+  {  // full: the oldest goes; 0: none wait
+    HeardRepeats r(3);
+    r.tagNext(2, 10);
+    for (int i = 0; i < ECHO_TAG_QUEUE; i++) r.tagNext(1, 10);
+    r.onSent(e.hash, 0, e.bytes, e.len, 20);
+    r.loop(20 + e.wait(), 0, airtime, resend);
+    CHECK(r.takeResult(1, echoes, tries));
+    CHECK(!r.takeResult(2, echoes, tries));
+    r.tagNext(0);
+    r.onSent(f.hash, 0, f.bytes, f.len, 30);
+    r.loop(30 + f.wait(), 0, airtime, resend);
+    CHECK(!r.takeResult(1, echoes, tries));
+  }
 }
 
 TEST(heard_repeats_counts_capped) {

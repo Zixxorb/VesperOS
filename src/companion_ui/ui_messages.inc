@@ -131,7 +131,7 @@ public:
     return _cd.name;
   }
   void echoFollow() override { echo_tracker.tagNext(ECHO_TAG_MSG); }  // the repeats heard (ui_echo.inc)
-  void echoCancel() override { echo_tracker.tagNext(0); }
+  void echoCancel() override { echo_tracker.untag(ECHO_TAG_MSG); }
   bool echoResult(uint8_t& heard) override { uint8_t tries; return echo_tracker.takeResult(ECHO_TAG_MSG, heard, tries); }
 };
 static MsgWaitsHost msg_waits_host;
@@ -148,6 +148,8 @@ class ConversationScreen : public UIScreen {
   int _ci = -1;
 #ifdef VESPER_TDECK
   char _buf[CONV_TEXT] = "";   // what's being typed
+  uint8_t _key[6] = {};        // the conversation opened (its contact's or channel's key): same()
+  bool _chan = false;
 #endif
   int _scroll = 0;             // lines up from the newest
   // the history, wrapped into lines (rebuilt when it changes)
@@ -301,12 +303,19 @@ public:
 #endif
     }
     _ci = ci; _shown = SHOWN_FIRST; _dirty = true;
+    msg_store.hold(ci);  // (never given up for a newcomer while it's here)
+#ifdef VESPER_TDECK
+    const Conv* cv = msg_store.convs();
+    if (cv && ci >= 0) { memcpy(_key, cv[ci].key, 6); _chan = cv[ci].chan; }
+#endif
   }
   int conv() const { return _ci; }
   void changed() { _dirty = true; }
 #ifdef VESPER_TDECK
   const char* text() const { return _buf; }
   void clearText() { _buf[0] = 0; }
+  // still the conversation it opened (its contact or channel): checked before a send
+  bool same(const Conv& c) const { return c.used && c.chan == _chan && memcmp(c.key, _key, 6) == 0; }
 
   void onChar(char c) {
     size_t n = strlen(_buf);
@@ -552,6 +561,7 @@ void UITask::msgSend() {
   ConversationScreen* cs = (ConversationScreen*)conv_screen;
   int ci = cs ? cs->conv() : -1;
   if (ci < 0 || !msg_store.convs()[ci].used || !cs->text()[0]) return;
+  if (!cs->same(msg_store.convs()[ci])) { showAlert("Conversation changed: not sent", 1500); return; }  // (the text kept)
   ConvRec r = MessageWaits::sending(rtc_clock.getCurrentTimeUnique(), cs->text());
   bool ok = false;
   if (msg_store.convs()[ci].chan) {
@@ -559,7 +569,7 @@ void UITask::msgSend() {
     if (convChannel(ci, cd)) {
       echo_tracker.tagNext(ECHO_TAG_MSG);  // the repeats heard (ui_echo.inc)
       ok = the_mesh.sendGroupMessage(r.ts, cd.channel, the_mesh.getNodeName(), r.text, strlen(r.text));
-      if (!ok) echo_tracker.tagNext(0);
+      if (!ok) echo_tracker.untag(ECHO_TAG_MSG);
     }
     msg_waits.channelSent(ci, r, ok);
   } else {

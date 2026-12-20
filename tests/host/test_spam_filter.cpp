@@ -1,6 +1,8 @@
 // src/vesper/SpamFilter: what the spam filter hides, what it never hides (an SOS, an emergency
 // channel, the SOS channel), its lists, the hidden list, and the saved rules' byte format.
 #include "check.h"
+
+#include <ctype.h>
 #include "SpamFilter.h"
 
 #include <stdlib.h>
@@ -137,6 +139,53 @@ TEST(spam_filter_names) {
   CHECK(!spamNameMatch("Bob", "Bobby"));
   CHECK(!spamNameMatch("Bob", "Bo"));
   CHECK(!spamNameMatch("", "Bob"));
+  CHECK(spamNameMatch("", ""));
+  CHECK(spamNameMatch("*a", "aaa"));
+  CHECK(spamNameMatch("a*a", "aa"));
+  CHECK(!spamNameMatch("a*a", "a"));
+  CHECK(spamNameMatch("*ab*", "xaab"));
+  CHECK(spamNameMatch("b*", "B"));
+}
+
+// the matcher before 2026-12-20 (it tried every split at every '*'): the new one must agree
+static bool oldNameMatch(const char* pat, const char* s) {
+  if (*pat == 0) return *s == 0;
+  if (*pat == '*') {
+    while (*pat == '*') pat++;
+    if (*pat == 0) return true;
+    for (; *s; s++) if (oldNameMatch(pat, s)) return true;
+    return false;
+  }
+  return *s && tolower((unsigned char)*pat) == tolower((unsigned char)*s) && oldNameMatch(pat + 1, s + 1);
+}
+
+TEST(spam_filter_names_same_answers) {
+  uint32_t x = 12345;
+  auto rnd = [&x]() { x = x * 1103515245u + 12345u; return (x >> 16) & 0x7FFF; };
+  const char letters[] = "aAbB*x*";  // (few letters: many near misses)
+  int agree = 0, matched = 0;
+  for (int t = 0; t < 400000; t++) {
+    char pat[12], name[16];
+    int pn = rnd() % 11, nn = rnd() % 15;
+    for (int i = 0; i < pn; i++) pat[i] = letters[rnd() % 7];
+    pat[pn] = 0;
+    for (int i = 0; i < nn; i++) name[i] = letters[rnd() % 6];  // (a name can hold a '*' too)
+    name[nn] = 0;
+    bool o = oldNameMatch(pat, name), n = spamNameMatch(pat, name);
+    if (o == n) agree++;
+    else if (agree >= 0) { CHECK_EQ((int)n, (int)o); CHECK_STR(pat, "(agrees)"); CHECK_STR(name, "(agrees)"); agree = -1000000000; }
+    if (o) matched++;
+  }
+  CHECK_EQ(agree, 400000);
+  CHECK(matched > 20000);  // (both answers well covered)
+  // a rule that took seconds before: at once now, the same answer
+  char name[32];
+  memset(name, 'a', 31);
+  name[31] = 0;
+  CHECK(!spamNameMatch("*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b", name));
+  CHECK(spamNameMatch("*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a", name));
+  name[30] = 'b';
+  CHECK(spamNameMatch("*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b", name));
 }
 
 TEST(spam_filter_blocks) {

@@ -30,7 +30,7 @@ static void hex(uint8_t* out, const char* s) {
   for (int i = 0; s[2 * i]; i++) { char b[3] = {s[2 * i], s[2 * i + 1], 0}; out[i] = (uint8_t)strtoul(b, NULL, 16); }
 }
 // a saved pet with these needs (and a right check)
-static void petFile(uint8_t fed, uint8_t curious, uint8_t rested, uint8_t happy, uint32_t rtc, uint32_t day_ms = 5001) {
+static void petFile(uint8_t fed, uint8_t curious, uint8_t rested, uint8_t happy, uint32_t rtc, uint32_t day = 0) {
   PetSave s = {};
   s.magic = PET_MAGIC;
   s.size = sizeof(s);
@@ -38,7 +38,7 @@ static void petFile(uint8_t fed, uint8_t curious, uint8_t rested, uint8_t happy,
   s.seed = 0x01020304;
   s.rtc = rtc;
   s.born = 1690000000;
-  s.day_ms = day_ms;
+  s.day = day;
   s.sum = Pet::check(s);
   memcpy(g_pet, &s, sizeof(s));
   g_pet_len = sizeof(s);
@@ -66,12 +66,12 @@ TEST(pet_hatch) {
   NEEDS(p, 70, 60, 80, 70);
   CHECK_EQ(p.seed(), 0x9d1324e7u);  // FNV-1a of the key (tools/consts.py)
   CHECK_EQ(p.stats().born, 0);      // (the time isn't known)
-  CHECK_EQ(p.stats().day_ms, 5001);
+  CHECK_EQ(p.stats().day, 0u);  // (no day known)
   CHECK_EQ(g_pet_saves, 0);  // (saved when asked)
   p.save();
   CHECK_EQ(g_pet_saves, 1);
   uint8_t want[36];
-  hex(want, "504554312400463c50460000e724139d00000000000000000000000089130000c2acd37e");
+  hex(want, "504554322400463c50460000e724139d000000000000000000000000000000006fa52963");
   CHECK_EQ(g_pet_len, 36);
   CHECK(memcmp(g_pet, want, 36) == 0);
   p.save();  // nothing changed
@@ -85,7 +85,7 @@ TEST(pet_hatch) {
   g_clock = 1700003600;
   q.update(5000, true, 1);  // (a bite: changed)
   q.save();
-  hex(want, "504554312400493c50460000e724139d10ff536500f153650300000089130000589d49d3");
+  hex(want, "504554322400493c50460000e724139d10ff536500f153650300000000000000ed62ed84");
   CHECK(memcmp(g_pet, want, 36) == 0);
   // a key with an FNV-1a of 0: its seed is 1, never 0
   hex(g_key, "f30f6593f20fda0d967c2917cdf2450bb471ce53c11f1e7fb2c3112839fd848d");
@@ -107,10 +107,12 @@ TEST(pet_saved_format) {
   CHECK_EQ(offsetof(PetSave, day_fed), 24);
   CHECK_EQ(offsetof(PetSave, day_cur), 25);
   CHECK_EQ(offsetof(PetSave, pad), 26);
-  CHECK_EQ(offsetof(PetSave, day_ms), 28);
+  CHECK_EQ(offsetof(PetSave, day), 28);
   CHECK_EQ(offsetof(PetSave, sum), 32);
-  CHECK_EQ(PET_MAGIC, 0x31544550);  // "PET1"
-  // a file from before (its gap bytes not 0: they're in the check, and kept as they are)
+  CHECK_EQ(PET_MAGIC, 0x32544550);     // "PET2"
+  CHECK_EQ(PET_MAGIC_V1, 0x31544550);  // "PET1"
+  // a PET1 file from before (its gap bytes not 0: they're in the check, and kept as they are; its
+  // day, uptime then: not known now, saved as PET2)
   uint8_t f[36];
   hex(f, "50455431240032281e2d1234e724139d00f15365805abb64000000008913000071971874");
   PetSave s;
@@ -129,7 +131,9 @@ TEST(pet_saved_format) {
   p.treat(0, 0);  // (changed, by nothing)
   p.save();
   CHECK_EQ(g_pet_saves, 1);
-  CHECK(memcmp(g_pet, f, 36) == 0);  // the same bytes back
+  uint8_t f2[36];
+  hex(f2, "50455432240032281e2d1234e724139d00f15365805abb640000000000000000ac97c263");
+  CHECK(memcmp(g_pet, f2, 36) == 0);  // the same bytes back, as PET2 (day 0)
 }
 
 TEST(pet_bad_files) {
@@ -139,7 +143,7 @@ TEST(pet_bad_files) {
     petFile(50, 40, 30, 45, 0);
     PetSave* s = (PetSave*)g_pet;
     if (bad == 0) s->magic ^= 1;
-    if (bad == 6) { s->magic = 0x32544550; s->sum = Pet::check(*s); }  // ("PET2": its check right)
+    if (bad == 6) { s->magic = 0x33544550; s->sum = Pet::check(*s); }  // ("PET3": its check right)
     if (bad == 1) { s->size = 35; s->sum = Pet::check(*s); }
     if (bad == 2) s->sum ^= 0x100;
     if (bad == 3) g_pet_len = 35;
@@ -323,8 +327,7 @@ TEST(pet_feeding) {
   for (int i = 0; i < 256; i++) r.onAdvert(false);  // (the count stops at 250: it doesn't wrap to 0)
   r.update(1000, true, 0);
   CHECK_EQ(r.stats().day_cur, 60);
-  // (a quirk kept: today starts at now | 1, so an update in the same even millisecond as a day's
-  // start sees it 1 ms ahead, a whole day's wrap: the caps start over once more)
+  // the same even millisecond again: no new day (2026-12-20: it started at now | 1, so it was one)
   {
     noPetFile();
     Pet e = newPet();
@@ -333,22 +336,99 @@ TEST(pet_feeding) {
     e.update(1000, true, 0);
     CHECK_EQ(e.stats().day_cur, 17);
     e.update(1000, true, 0);
-    CHECK_EQ(e.stats().day_cur, 0);
+    CHECK_EQ(e.stats().day_cur, 17);
   }
-  // the day's caps: every 24 h of uptime (from when it started: 1001)
-  CHECK_EQ(r.stats().day_ms, 1001);
-  r.update(1001 + 86400000, true, 0);
+  // the time never known (no day): every 24 h of running time, from when it started (1000)
+  CHECK_EQ(r.stats().day, 0u);
+  r.update(1000 + 86400000, true, 0);
   CHECK_EQ(r.stats().day_cur, 60);
-  r.update(1001 + 86400001, true, 0);  // past it: a new day
+  r.update(1000 + 86400001, true, 0);  // past it: a new day
   CHECK_EQ(r.stats().day_cur, 0);
-  CHECK_EQ(r.stats().day_ms, (1001 + 86400001) | 1);
   r.onAdvert(true);
-  r.update(1001 + 86400001, true, 0);
+  r.update(1000 + 86400001, true, 0);
   CHECK_EQ(r.stats().day_cur, 17);
-  // a new day starts at an odd time (never 0)
-  const uint32_t x = 172801006;
-  r.update(x, true, 0);
-  CHECK_EQ(r.stats().day_ms, x + 1);
+  r.update(1000 + 86400001 + 86400000, true, 0);
+  CHECK_EQ(r.stats().day_cur, 17);
+  r.update(1000 + 86400001 + 86400001, true, 0);
+  CHECK_EQ(r.stats().day_cur, 0);
+}
+
+// the day's caps from the local day (2026-12-20): they start over at local midnight, never at a
+// reboot; a day not known yet is taken as today's, the caps kept
+static uint32_t g_day = 0x80000000u;
+static uint32_t dayNow() { return g_day; }
+TEST(pet_local_day) {
+  noPetFile();
+  makeKey(g_key, 21);
+  g_clock = 1700000000;
+  g_day = 20000;
+  Pet p(petRd, petWr, clockNow, keyNow, dayNow);
+  p.update(1000, true, 0);
+  CHECK_EQ(p.stats().day, 20000u);
+  p.update(1000, true, 30);
+  CHECK_EQ(p.stats().day_fed, 70);  // (capped)
+  p.update(1000 + 100000000u, true, 30);  // more than 24 h running, the same day: kept
+  CHECK_EQ(p.stats().day_fed, 70);
+  g_day = 20001;  // midnight
+  p.update(1000 + 100000001u, true, 30);
+  CHECK_EQ(p.stats().day_fed, 0);
+  CHECK_EQ(p.stats().day, 20001u);
+  p.update(1000 + 100000001u, true, 40);
+  CHECK_EQ(p.stats().day_fed, 30);
+  p.save();
+  // a reboot (uptime from 0 again), the same day: kept
+  Pet q(petRd, petWr, clockNow, keyNow, dayNow);
+  q.update(5000, true, 0);
+  CHECK_EQ(q.stats().day_fed, 30);
+  CHECK_EQ(q.stats().day, 20001u);
+  // a reboot with the time not known yet: kept, even past 24 h... of nothing; then known: the same day
+  g_day = 0x80000000u;
+  Pet r(petRd, petWr, clockNow, keyNow, dayNow);
+  r.update(5000, true, 0);
+  CHECK_EQ(r.stats().day_fed, 30);
+  r.update(6000, true, 0);
+  CHECK_EQ(r.stats().day_fed, 30);
+  g_day = 20001;
+  r.update(7000, true, 0);
+  CHECK_EQ(r.stats().day_fed, 30);
+  // known after a power cycle that crossed midnight: a new day
+  g_day = 20003;
+  r.update(8000, true, 0);
+  CHECK_EQ(r.stats().day_fed, 0);
+  CHECK_EQ(r.stats().day, 20003u);
+  // the clock set back a day: that day taken, the caps kept
+  r.update(8000, true, 10);
+  CHECK_EQ(r.stats().day_fed, 30);
+  g_day = 20002;
+  r.update(9000, true, 10);
+  CHECK_EQ(r.stats().day_fed, 30);
+  CHECK_EQ(r.stats().day, 20002u);
+  // an older file (PET1, its day uptime) or a hatch while the time isn't known: day 0, taken as today's
+  petFile(50, 40, 30, 45, 0, 0);
+  ((PetSave*)g_pet)->magic = PET_MAGIC_V1;
+  ((PetSave*)g_pet)->day = 123456789;  // (an uptime)
+  ((PetSave*)g_pet)->day_fed = 66;
+  ((PetSave*)g_pet)->sum = Pet::check(*(PetSave*)g_pet);
+  g_day = 20010;
+  Pet v(petRd, petWr, clockNow, keyNow, dayNow);
+  v.update(1000, true, 0);
+  CHECK_EQ(v.stats().day, 20010u);
+  CHECK_EQ(v.stats().day_fed, 66);
+  CHECK_EQ(v.stats().magic, PET_MAGIC);
+  v.save();
+  CHECK_EQ(((PetSave*)g_pet)->magic, PET_MAGIC);
+  noPetFile();
+  g_day = 0x80000000u | 3;
+  Pet h(petRd, petWr, clockNow, keyNow, dayNow);
+  h.update(1000, true, 0);
+  CHECK_EQ(h.stats().day, 0u);
+  g_day = 20011;
+  h.update(2000, true, 0);
+  CHECK_EQ(h.stats().day, 20011u);
+  // a new one (reset) with the day known: saved with it at once
+  g_day = 20012;
+  h.reset(3000);
+  CHECK_EQ(((PetSave*)g_pet)->day, 20012u);
 }
 
 TEST(pet_reactions) {
@@ -536,7 +616,7 @@ TEST(pet_reset) {
   NEEDS(p, 70, 60, 80, 70);
   CHECK_EQ(p.seed(), seed);
   CHECK_EQ(p.stats().born, 1700001000);
-  CHECK_EQ(p.stats().day_ms, 5000001);
+  CHECK_EQ(p.stats().day, 0u);  // (no day known)
   CHECK_EQ(p.stats().day_fed, 0);
   CHECK_EQ(g_pet_saves, 1);  // saved at once
   CHECK_EQ(((PetSave*)g_pet)->fed, 70);
@@ -560,7 +640,7 @@ TEST(pet_millis_wrap) {
   const uint32_t T0 = 0xFFFFFFFFu - 30000;
   Pet p = newPet();
   p.update(T0, false, 0);
-  CHECK_EQ(p.stats().day_ms, T0 | 1);
+  CHECK_EQ(p.stats().day, 0u);
   p.update(T0 + 600000, false, 0);  // 10 minutes off, across the wrap: +5 rested
   CHECK_EQ(p.stats().rested, 85);
   p.update(T0 + 600000 + 59999, false, 0);
@@ -570,21 +650,19 @@ TEST(pet_millis_wrap) {
   // the day's caps across the wrap
   p.update(T0 + 720000, false, 10);
   CHECK_EQ(p.stats().day_fed, 30);
-  p.update((T0 | 1) + 86400000u, false, 10);
+  p.update(T0 + 86400000u, false, 10);
   CHECK_EQ(p.stats().day_fed, 30);
-  p.update((T0 | 1) + 86400001u, false, 10);
+  p.update(T0 + 86400001u, false, 10);
   CHECK_EQ(p.stats().day_fed, 0);
-  // a reboot: the saved day started at an uptime past now, so it starts over at the first update
-  petFile(50, 40, 30, 45, 0, 50000000);
+  // a reboot with the time not known: the caps kept (2026-12-20: they started over at each one)
+  petFile(50, 40, 30, 45, 0, 0);
   ((PetSave*)g_pet)->day_fed = 70;
   ((PetSave*)g_pet)->sum = Pet::check(*(PetSave*)g_pet);
   Pet q = newPet();
   q.update(20000, true, 0);
+  CHECK_EQ(q.stats().day_fed, 70);
+  q.update(20000 + 86400000u, true, 0);
+  CHECK_EQ(q.stats().day_fed, 70);
+  q.update(20000 + 86400001u, true, 0);  // (24 h running since it started)
   CHECK_EQ(q.stats().day_fed, 0);
-  CHECK_EQ(q.stats().day_ms, 20001);
-  // a saved day of 0 (never in a file it wrote): today starts when it starts
-  petFile(50, 40, 30, 45, 0, 0);
-  Pet r = newPet();
-  r.start(7000, 0);
-  CHECK_EQ(r.stats().day_ms, 7001);
 }

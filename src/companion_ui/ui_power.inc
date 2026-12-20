@@ -24,6 +24,8 @@ void UITask::applyRotation() {
   _next_refresh = 0;
 }
 
+static bool s_batt_settled = false;  // the first 45 s on battery after boot are past (powerCare)
+
 void UITask::powerCare() {
   unsigned long now = millis();
 
@@ -77,9 +79,11 @@ void UITask::powerCare() {
     if (board.isExternalPowered() || mv == 0) {
       _batt_watch.charging();  // re-armed for the next discharge
       if (_ui_prefs.low_power == 2 && board.isExternalPowered()) setLowPower(0);  // auto: off on USB
-    } else if (now < BATT_SETTLE_MS) {
+    } else if (!s_batt_settled && now < BATT_SETTLE_MS) {
       // just started on battery: the reading sags for a while (src/vesper/Battery); no alerts yet
+      // (once only: 2026-12-20, it also paused the alerts for 45 s each time millis() wrapped)
     } else {
+      s_batt_settled = true;
       int pct = sf32ShownPercent(mv);
       uint8_t act = _batt_watch.check(pct, lowPower(), _ui_prefs.lp_auto, _ui_prefs.batt_warn);
       if (act & BATT_LP_ON) setLowPower(2);  // (said when the screen is next on)
@@ -318,6 +322,7 @@ void UITask::exitAOD() {
 // Called by the board just before it powers off on an empty battery.
 extern "C" void sf32_before_poweroff(int reason) {
   if (reason != 1) return;
+  if (msg_store.dirty()) msg_store.save();  // the history's index (its messages are in their files)
   batt_history.save();
   sdShutdown();  // (the T-Deck cuts the card's power next)
   pet.save();

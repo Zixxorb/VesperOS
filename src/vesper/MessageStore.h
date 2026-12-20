@@ -7,7 +7,8 @@
 // Every LittleFS open on the boards' data partition takes 15-45 ms (measured 2026-11-30), so the
 // store opens as few files as it can: the newest CONV_CACHE records of a conversation are kept in
 // memory once read and kept current by the store's own writes, and nothing here opens a file the
-// old screen code didn't. The board does the files (MessageStoreHost: one open at a time), the
+// old screen code didn't, but one look at each conversation's file after boot (its records counted:
+// check). The board does the files (MessageStoreHost: one open at a time), the
 // memory (taken once and kept: the SF32's is a fixed block handed out in order) and the clock.
 
 #include <stddef.h>
@@ -117,6 +118,11 @@ public:
 
   static void path(const Conv& c, char* out, size_t n);  // its file's name
 
+  // the conversation on screen: never the one given up when all are used (-1: none). (2026-12-20:
+  // a message typed there could otherwise go to whoever took its place)
+  void hold(int ci) { _hold = ci; }
+  int held() const { return _hold; }
+
   bool dirty() const { return _dirty; }
   uint32_t savedAt() const { return _saved_at; }
 
@@ -129,6 +135,9 @@ private:
   ConvRec* _keep = nullptr;        // a trim's (CONV_KEEP: taken once, kept)
   int _shift_ci = -1, _shift_n = 0;
   uint64_t _evicted = 0;
+  uint64_t _checked = 0;           // the conversations whose count was checked against their file
+  int _hold = -1;
+  void check(int ci);
   int _preload = 0;
   ConvCache* cacheFor(int ci);
   void cacheDrop(int ci);

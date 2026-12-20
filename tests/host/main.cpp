@@ -28,6 +28,7 @@ int main() {
   RUN(spam_filter_sos_text);
   RUN(spam_filter_off);
   RUN(spam_filter_names);
+  RUN(spam_filter_names_same_answers);
   RUN(spam_filter_blocks);
   RUN(spam_filter_words);
   RUN(spam_filter_repeats);
@@ -96,6 +97,7 @@ int main() {
   RUN(heard_repeats_slots_millis_wrap);
   RUN(heard_repeats_unused_slots);
   RUN(heard_repeats_tags);
+  RUN(heard_repeats_tag_line);
   RUN(heard_repeats_counts_capped);
   RUN(heard_repeats_lengths);
   RUN(heard_repeats_millis_wrap);
@@ -133,6 +135,7 @@ int main() {
   RUN(pet_look);
   RUN(pet_reset);
   RUN(pet_millis_wrap);
+  RUN(pet_local_day);
   RUN(hash_sizes_heard);
   RUN(hash_sizes_nudged);
   RUN(hash_sizes_order_and_full);
@@ -156,6 +159,7 @@ int main() {
   RUN(events_journal_reset);
   RUN(bot_constants);
   RUN(bot_key_and_automatic);
+  RUN(bot_never_in_emergencies);
   RUN(bot_which_messages);
   RUN(bot_due);
   RUN(bot_sent_and_logged);
@@ -174,8 +178,13 @@ int main() {
   RUN(msg_store_order);
   RUN(msg_store_counts);
   RUN(msg_store_save);
+  RUN(msg_store_hold);
+  RUN(msg_store_file_is_truth);
+  RUN(msg_store_damaged_index);
   RUN(msg_store_preload);
   RUN(mentions_plain);
+  RUN(text_utf8_trim);
+  RUN(text_cuts_in_use);
   RUN(phone_frames_format);
   RUN(waits_received_and_shift);
   RUN(waits_dm_send);

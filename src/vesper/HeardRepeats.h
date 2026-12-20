@@ -22,7 +22,9 @@ constexpr int NUM_RESEND = 4;
 
 constexpr int ECHO_HASH_SIZE = 8;    // a packet's hash (MeshCore's MAX_HASH_SIZE)
 constexpr int ECHO_MAX_BYTES = 255;  // a packet's most bytes (MeshCore's MAX_TRANS_UNIT)
-constexpr int ECHO_TAGS_MAX = 3;     // tags with a result: 0 (none), the bot's, the T-Deck's messages
+constexpr int ECHO_TAGS_MAX = 3;     // tags with a result: 0 (none), the bot's, our messages (the T-Deck's, the phone's)
+constexpr int ECHO_TAG_QUEUE = 4;    // tagged messages waiting to go out, in order
+constexpr uint32_t ECHO_TAG_WAIT_MS = 30000;  // a tag whose message hasn't gone out by then: dropped
 
 class HeardRepeats {
 public:
@@ -35,8 +37,13 @@ public:
   typedef Resend (*ResendFn)(const uint8_t* bytes, int len);  // sends the message again, as first sent
   typedef uint32_t (*AirtimeFn)(int len);                     // the radio's airtime for len bytes (ms)
 
-  // the next channel message sent is this one (the bot's reply); a fresh tag: no old result
+  // the next channel message sent is this one (the bot's reply); a fresh tag: no old result. Up to
+  // ECHO_TAG_QUEUE wait in order, each for the next of ours to go out (2026-12-20: one only, so a
+  // bot reply and a message queued close together could swap counts); 0: none waits any more
   void tagNext(uint8_t tag);
+  void tagNext(uint8_t tag, uint32_t now_ms) { _now = now_ms; tagNext(tag); }  // (the board's: the time it was queued)
+  // that tag's message didn't go after all: its place in the line dropped (the newest of it)
+  void untag(uint8_t tag);
   // a tagged message's repeats heard and resends, once it's done (once: false after)
   bool takeResult(uint8_t tag, uint8_t& echoes, uint8_t& tries);
   uint32_t resentCount() const { return _resent; }
@@ -61,8 +68,11 @@ private:
     uint8_t bytes[ECHO_MAX_BYTES];
   };
   E _e[ECHO_N] = {};
-  uint8_t _next_tag = 0;
+  struct Q { uint8_t tag; uint32_t at; } _q[ECHO_TAG_QUEUE] = {};  // tags waiting, oldest first
+  uint8_t _qn = 0;
+  uint32_t _now = 0;  // (the last time seen: a tag's age)
   int _tags;
+  void drop(int i);
   struct R { bool ready; uint8_t echoes, tries; } _result[ECHO_TAGS_MAX] = {};  // by tag
   uint32_t _resent = 0, _heard = 0;
 

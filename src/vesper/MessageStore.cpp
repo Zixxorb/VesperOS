@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "Mentions.h"
+#include "Text.h"
 
 namespace vesper {
 
@@ -21,6 +22,36 @@ void MessageStore::load() {
   if (_h->open(MSG_INDEX, "r")) {
     if (_h->size() == sizeof(Conv) * CONV_MAX) _h->read(_convs, sizeof(Conv) * CONV_MAX);
     _h->close();
+  }
+  for (int i = 0; i < CONV_MAX; i++) {  // (a damaged index: its text never runs past its own place)
+    _convs[i].title[sizeof(_convs[i].title) - 1] = 0;
+    _convs[i].last[sizeof(_convs[i].last) - 1] = 0;
+  }
+}
+
+// The file is the truth: the records it holds, read the first time each conversation is used
+// after boot. The index's count is saved up to 30 s after a message is written (fewer flash
+// writes), so a restart, a crash or a flat battery in between leaves it behind (or ahead, after a
+// trim): new records would then be numbered wrong (statuses on older messages, the newest hidden,
+// a trim dropping them). (2026-12-20)
+void MessageStore::check(int ci) {
+  if (!_convs || ci < 0 || ci >= CONV_MAX || ((_checked >> ci) & 1)) return;
+  _checked |= (uint64_t)1 << ci;
+  Conv& c = _convs[ci];
+  char p[24];
+  path(c, p, sizeof(p));
+  uint32_t n = 0;
+  if (_h->open(p, "r")) {
+    n = (uint32_t)(_h->size() / sizeof(ConvRec));  // (a half-written record at the end: not counted)
+    _h->close();
+  } else if (_h->exists(p)) {
+    return;  // (there, but couldn't be read: left as it was)
+  }
+  if (n > 0xFFFF) n = 0xFFFF;
+  if (n != c.count) {
+    c.count = (uint16_t)n;
+    cacheDrop(ci);
+    _dirty = true;
   }
 }
 
@@ -53,6 +84,7 @@ int MessageStore::find(bool chan, const uint8_t key[6], const char* title, bool 
     if (_convs[i].used && _convs[i].chan == chan && memcmp(_convs[i].key, key, 6) == 0) {
       if (title && title[0] && strcmp(_convs[i].title, title) != 0) {
         snprintf(_convs[i].title, sizeof(_convs[i].title), "%s", title);
+        utf8Trim(_convs[i].title);
         _dirty = true;
       }
       return i;
@@ -60,26 +92,29 @@ int MessageStore::find(bool chan, const uint8_t key[6], const char* title, bool 
   if (!create) return -1;
   int slot = -1;
   for (int i = 0; i < CONV_MAX && slot < 0; i++) if (!_convs[i].used) slot = i;
-  if (slot < 0) {  // full: the least recent goes
-    slot = 0;
-    for (int i = 1; i < CONV_MAX; i++) if (_convs[i].last_ts < _convs[slot].last_ts) slot = i;
+  if (slot < 0) {  // full: the least recent goes (never the one on screen: hold)
+    for (int i = 0; i < CONV_MAX; i++)
+      if (i != _hold && (slot < 0 || _convs[i].last_ts < _convs[slot].last_ts)) slot = i;
     char p[24];
     path(_convs[slot], p, sizeof(p));
     _h->remove(p);
     _evicted |= (uint64_t)1 << slot;  // (what pointed at it lets go: takeEvicted)
   }
   cacheDrop(slot);
+  _checked &= ~((uint64_t)1 << slot);  // (its file: a lost index's history comes back with it)
   Conv& c = _convs[slot];
   memset(&c, 0, sizeof(c));
   c.used = 1;
   c.chan = chan;
   memcpy(c.key, key, 6);
   snprintf(c.title, sizeof(c.title), "%s", title ? title : "");
+  utf8Trim(c.title);
   _dirty = true;
   return slot;
 }
 
 ConvCache* MessageStore::loadCache(int ci) {
+  check(ci);
   ConvCache* k = cacheFor(ci);
   if (!k) return nullptr;
   if (k->loaded) return k;
@@ -99,6 +134,7 @@ ConvCache* MessageStore::loadCache(int ci) {
 }
 
 bool MessageStore::read(int ci, int recno, ConvRec& r) {
+  check(ci);
   ConvCache* k = cacheFor(ci);
   if (k && k->loaded && recno >= k->first && recno < k->first + k->n) { r = k->r[recno - k->first]; return true; }
   char p[24];
@@ -110,6 +146,7 @@ bool MessageStore::read(int ci, int recno, ConvRec& r) {
 }
 
 void MessageStore::write(int ci, int recno, const ConvRec& r) {
+  check(ci);
   ConvCache* k = cacheFor(ci);
   if (k && k->loaded && recno >= k->first && recno < k->first + k->n) k->r[recno - k->first] = r;
   char p[24];
@@ -128,16 +165,21 @@ void MessageStore::noteLast(Conv& c, const ConvRec& r) {
   if (r.sender[0]) snprintf(c.last, sizeof(c.last), "%s: %s", r.sender, t);
   else snprintf(c.last, sizeof(c.last), "%s%s", r.out ? "You: " : "", t);
 #pragma GCC diagnostic pop
+  utf8Trim(c.last);
   _dirty = true;
 }
 
 int MessageStore::append(int ci, const ConvRec& r) {
+  check(ci);
   Conv& c = _convs[ci];
   char p[24];
   path(c, p, sizeof(p));
-  if (!_h->open(p, "a")) return -1;
-  _h->write(&r, sizeof(r));
+  // at its place, after the records counted (2026-12-20: was "a", the file's end: a half-written
+  // record from a power cut threw every later one out of line); only counted once written
+  if (c.count ? !_h->open(p, "r+") : !_h->open(p, "w")) return -1;
+  bool wrote = _h->seek((uint32_t)c.count * sizeof(ConvRec)) && _h->write(&r, sizeof(r)) == sizeof(r);
   _h->close();
+  if (!wrote) return -1;
   int recno = c.count++;
   noteLast(c, r);
   if (ConvCache* k = cacheFor(ci)) {
@@ -181,6 +223,7 @@ bool MessageStore::takeShift(int& ci, int& drop) {
 }
 
 int MessageStore::readNewest(int ci, int shown, ConvRec* into) {
+  check(ci);
   const Conv& c = _convs[ci];
   int from = c.count > shown ? c.count - shown : 0;
   char p[24];
@@ -253,6 +296,7 @@ void MessageStore::markAllRead() {
 
 void MessageStore::dropEmpty(int ci) {
   if (!_convs) return;
+  check(ci);
   if (ci >= 0 && _convs[ci].used && _convs[ci].count == 0) { _convs[ci].used = 0; _dirty = true; }
 }
 

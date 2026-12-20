@@ -182,9 +182,9 @@ TEST(waits_dm_send) {
   int opens0 = g.fs.opens;
   CHECK(g.w.sendDirect(ci, r));
   CHECK_STR(g.h.log.c_str(), "contact\nsend\n");
-  CHECK(g.fs.log.find("contact") < g.fs.log.find("open /vm/d010203040506 a"));  // (looked up first)
-  CHECK(g.fs.log.find("open /vm/d010203040506 a") < g.fs.log.find("open /vm/d010203040506 r+"));  // kept, then its status
-  CHECK_EQ(g.fs.opens, opens0 + 2);
+  CHECK(g.fs.log.find("contact") < g.fs.log.find("open /vm/d010203040506 w"));  // (looked up first)
+  CHECK(g.fs.log.find("open /vm/d010203040506 w") < g.fs.log.find("open /vm/d010203040506 r+"));  // kept, then its status
+  CHECK_EQ(g.fs.opens, opens0 + 3);  // (+ check's look for its file)
   const PendingDM& p = g.w.pending(0);
   CHECK(p.used);
   CHECK(!p.phone);
@@ -193,14 +193,14 @@ TEST(waits_dm_send) {
   CHECK_EQ(p.ts, 42);
   CHECK_EQ(p.attempt, 0);
   CHECK_EQ(p.acks[0], 0x100);
-  CHECK_EQ(p.due, 5000 + 23 + 7 + 3000 + 2000);  // (the clock after the send: the board's)
+  CHECK_EQ(p.due, 5000 + 20 + 23 + 7 + 3000 + 2000);  // (the clock after the send: the board's)
   CHECK_EQ(r.status, MS_SENT);
   CHECK_EQ(g.fs.rec(g.path(ci), 0).status, MS_SENT);
   // no estimate: 10 s
   g.h.est = 0;
   ConvRec r2 = MessageWaits::sending(43, "again");
   CHECK(g.w.sendDirect(ci, r2));
-  CHECK_EQ(g.w.pending(1).due, 5053 + 23 + 7 + 10000 + 2000);
+  CHECK_EQ(g.w.pending(1).due, 5073 + 23 + 7 + 10000 + 2000);
   // it didn't go: "not sent", nothing waits
   g.h.send_ok = false;
   ConvRec r3 = MessageWaits::sending(44, "x");
@@ -314,7 +314,7 @@ TEST(waits_loop_retry) {
   ConvRec r = MessageWaits::sending(10, "hello");
   g.w.sendDirect(ci, r);
   uint32_t due = g.w.pending(0).due;
-  CHECK_EQ(due, 1000 + 20 + 3 + 7 + 4000 + 2000);
+  CHECK_EQ(due, 1000 + 20 + 20 + 3 + 7 + 4000 + 2000);  // (check, append)
   CHECK_EQ(g.w.loop(due - 1), 0);  // not yet
   CHECK_EQ(g.h.sends, 1);
   int opens = g.fs.opens;
@@ -403,7 +403,7 @@ TEST(waits_evicted_let_go) {
   g.h.echo_n = 4;
   g.w.loop(g.fs.clock);
   CHECK_EQ(g.w.echoConv(), -1);
-  CHECK_EQ(g.h.cancels, cancels + 1);
+  CHECK_EQ(g.h.cancels, cancels);                   // (not cancelled: the next follow starts fresh)
   CHECK(g.h.echo_ready);                            // (not read for it)
   // a phone's DM whose reply hasn't come: its conversation goes, the reply then changes nothing
   Rig p;
@@ -636,7 +636,7 @@ TEST(waits_phone_channel) {
   CHECK_EQ(g.w.phoneFrame(f, len, true), -1);
   CHECK_EQ(g.h.follows, 2);
   // the record couldn't be kept: the repeats not followed
-  g.fs.fail_open = 0;
+  g.fs.fail_open = 1;  // (check's look, then the "w")
   len = chanFrame(f, 2, 53, "x");
   CHECK_EQ(g.w.phoneFrame(f, len, true), -1);
   CHECK_EQ(g.h.follows, 2);

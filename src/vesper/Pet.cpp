@@ -10,8 +10,9 @@ void Pet::start(uint32_t now_ms, uint32_t packets) {
   _begun = true;
   PetSave s;
   int n = _read ? _read(&s, sizeof(s)) : 0;
-  if (n == (int)sizeof(s) && s.magic == PET_MAGIC && s.size == sizeof(s) && s.sum == check(s)) {
+  if (n == (int)sizeof(s) && (s.magic == PET_MAGIC || s.magic == PET_MAGIC_V1) && s.size == sizeof(s) && s.sum == check(s)) {
     _s = s;
+    if (s.magic == PET_MAGIC_V1) { _s.magic = PET_MAGIC; _s.day = 0; _dirty = true; }  // (its day was uptime)
     // the time it was switched off or rebooted: rest and needs, as if the screen was off
     uint32_t now = _clock ? _clock() : 0;
     if (_s.rtc && now > _s.rtc) {
@@ -24,7 +25,32 @@ void Pet::start(uint32_t now_ms, uint32_t packets) {
   }
   _last_ms = now_ms;
   _last_pkts = packets;
-  if (!_s.day_ms) _s.day_ms = now_ms | 1;
+  _cap_ms = now_ms;
+}
+
+uint32_t Pet::today() const {  // the local day, or 0 while the time isn't known
+  uint32_t d = _day ? _day() : 0x80000000u;
+  return (d & 0x80000000u) ? 0 : d;
+}
+
+// The day's caps start over at local midnight (2026-12-20: every 24 h of uptime, kept in the file,
+// so each reboot started them over). A day not known yet (the time wasn't, or an older file) is
+// taken as today's, the caps kept; the clock set back: the same. While the time isn't known: every
+// 24 h of running time since it started.
+void Pet::newDay(uint32_t now_ms) {
+  uint32_t t = today();
+  if (t) {
+    if (_s.day == t) return;
+    bool next = _s.day && t > _s.day;
+    _s.day = t;
+    _cap_ms = now_ms;
+    if (next) _s.day_fed = _s.day_cur = 0;
+    _dirty = true;
+  } else if (now_ms - _cap_ms > 24UL * 3600 * 1000) {
+    _cap_ms = now_ms;
+    _s.day_fed = _s.day_cur = 0;
+    _dirty = true;
+  }
 }
 
 void Pet::fresh(uint32_t now_ms) {
@@ -34,7 +60,8 @@ void Pet::fresh(uint32_t now_ms) {
   _s.fed = 70; _s.curious = 60; _s.rested = 80; _s.happy = 70;
   _s.seed = seedOf(_key());
   _s.born = _clock ? _clock() : 0;
-  _s.day_ms = now_ms | 1;
+  _s.day = today();
+  _cap_ms = now_ms;
   _dirty = true;
 }
 
@@ -62,8 +89,7 @@ uint32_t Pet::update(uint32_t now_ms, bool screen_on, uint32_t packets) {
     _last_ms += used;
   }
   _was_on = screen_on;
-  // the day's caps: every 24 h of uptime
-  if (now_ms - _s.day_ms > 24UL * 3600 * 1000) { _s.day_ms = now_ms | 1; _s.day_fed = _s.day_cur = 0; _dirty = true; }
+  newDay(now_ms);  // the day's caps
   // fed by the packets the radio heard
   uint32_t got = 0;
   if (packets != _last_pkts) {

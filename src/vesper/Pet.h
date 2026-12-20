@@ -14,7 +14,8 @@
 
 namespace vesper {
 
-constexpr uint32_t PET_MAGIC = 0x31544550;  // "PET1"
+constexpr uint32_t PET_MAGIC = 0x32544550;     // "PET2": the day's caps from the local day
+constexpr uint32_t PET_MAGIC_V1 = 0x31544550;  // "PET1": its day was uptime (read: the day not known)
 constexpr int PET_KEY_LEN = 32;             // a public key's bytes (MeshCore's PUB_KEY_SIZE): its look comes from them
 
 // The file, byte for byte (not packed: as the compiler lays it out on every board).
@@ -28,7 +29,7 @@ struct PetSave {
   uint32_t born;     // RTC time it hatched (0: unknown)
   uint8_t day_fed, day_cur;  // gained today (daily caps)
   uint16_t pad;
-  uint32_t day_ms;   // when today started (uptime)
+  uint32_t day;      // the local day the caps are for (days since 1970, local time; 0: not known)
   uint32_t sum;      // check
 };
 
@@ -38,10 +39,15 @@ public:
   typedef void (*WriteFn)(const void* from, size_t len);
   typedef uint32_t (*ClockFn)();                  // the RTC's time; 0 while it isn't known
   typedef const uint8_t* (*KeyFn)();              // this node's public key (PET_KEY_LEN bytes)
+  // today's local day number; the top bit set (0x80000000 | ...) while the time isn't known
+  typedef uint32_t (*DayFn)();
 
   // The board's side, given up front. Nothing is read here: the pet starts (reads its file) when
   // it's first brought up to date. The key is asked for only when a new one hatches.
-  constexpr Pet(ReadFn read, WriteFn write, ClockFn clock, KeyFn key) : _read(read), _write(write), _clock(clock), _key(key) {}
+  // The day's caps start over at local midnight (day: none, the time never known: every 24 h of
+  // running time, counted from when it started, so a reboot never starts them over).
+  constexpr Pet(ReadFn read, WriteFn write, ClockFn clock, KeyFn key, DayFn day = nullptr)
+      : _read(read), _write(write), _clock(clock), _key(key), _day(day) {}
 
   // ---- state ----
   bool started() const { return _begun; }
@@ -121,6 +127,10 @@ private:
   WriteFn _write = nullptr;
   ClockFn _clock = nullptr;
   KeyFn _key = nullptr;
+  DayFn _day = nullptr;
+  uint32_t _cap_ms = 0;  // (the time not known: when the caps last started over, uptime)
+  uint32_t today() const;
+  void newDay(uint32_t now_ms);
 
   void fresh(uint32_t now_ms);
   void age(uint32_t ms, bool screen_on);

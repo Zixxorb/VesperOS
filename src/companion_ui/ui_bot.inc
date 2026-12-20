@@ -17,10 +17,10 @@ static bool botContactByName(const char* name, uint8_t key[BOT_KEY_SIZE]) {  // 
   return true;
 }
 
-void UITask::botCheck(mesh::Packet* pkt, const ContactInfo* from, const ChannelDetails* chan, const char* text) {
+void UITask::botCheck(mesh::Packet* pkt, const ContactInfo* from, const ChannelDetails* chan, const char* text, bool sos_chan) {
   if (!botOn() || pkt == NULL) return;
   if (_bot.check(pkt->isRouteFlood(), pkt->getPathHashSize(), from ? from->id.pub_key : NULL, from ? from->name : NULL,
-                 chan ? chan->name : NULL, text, millis(), _ui_prefs, botContactByName))
+                 chan ? chan->name : NULL, text, millis(), _ui_prefs, botContactByName, sos_chan))
     _bot_channel = _bot.reply().in_channel ? chan->channel : mesh::GroupChannel();
 }
 
@@ -56,7 +56,7 @@ void UITask::botLoop() {
     eventSound(SF32Sound::CHIME_BOT);
     _next_refresh = 0;  // the Bot page shows it
   } else {
-    echo_tracker.tagNext(0);  // nothing went out to follow
+    if (r.in_channel) echo_tracker.untag(ECHO_TAG_BOT);  // nothing went out to follow
   }
   if (log) board.logEvent(line);
 }
@@ -70,7 +70,7 @@ void UITask::botEchoLoop() {
   switch (_bot.echoResult(have, heard, tries, millis(), line, sizeof(line))) {
     case Bot::LISTENING: return;
     case Bot::NOT_FOLLOWED:  // (it didn't go out, or something else went first)
-      echo_tracker.tagNext(0);  // (and the tag doesn't land on the user's next message)
+      echo_tracker.untag(ECHO_TAG_BOT);  // (and the tag doesn't land on the user's next message)
       break;
     case Bot::HEARD:
       _next_refresh = 0;  // the Bot page shows it

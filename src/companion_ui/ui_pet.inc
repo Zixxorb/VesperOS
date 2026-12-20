@@ -39,7 +39,7 @@ static const uint8_t* petKey() { return the_mesh.self_id.pub_key; }
 // and its drawing (ours, a friend's and a visitor's, all from a seed).
 class PetGame : public Pet {
 public:
-  PetGame() : Pet(petRead, petWrite, petClock, petKey) {}
+  PetGame() : Pet(petRead, petWrite, petClock, petKey, findsToday) {}  // (the day: as today's finds)
 
   // ---- state (the rules: src/vesper/Pet) ----
   void begin() { start(millis(), radio_driver.getPacketsRecv()); }  // (update() does it the first time)

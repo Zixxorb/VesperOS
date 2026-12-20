@@ -184,7 +184,7 @@ class UITask : public AbstractUITask {
   vesper::Bot _bot;  // whether to reply, the limits, the reply waiting, what's logged
   mesh::GroupChannel _bot_channel = {};  // the waiting channel reply's channel
   void botEchoLoop();
-  void botCheck(mesh::Packet* pkt, const ContactInfo* from, const ChannelDetails* chan, const char* text);
+  void botCheck(mesh::Packet* pkt, const ContactInfo* from, const ChannelDetails* chan, const char* text, bool sos_chan = false);
   void botLoop();
 
   void userLedHandler();

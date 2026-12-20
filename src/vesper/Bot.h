@@ -58,10 +58,12 @@ public:
   // A message received (the board's bot switch on, a packet): true if a reply is now waiting.
   // flood / hash_size: the packet's. A DM: from_key and from_name (its sender); a channel
   // message: from_key null, chan_name its channel's name (null: no channel), text
-  // "<sender>: <message>".
+  // "<sender>: <message>". sos_chan: the channel is the one Settings > SOS sends to. Never a
+  // reply in an emergency: a channel named "...emergency...", the SOS channel, an SOS ("SOS" at
+  // the start, "SOS!" anywhere) or a message that says "emergency".
   bool check(bool flood, int hash_size, const uint8_t* from_key, const char* from_name,
              const char* chan_name, const char* text, uint32_t now_ms, const SF32UIPrefs& ui,
-             ContactByNameFn by_name);
+             ContactByNameFn by_name, bool sos_chan = false);
 
   // The waiting reply's time came: true if the board sends it now (it's taken either way; on:
   // the bot still on, low power mode off). Then sent() with the outcome.

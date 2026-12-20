@@ -1,5 +1,8 @@
 #include "Bot.h"
 
+#include "SpamFilter.h"
+#include "Text.h"  // spamIsSos, spamContains (the same rules as its "never hidden")
+
 #include <stdio.h>
 #include <string.h>
 
@@ -8,11 +11,13 @@ namespace vesper {
 namespace {
 // MeshCore's StrHelper::strncpy: up to n - 1 characters, always ended (the rest left as it was)
 void copyName(char* dest, const char* src, size_t n) {
+  char* start = dest;
   while (n > 1 && *src) {
     *dest++ = *src++;
     n--;
   }
   *dest = 0;
+  if (*src) utf8Trim(start);  // (cut: never half a character; 2026-12-20)
 }
 }  // namespace
 
@@ -22,16 +27,25 @@ uint32_t Bot::key(const uint8_t* data, int len) {  // FNV-1a
   return h ? h : 1;
 }
 
-bool Bot::looksAutomatic(const char* text) {
-  const char* p = strstr(text, "uto-reply");  // "Auto-reply" / "auto-reply"
-  return p != NULL && p > text && (p[-1] == 'A' || p[-1] == 'a');
+bool Bot::looksAutomatic(const char* text) {  // "Auto-reply" / "auto-reply", anywhere (2026-12-20: every
+  // place it appears, not only the first "uto-reply": "Pluto-reply. Auto-reply: ..." was missed)
+  for (const char* p = strstr(text, "uto-reply"); p != NULL; p = strstr(p + 1, "uto-reply"))
+    if (p > text && (p[-1] == 'A' || p[-1] == 'a')) return true;
+  return false;
 }
 
 bool Bot::check(bool flood, int hash_size, const uint8_t* from_key, const char* from_name,
                 const char* chan_name, const char* text, uint32_t now, const SF32UIPrefs& ui,
-                ContactByNameFn by_name) {
+                ContactByNameFn by_name, bool sos_chan) {
   if (!flood) return false;
   if (hash_size != 1) return false;
+  // never in an emergency: not in a channel named for them or the one Settings > SOS sends to, and
+  // not to an SOS or anything that says "emergency", anywhere (2026-12-20: someone on 1-byte hashes
+  // may have switched for the reach; no bots in #emergency)
+  if (sos_chan || (chan_name && spamContains(chan_name, "emergency"))) return false;
+  const char* said = text;  // (a channel's: after "<sender>: ")
+  if (!from_key) { const char* sep = strstr(text, ": "); if (sep) said = sep + 2; }
+  if (spamIsSos(said) || spamContains(text, "emergency")) return false;
   if (_reply.pending) return false;  // one at a time
   if (_last_sent && now - _last_sent < BOT_GAP_MIN[ui.bot_gap % 3] * 60000u) return false;
   if (_day_start && now - _day_start >= BOT_DAY_MS) _day_start = 0;  // a new day

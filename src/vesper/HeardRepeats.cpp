@@ -16,8 +16,20 @@ void HeardRepeats::finish(E& e) {
 }
 
 void HeardRepeats::tagNext(uint8_t tag) {
-  _next_tag = tag;
   if (tag < _tags) _result[tag].ready = false;
+  if (tag == 0) { _qn = 0; return; }
+  if (_qn == ECHO_TAG_QUEUE) drop(0);  // (full: the oldest goes)
+  _q[_qn++] = {tag, _now};
+}
+
+void HeardRepeats::untag(uint8_t tag) {
+  for (int i = _qn - 1; i >= 0; i--)
+    if (_q[i].tag == tag) { drop(i); return; }
+}
+
+void HeardRepeats::drop(int i) {
+  for (int k = i; k + 1 < _qn; k++) _q[k] = _q[k + 1];
+  _qn--;
 }
 
 bool HeardRepeats::takeResult(uint8_t tag, uint8_t& echoes, uint8_t& tries) {
@@ -51,11 +63,14 @@ void HeardRepeats::onSent(const uint8_t* hash, uint8_t hops, const uint8_t* byte
   slot->len = len;
   memcpy(slot->bytes, bytes, len);
   slot->at = now;
-  slot->tag = _next_tag;
-  _next_tag = 0;
+  _now = now;
+  while (_qn && (int32_t)(now - _q[0].at) > (int32_t)ECHO_TAG_WAIT_MS) drop(0);  // (never went: not this one's)
+  slot->tag = 0;
+  if (_qn) { slot->tag = _q[0].tag; drop(0); }
 }
 
 void HeardRepeats::onHeard(const uint8_t* hash, uint8_t hops, uint32_t now) {
+  _now = now;
   E* e = find(hash);
   if (e && hops >= 1 && now - e->at < ECHO_KEEP_MS) {  // (done ones too: the result's count)
     if (e->echoes < 255) e->echoes++;
@@ -64,6 +79,7 @@ void HeardRepeats::onHeard(const uint8_t* hash, uint8_t hops, uint32_t now) {
 }
 
 void HeardRepeats::loop(uint32_t now, uint8_t resend_max, AirtimeFn airtime, ResendFn resend) {
+  _now = now;
   for (int i = 0; i < ECHO_N; i++) {
     E& e = _e[i];
     if (!e.used || e.done) continue;

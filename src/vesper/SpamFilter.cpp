@@ -7,6 +7,8 @@
 #include <string.h>
 #include <strings.h>
 
+#include "Text.h"
+
 namespace vesper {
 
 static bool lowerEq(char a, char b) { return tolower((unsigned char)a) == tolower((unsigned char)b); }
@@ -16,15 +18,31 @@ bool spamIsSos(const char* text) {
   return strncasecmp(text, "SOS", 3) == 0 || spamContains(text, "SOS!");
 }
 
+// '*': any run of letters (none too); the rest: that letter, any case. One pass along the name,
+// going back only to the last '*' (2026-12-20: it tried every split at every '*' in turn, so a
+// rule like "*a*a*a*a*a*a*a*a*a*a*a*a*b" took seconds per message for a name of a's; the same
+// answers, always: tests/host compares the two on millions of names and rules)
 bool spamNameMatch(const char* pat, const char* s) {
-  if (*pat == 0) return *s == 0;
-  if (*pat == '*') {
-    while (*pat == '*') pat++;
-    if (*pat == 0) return true;
-    for (; *s; s++) if (spamNameMatch(pat, s)) return true;
-    return false;
+  const char* star = NULL;  // the rule after the last '*' seen
+  const char* from = NULL;  // where in the name that '*' now ends
+  while (*s) {
+    if (*pat == '*') {
+      while (*pat == '*') pat++;
+      if (*pat == 0) return true;
+      star = pat;
+      from = s;
+    } else if (*pat && lowerEq(*pat, *s)) {
+      pat++;
+      s++;
+    } else if (star) {  // the last '*' takes one more letter
+      pat = star;
+      s = ++from;
+    } else {
+      return false;
+    }
   }
-  return *s && lowerEq(*pat, *s) && spamNameMatch(pat + 1, s + 1);
+  while (*pat == '*') pat++;
+  return *pat == 0;
 }
 
 bool spamContains(const char* text, const char* word) {
@@ -115,6 +133,9 @@ void SpamFilter::keep(SpamWhy why, bool chan, const char* from, const char* wher
   snprintf(h.from, sizeof(h.from), "%s", from ? from : "");
   snprintf(h.where, sizeof(h.where), "%s", where ? where : "");
   snprintf(h.text, sizeof(h.text), "%s", text ? text : "");
+  utf8Trim(h.from);  // (cut to fit: never half a character)
+  utf8Trim(h.where);
+  utf8Trim(h.text);
 }
 
 SpamWhy SpamFilter::checkChannel(const uint8_t* chan4, const char* chan_name, const char* who, const char* body, uint32_t now, bool sos_chan) {

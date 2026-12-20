@@ -5,14 +5,18 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "Text.h"
+
 namespace vesper {
 
 void copyName(char* dest, const char* src, size_t buf_sz) {
+  char* start = dest;
   while (buf_sz > 1 && *src) {
     *dest++ = *src++;
     buf_sz--;
   }
   *dest = 0;  // truncates if needed
+  if (*src) utf8Trim(start);  // (cut: never half a character; 2026-12-20)
 }
 
 void TodayFinds::begin(ReadFn read, WriteFn write, DayFn today) {

@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "Text.h"
+
 namespace vesper {
 
 bool parsePhoneSend(const uint8_t* f, size_t len, PhoneSend& s) {
@@ -37,7 +39,7 @@ void MessageWaits::sync() {
   uint64_t m = _st->takeEvicted();
   if (!m) return;
   for (auto& p : _p) if (p.used && p.ci >= 0 && ((m >> p.ci) & 1)) p.used = false;
-  if (_echo_ci >= 0 && ((m >> _echo_ci) & 1)) { _h->echoCancel(); _echo_ci = -1; }
+  if (_echo_ci >= 0 && ((m >> _echo_ci) & 1)) _echo_ci = -1;  // (its result, if one comes: not taken; the next follow starts fresh)
   if (_phone.waiting && _phone.ci >= 0 && ((m >> _phone.ci) & 1)) _phone.waiting = false;
 }
 
@@ -66,7 +68,9 @@ void MessageWaits::received(int ci, uint32_t now, const char* sender, const char
   r.ts = now;
   r.status = MS_IN;
   snprintf(r.sender, sizeof(r.sender), "%s", sender ? sender : "");
+  utf8Trim(r.sender);  // (cut to fit: never half a character)
   snprintf(r.text, sizeof(r.text), "%s", text);
+  utf8Trim(r.text);
   append(ci, r);
 }
 

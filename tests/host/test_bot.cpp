@@ -102,8 +102,49 @@ TEST(bot_key_and_automatic) {
   CHECK(!Bot::looksAutomatic("AUTO-REPLY"));
   CHECK(!Bot::looksAutomatic("hi"));
   CHECK(!Bot::looksAutomatic(""));
-  // only the first "uto-reply" counts
-  CHECK(!Bot::looksAutomatic("xuto-reply and Auto-reply"));
+  // every "uto-reply" looked at (2026-12-20: only the first was)
+  CHECK(Bot::looksAutomatic("xuto-reply and Auto-reply"));
+  CHECK(Bot::looksAutomatic("OtherBot: Pluto-reply. Auto-reply: busy"));
+  CHECK(Bot::looksAutomatic("uto-reply auto-reply"));
+  CHECK(!Bot::looksAutomatic("Pluto-reply, xuto-reply, uto-reply"));
+}
+
+// never in an emergency (2026-12-20): no reply in a channel named for them or the SOS channel,
+// none to an SOS or anything that says "emergency", in a channel or a DM
+TEST(bot_never_in_emergencies) {
+  memset(g_contact_key, 0x77, sizeof(g_contact_key));
+  for (uint8_t mode = 1; mode <= 2; mode++) {  // (a DM to the sender; in the channel)
+    SF32UIPrefs ui = prefs(1, mode, 3, 0, 0);
+    const char* chans[] = {"#emergency", "Emergency", "#EMERGENCY-north", "county emergency net"};
+    for (const char* c : chans) { Bot b; CHECK(!chan(b, "Ann: hi there", 1000, ui, c)); CHECK(!b.reply().pending); }
+    const char* texts[] = {"Ann: SOS need help", "Ann: sos", "Ann:   Sos at the trailhead", "Ann: car off the road, SOS! help",
+                           "Ann: this is an emergency", "Ann: EMERGENCY", "Ann: emergency services on the way", "Ann: SOS"};
+    for (const char* t : texts) { Bot b; CHECK(!chan(b, t, 1000, ui, "Public")); CHECK(!b.reply().pending); }
+    {  // the channel Settings > SOS sends to, whatever its name
+      Bot b;
+      CHECK(!b.check(true, 1, NULL, NULL, "#hiking", "Ann: hi there", 1000, ui, byName, true));
+      CHECK(chan(b, "Ann: hi there", 1000, ui, "#hiking"));
+    }
+    {  // a sender named "Emergency...": also left alone (it says so)
+      Bot b;
+      CHECK(!chan(b, "EmergencyMgmt: hi", 1000, ui, "Public"));
+    }
+    {  // not an SOS: "sos" inside a word later, or "so s..."
+      Bot b;
+      CHECK(chan(b, "Ann: so sorry about that", 1000, ui, "Public"));
+      Bot c;
+      CHECK(chan(c, "Ann: lasso SOSA", 1000, ui, "Public"));
+    }
+  }
+  SF32UIPrefs ui = prefs(1, 2, 3, 0, 0);
+  const char* dms[] = {"SOS need help", "  sos", "help SOS! now", "emergency", "is this an Emergency?"};
+  for (const char* t : dms) { Bot b; CHECK(!dm(b, 1, t, 1000, ui)); CHECK(!b.reply().pending); }
+  Bot b;
+  CHECK(dm(b, 1, "hello", 1000, ui));
+  // nothing counted or remembered for the ones left alone: the next ordinary one still gets its reply
+  Bot c;
+  CHECK(!dm(c, 1, "SOS", 1000, ui));
+  CHECK(dm(c, 1, "hi", 1001, ui));
 }
 
 TEST(bot_which_messages) {
