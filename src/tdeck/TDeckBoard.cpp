@@ -213,6 +213,28 @@ static void waitForEvents(uint32_t ms) {
   }
 }
 
+// The clock across a restart (2026-12-20). ESP-IDF keeps the time in two RTC registers (the boot
+// time) plus a running total in RTC no-init memory (esp_clk.c: s_esp_rtc_time_us), which it never
+// checks. A different firmware lays that memory out differently (the debug build has more in it),
+// so after a flash it can read what the last firmware left there as time: 2029 for ~40 s after
+// the debug flash on 12-20, 2084 after a flash on 12-13, taken as a real time until Wi-Fi set it.
+// Which firmware ran last is kept here too (its ELF's SHA-256, in the same memory): a different one
+// (or random bytes, after power was lost) means the time isn't to be trusted: SF32RTCClock::begin
+// starts it as "not known", for Wi-Fi, the phone or GPS to set (Wi-Fi does it within ~30 s).
+#define FW_MAGIC 0x46574944UL  // "FWID"
+RTC_NOINIT_ATTR static uint32_t s_fw_magic;
+RTC_NOINIT_ATTR static uint8_t s_fw_sha[8];
+bool tdeck_firmware_changed() {
+  static int changed = -1;  // (worked out once, at the first call: start-up)
+  if (changed < 0) {
+    const esp_app_desc_t* app = esp_ota_get_app_description();
+    changed = s_fw_magic != FW_MAGIC || memcmp(s_fw_sha, app->app_elf_sha256, sizeof(s_fw_sha)) != 0;
+    memcpy(s_fw_sha, app->app_elf_sha256, sizeof(s_fw_sha));
+    s_fw_magic = FW_MAGIC;
+  }
+  return changed;
+}
+
 #ifdef TDECK_WATCH
 extern "C" volatile const char* g_where;
 #endif

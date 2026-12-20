@@ -518,20 +518,6 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   lighter while driving; a smaller flood range while moving (MeshCore's regions / scopes) so a car
   crossing town doesn't flood everywhere; how often it adverts while moving. Research first.
 
-- **T-Deck: a wrong clock taken as known after some restarts (found 2026-12-20, fix soon).** After
-  the debug flash at 14:08 the clock read 2029-06-17 (and "known") until the Wi-Fi sync ~40 s later;
-  seen once before after a flash (12-13: year 2084). Other restarts the same day started right or
-  "not known". Seen effect: the battery history (begin() at start-up) took 2.5 years as time
-  powered off, so it filled with gaps in RAM: "--" and an empty graph (the file was kept: nothing
-  saved while the % was unknown; on battery it would have been overwritten). What else reads the
-  clock at start: today's finds and the Starlit (its day; time away if its page opens in that
-  window), message times, and MeshCore's own adverts (stamped with the clock: other nodes keep the
-  newest stamp and ignore older ones, so an advert sent then could make them ignore ours until
-  2029; the first automatic one is a full interval after start, so none went out). The time
-  survives a reset in the ESP32's RTC (ESP-IDF's boot time + the RTC counter); find why it's
-  sometimes garbage (the RTC slow clock's calibration across firmwares?), and guard it anyway:
-  a clock far past the newest time saved on the board (e.g. the battery history's last_t, more
-  than a few weeks ahead) treated as not known until Wi-Fi / the phone / GPS sets it.
 - **Status page "Unread" vs the Messages page (found 2026-12-20, small).** Status counts the
   messages that came in since the last restart (the preview queue); Messages shows the saved
   history's "N new". After a restart Status says 0 while Messages shows 22 new. Make Status count

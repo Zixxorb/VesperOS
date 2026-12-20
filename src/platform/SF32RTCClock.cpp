@@ -25,7 +25,15 @@ static void rtc_write(uint32_t time) {
 
 #define TIME_OK_FILE "/sf32_timeok"
 
+#ifdef VESPER_TDECK
+bool tdeck_firmware_changed();  // TDeckBoard.cpp: a new firmware since the last start (or power lost)
+#endif
+
 void SF32RTCClock::begin() {
+#ifdef VESPER_TDECK
+  // ESP-IDF's time across a restart can be garbage after a new firmware (TDeckBoard.cpp): not known
+  if (tdeck_firmware_changed()) rtc_write(MIN_VALID_TIME);
+#endif
   _lost_at_boot = getCurrentTime() < SYNCED_TIME;
   _source = _lost_at_boot ? SRC_NONE : SRC_PHONE;  // confirmed in afterSetup()
   if (getCurrentTime() < MIN_VALID_TIME) rtc_write(MIN_VALID_TIME);
