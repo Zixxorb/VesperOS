@@ -66,6 +66,16 @@ int main() {
   RUN(battery_history_restart);
   RUN(battery_history_format);
   RUN(battery_drain_rate);
+  RUN(batt_watch_every_10s);
+  RUN(batt_watch_alerts);
+  RUN(batt_watch_rearm);
+  RUN(batt_watch_low_power);
+  RUN(batt_watch_shown_later);
+  RUN(usage_counting);
+  RUN(usage_packets_from_the_start);
+  RUN(usage_sleep_and_radios);
+  RUN(usage_usb);
+  RUN(usage_list_order);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

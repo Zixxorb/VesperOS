@@ -360,14 +360,14 @@ void UITask::vsSet(int id, int v) {
     case VS_DST: p.dst_rule = v; break;
     case VS_MESH_TIME: p.mesh_time = v; break;
     case VS_LOW_POWER:  // as the menu's row: turning off an automatic one keeps it off this discharge
-      if (!v && lowPower()) { if (p.low_power == 2) _lp_declined = true; setLowPower(0); }
+      if (!v && lowPower()) { if (p.low_power == 2) _batt_watch.lowPowerOffByHand(); setLowPower(0); }
       else if (v && !lowPower()) setLowPower(1);
       return;  // (setLowPower saves)
     case VS_LP_AUTO: p.lp_auto = v; break;
     case VS_SLEEP: p.power_save = v; break;
     case VS_BATT_SHOW: p.batt_icon = v ? 0 : 1; applyBattery(); break;
     case VS_BATT_GRAPH: p.batt_graph = v; applyBattery(); break;
-    case VS_BATT_WARN: p.batt_warn = v; _batt_warn_level = 0; applyBattery(); break;
+    case VS_BATT_WARN: p.batt_warn = v; _batt_watch.rearm(); applyBattery(); break;
     case VS_CHG_LIMIT: p.chg_limit = v; applyBattery(); break;
     case VS_RESEND: p.resend = v; break;
     case VS_ADV_NEARBY: p.adv_nearby = v; break;

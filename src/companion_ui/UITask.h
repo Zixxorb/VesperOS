@@ -25,6 +25,8 @@
 // Vesper's logic apart from the screens (src/vesper/: every board, tests/host)
 #include "../vesper/Alerts.h"
 #include "../vesper/AdvertSchedule.h"
+#include "../vesper/BatteryWatch.h"
+#include "../vesper/Usage.h"
 #include <helpers/CompanionNodePrefs.h>
 
 #ifdef UI_NO_DISCOVER_SCREEN
@@ -224,11 +226,7 @@ class UITask : public AbstractUITask {
   void showNewMessage(bool direct);
   bool _bt_restored = false;
   void powerCare();
-  unsigned long _next_batt_warn_check = 0;
-  uint8_t _batt_warn_level = 0;  // 0 none, 1 low shown/pending, 2 critical shown
-  bool _lp_note_pending = false;  // low power mode came on by itself: say so when the screen is on
-  bool _lp_declined = false;      // low power mode turned off by hand this discharge: no auto-on again
-  bool _batt_warn_pending = false;
+  vesper::BatteryWatch _batt_watch;  // the low battery alerts, low power mode on by itself (ui_power.inc)
   bool _dimmed = false;
   bool _was_face_down = false;
   unsigned long _seen_auto_off = 0, _last_activity = 0;
@@ -415,9 +413,7 @@ private:
   bool _was_down = false;
   int _order_pick = -1;                 // Settings > Pages > Order: the page picked up (its position), -1 none
   // battery use since unplugged (ui_usage.inc): estimated mAh per part
-  float _use[9] = {};  // per UseKind (ui_usage.inc)
-  uint32_t _use_ms = 0, _use_tx0 = 0;
-  unsigned long _use_last = 0, _use_usb_at = 0;
+  vesper::UsageMeter _usage;  // battery use per part (ui_usage.inc)
   void usageLoop();
   void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
   void buildSdMenu(MenuScreen& m);

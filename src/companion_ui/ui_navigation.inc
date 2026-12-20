@@ -796,7 +796,7 @@ void UITask::menuAction(uint8_t action) {
     case ACT_CHG_LIMIT:
       if (action == ACT_BATT_ICON) _ui_prefs.batt_icon = !_ui_prefs.batt_icon;
       else if (action == ACT_BATT_GRAPH) _ui_prefs.batt_graph = (_ui_prefs.batt_graph + 1) % NUM_BATT_GRAPH;
-      else if (action == ACT_BATT_WARN) { _ui_prefs.batt_warn = (_ui_prefs.batt_warn + 1) % NUM_BATT_WARN; _batt_warn_level = 0; }
+      else if (action == ACT_BATT_WARN) { _ui_prefs.batt_warn = (_ui_prefs.batt_warn + 1) % NUM_BATT_WARN; _batt_watch.rearm(); }
       else _ui_prefs.chg_limit = (_ui_prefs.chg_limit + 1) % NUM_CHG_LIMITS;
       applyBattery();
       saveUIPrefs();
@@ -998,7 +998,7 @@ void UITask::menuAction(uint8_t action) {
       break;
     case ACT_LOW_POWER:  // on / off by hand (turning off an automatic one: not again this discharge)
       if (lowPower()) {
-        if (_ui_prefs.low_power == 2) _lp_declined = true;
+        if (_ui_prefs.low_power == 2) _batt_watch.lowPowerOffByHand();
         setLowPower(0);
       } else {
         setLowPower(1);

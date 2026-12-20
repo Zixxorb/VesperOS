@@ -31,7 +31,9 @@ add new files there).
 | `SunMoon` | sunrise, sunset, the moon's place and phase (the board gives the location and the local date) |
 | `Activity` | packets per hour for 24 hours, how busy the channel is (the board gives the radio's totals) |
 | `TodayFinds` | today's finds (the Starlit page's line) and their saved record's format (the board reads and writes the file, and gives the local day) |
+| `Usage` | the battery-use estimate: the counting, the reset after a charge, the list's order and shares (each board's currents and its state each pass stay: board; the list: screen) |
 | `Battery` | the charge from the voltage (the plain curve, each board's own), the charge shown (each board's charging estimate), the charge limits, the battery history and its saved file's format (the board reads the voltage, the charger, the temperature and the clock) |
+| `BatteryWatch` | the low battery alerts (when, which, shown when the screen is next on) and low power mode on by itself; their settings' levels (the board shows the alert, plays the sound, wakes the screen) |
 
 ## What moves, what stays (the finish line)
 
@@ -42,7 +44,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `ui_*.inc` | Verdict |
 |------------|---------|
 | `widgets` | moved: `TimeRules` (the buttons stay: screen) |
-| `power` | moves: battery warnings, low power mode's thresholds (`Alerts` moved; burn-in care, night dim, always-on display, the back gesture stay: screen) |
+| `power` | battery warnings, low power mode's thresholds moved: `BatteryWatch` (`Alerts` moved; burn-in care, night dim, always-on display, the back gesture stay: screen) |
 | `adverts` | moved: `AdvertSchedule` (sending stays: board) |
 | `spam` | moved: `SpamFilter` (the file stays: board; `spam_menu`: screen) |
 | `mute` | moved: `MuteList` (the file and the board's channels stay: board) |
@@ -51,7 +53,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `activity` | moved: `Activity` (the radio's totals stay: board; the graph: screen) |
 | `finds` | moved: `TodayFinds` (the file and the local day stay: board) |
 | `battery` | moved: `Battery` (the file, the clock and the readings stay: board; the graph: screen) |
-| `usage` | moves: the battery-use estimate (the menu stays: screen) |
+| `usage` | moved: `Usage` (each board's currents and state: board; the menu: screen) |
 | `echo` | moves: heard repeats, when to resend (sending stays: board) |
 | `nodes` | moves: My Nodes' request timing (requests stay: board) |
 | `signal` | moves: the signal tester's rounds and history (pings stay: board; the graph: screen) |

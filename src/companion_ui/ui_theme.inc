@@ -112,12 +112,7 @@ static int g_chg_full_pct = 100;  // Settings > Battery > Charge to (CHG_LIMITS:
 static const uint8_t BOT_MAX_DAY[] = {5, 10, 20, 50};
 static const uint8_t BOT_REPEAT_H[] = {12, 24, 168};
 static const uint8_t BOT_GAP_MIN[] = {1, 5, 15};
-// Settings > Battery > Low alert: the warning level (0 off); the second, "charge soon"
-// alert comes at 10 % (5 % when the first is at 10 %)
-static const uint8_t BATT_WARN_LEVELS[] = {0, 10, 15, 20, 30};
-#define NUM_BATT_WARN 5
-static const uint8_t LP_AUTO_LEVELS[] = {0, 10, 15, 20, 30};  // low power mode on by itself at this % (0: never)
-#define NUM_LP_AUTO 5
+// (Settings > Battery > Low alert and Modes > Low power on at: src/vesper/BatteryWatch.h)
 static int sf32HistoryLastPercent();  // ui_battery.inc: the newest sample's %, -1: none
 // The charge shown for this board's own battery (header, Battery page, warnings, log)
 #ifdef VESPER_TDECK

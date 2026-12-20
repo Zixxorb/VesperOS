@@ -243,7 +243,7 @@ void UITask::quickTap(uint8_t t) {
       showAlert(_ui_prefs.alerts == 2 ? "Quiet: no message alerts" : "Message alerts back on", 1200);
       break;
     case QT_LOWPOWER:  // (as Settings > Modes > Low power)
-      if (lowPower()) { if (_ui_prefs.low_power == 2) _lp_declined = true; setLowPower(0); }
+      if (lowPower()) { if (_ui_prefs.low_power == 2) _batt_watch.lowPowerOffByHand(); setLowPower(0); }
       else setLowPower(1);
       break;
     case QT_AOD:

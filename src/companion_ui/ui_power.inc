@@ -69,33 +69,21 @@ void UITask::powerCare() {
   }
   _was_face_down = down;
 
-  // battery warnings: once per discharge, re-armed when on USB power
-  if ((long)(now - _next_batt_warn_check) >= 0) {
-    _next_batt_warn_check = now + 10000;
+  // battery warnings: once per discharge, re-armed when on USB power. When and which: Vesper's
+  // logic (src/vesper/BatteryWatch, with its tests); here, what each does on this board.
+  if (_batt_watch.due(now)) {
     uint16_t mv = getBattMilliVolts();
     sf32ShownPercent(mv);  // (keeps the charging estimate moving while the screen is off)
     if (board.isExternalPowered() || mv == 0) {
-      _batt_warn_level = 0;
-      _lp_declined = false;  // re-armed for the next discharge
+      _batt_watch.charging();  // re-armed for the next discharge
       if (_ui_prefs.low_power == 2 && board.isExternalPowered()) setLowPower(0);  // auto: off on USB
     } else if (now < BATT_SETTLE_MS) {
-      // just started on battery: the reading sags for a while (ui_theme.inc); no alerts yet
+      // just started on battery: the reading sags for a while (src/vesper/Battery); no alerts yet
     } else {
       int pct = sf32ShownPercent(mv);
-      // low power mode by itself at the chosen level (once per discharge; not if turned off by hand)
-      int lp_at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
-      if (lp_at && !lowPower() && !_lp_declined && pct <= lp_at) {
-        setLowPower(2);
-        _lp_note_pending = true;  // told next time the screen is on
-      }
-      int warn_pct = BATT_WARN_LEVELS[_ui_prefs.batt_warn % NUM_BATT_WARN];
-      // the second alert (it wakes the screen) at 10 %, or 5 % when the first is at 10 %
-      // (0 % is the power-off: 1.5 h after 10 % on the 2026-11-20 run, mostly screen off)
-      int crit_pct = warn_pct > 10 ? 10 : 5;
-      if (warn_pct == 0) {
-        // alerts off (the board still powers itself off when the battery is empty)
-      } else if (pct <= crit_pct && _batt_warn_level < 2) {
-        _batt_warn_level = 2;
+      uint8_t act = _batt_watch.check(pct, lowPower(), _ui_prefs.lp_auto, _ui_prefs.batt_warn);
+      if (act & BATT_LP_ON) setLowPower(2);  // (said when the screen is next on)
+      if (act & BATT_WARN_CRIT) {
         if (_aod) exitAOD();  // important enough to wake the screen, fully
         if (_display && !_display->isOn()) {
           resumeOrReset();
@@ -108,9 +96,7 @@ void UITask::powerCare() {
         eventSound(SF32Sound::CHIME_LOWBATT);
         board.logEvent(tmp);
         _next_refresh = 0;
-      } else if (pct <= warn_pct && _batt_warn_level < 1) {
-        _batt_warn_level = 1;
-        _batt_warn_pending = true;  // shown next time the screen is on
+      } else if (act & BATT_WARN_LOW) {  // (the alert: shown next time the screen is on)
         char tmp[40];
         sprintf(tmp, "Battery low: %d%%", pct);
         board.logEvent(tmp);
@@ -118,13 +104,11 @@ void UITask::powerCare() {
       }
     }
   }
-  if (_lp_note_pending && _display && _display->isOn() && !_batt_warn_pending) {
-    _lp_note_pending = false;
+  if (_batt_watch.takeLowPowerNote(_display && _display->isOn())) {
     showAlert("Low power mode on", 3000);
     _next_refresh = 0;
   }
-  if (_batt_warn_pending && _display && _display->isOn()) {
-    _batt_warn_pending = false;
+  if (_batt_watch.takeLowAlert(_display && _display->isOn())) {
     char tmp[40];
     sprintf(tmp, "Battery low: %d%%", sf32ShownPercent(getBattMilliVolts()));
     showAlert(tmp, 3000);
