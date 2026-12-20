@@ -36,6 +36,7 @@ idf_component_register(SRCS
   "../../src/vesper/TodayFinds.cpp"
   "../../src/vesper/UiPrefs.cpp"
   "../../src/vesper/Usage.cpp"
+  "../../src/vesper/VesperCli.cpp"
   "../../lib/MeshCore/src/Dispatcher.cpp"
   "../../lib/MeshCore/src/Identity.cpp"
   "../../lib/MeshCore/src/Mesh.cpp"

@@ -1,107 +1,12 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
 // The Vesper app's commands: Vesper's own settings read and changed from a phone (app/ in the repo).
-//
-// They ride on MeshCore's CLI (CMD_RUN_CLI_COMMAND from the app, or typed on the USB console),
-// which hands commands to the board's hook (SF32Board / TDeckBoard::handleCommand): so no new
-// MeshCore command codes, and the official app keeps working as it does. Only a local CLI
-// (sender_timestamp 0: the app or USB) gets them, never a remote admin over the mesh. Replies fit
-// MeshCore's 166-byte reply buffer (kept under 150).
-//
-//   vesper info           api=1 ver=<Vesper> board=<board> n=<settings>
-//   vesper key <i>        <i>|<key>|<group>|<label>|<type>|<value>|<count>
-//                         type b: on / off (value 0/1); e: one of <count> options (value: its index,
-//                         in the order the options are listed); p: percent, <count> is "min-max"
-//   vesper opt <i> <from> <from>|<label>;<label>;...  (as many as fit; ask again from the next one)
-//   vesper get <key>      <value>
-//   vesper set <key> <v>  ok <value>   (or "err ...")
-// Text and lists (2026-12-10: typing for a board with no keyboard, the SF32; any board answers):
-//                         type t: text; <value> is its length, <count> its most bytes. "get" gives
-//                         the text, "set <key> <text>" takes the rest of the line (empty allowed
-//                         where it means the default), "ok <text>" back.
-//                         type l: a list; <value> is how many, <count> the most.
-//   vesper item <i> <k>   <k>|<text>   (item k of list setting i)
-//   vesper add <key> <t>  ok <how many>
-//   vesper del <key> <k>  ok <how many>
-// (An app from before these skips types it doesn't know.) Text goes through the same checks as the
-// T-Deck's keyboard (nodeNameSet etc. below).
-//
-// Each change goes through what the board's own menu does for it (apply, save); the app sees the
-// new value in the reply. Left out on purpose: Bluetooth (it would cut the app's own link), SOS,
-// the bot (it sends), PC link, the time zone (MeshCore's prefs: later).
+// The commands, their replies and the settings' list are Vesper's logic (src/vesper/VesperCli,
+// with its tests; the protocol is described there); here, the board's side: which settings it has,
+// their options, values and changes (each through what the board's own menu does for it), and
+// the hook into MeshCore's CLI. Only a local CLI (sender_timestamp 0: the app or USB) gets them,
+// never a remote admin over the mesh.
 
-enum VSetId : uint8_t {
-  VS_RESEND, VS_ADV_NEARBY, VS_ADV_MESH, VS_ADV_HOLD, VS_REGION,
-  VS_BT_NAME,
-  VS_ALERTS, VS_SPAM_NAMES, VS_SPAM_WORDS,
-  VS_VOLUME, VS_SND_THEME, VS_SND_DIRECT, VS_SND_CHANNEL, VS_SND_EVENTS, VS_TAPS,
-  VS_BRIGHTNESS, VS_TIMEOUT, VS_RESUME, VS_AOD, VS_TAP_WAKE, VS_ROTATION, VS_COLOR, VS_STYLE, VS_WALLPAPER, VS_BACKDROP, VS_WALL_MATCH, VS_TILT_LIGHT, VS_LIFT_WAKE, VS_FLIP_QUIET,
-  VS_FACE, VS_FORMAT, VS_DST, VS_MESH_TIME,
-  VS_NIGHT_DIM, VS_NIGHT_FROM, VS_NIGHT_UNTIL, VS_NIGHT_LEVEL, VS_NIGHT_DND, VS_LOW_POWER, VS_LP_AUTO,
-  VS_BATT_SHOW, VS_BATT_GRAPH, VS_BATT_WARN, VS_CHG_LIMIT, VS_BATT_COLORS, VS_SLEEP,
-  VS_PET_SOUND,
-  VS_NODE_NAME,
-  VS_COUNT
-};
-
-struct VSetting { const char* key; const char* group; const char* label; char type; };
-// (the app shows the groups as tabs, in the order they first appear here: Settings' groups
-// and order on the board, 2026-12-10)
-static const VSetting VSETTINGS[VS_COUNT] = {
-  {"resend", "Radio", "Resend unheard", 'e'},
-  {"adv_nearby", "Radio", "Auto advert nearby", 'e'},
-  {"adv_mesh", "Radio", "Auto advert mesh", 'e'},
-  {"adv_hold", "Radio", "Advert icon hold", 'e'},
-  {"region", "Radio", "Region (empty: none)", 't'},
-  {"bt_name", "Connections", "Bluetooth name (empty: default)", 't'},
-  {"alerts", "Messages", "Message alerts", 'e'},
-  {"spam_names", "Messages", "Spam filter: blocked names (* = anything)", 'l'},
-  {"spam_words", "Messages", "Spam filter: hidden words", 'l'},
-  {"volume", "Sound", "Volume", 'e'},
-  {"sound_theme", "Sound", "Sound theme", 'e'},
-  {"chime_direct", "Sound", "Direct chime", 'e'},
-  {"chime_channel", "Sound", "Channel chime", 'e'},
-  {"event_sounds", "Sound", "Event sounds", 'b'},
-  {"taps", "Sound", "Tap sound", 'e'},
-  {"brightness", "Display", "Brightness", 'p'},
-  {"timeout", "Display", "Screen timeout", 'e'},
-  {"resume", "Display", "Resume where it was for", 'e'},
-  {"aod", "Display", "Always-on display", 'b'},
-  {"tap_wake", "Display", "Tap to wake", 'b'},
-  {"rotation", "Display", "Rotation", 'e'},
-  {"color", "Display", "Theme color", 'e'},
-  {"style", "Display", "Style", 'e'},
-  {"wallpaper", "Display", "Wallpaper", 'b'},
-  {"backdrop", "Display", "Wallpaper picture", 'e'},
-  {"wall_match", "Display", "Wallpaper matches theme", 'b'},
-  {"tilt_light", "Display", "Glass tilt light", 'b'},
-  {"lift_wake", "Display", "Lift to wake", 'b'},
-  {"flip_quiet", "Display", "Flip to quiet", 'b'},
-  {"face", "Clock", "Clock face", 'e'},
-  {"format", "Clock", "Format", 'e'},
-  {"dst", "Clock", "Daylight saving", 'e'},
-  {"mesh_time", "Clock", "Time from the mesh", 'b'},
-  {"night_dim", "Modes", "Dim at night", 'b'},
-  {"night_from", "Modes", "Night from", 'e'},
-  {"night_until", "Modes", "Night until", 'e'},
-  {"night_level", "Modes", "Dim to", 'e'},
-  {"night_dnd", "Modes", "Do not disturb", 'b'},
-  {"low_power", "Modes", "Low power mode", 'b'},
-  {"lp_auto", "Modes", "Low power on at", 'e'},
-  {"batt_show", "Battery", "Battery shows", 'e'},
-  {"batt_graph", "Battery", "Battery graph", 'e'},
-  {"batt_warn", "Battery", "Low battery alert", 'e'},
-  {"chg_limit", "Battery", "Charge to", 'e'},
-  {"batt_colors", "Battery", "Battery colors", 'b'},
-  {"sleep", "Battery", "Sleep (screen off)", 'b'},
-  {"starlit_sounds", "Extras", "Starlit sounds", 'b'},
-  {"name", "System", "Node name", 't'},
-};
-
-// Some menus list their options in an order other than how they're stored: index <-> stored value
-static const uint8_t VS_BACKDROP_ORDER[5] = {0, 1, 2, 4, 5};  // Aurora, Dunes, Blend, Petals, Arcane ("None": the wallpaper switch)
-static const char* const VS_BACKDROP_NAMES[5] = {"Aurora", "Dunes", "Blend", "Petals", "Arcane"};
-static const uint8_t VS_VOLUME_ORDER[4] = {0, 1, 3, 2};  // Off, Low, Mid, High
-static const char* const VS_VOLUME_NAMES[4] = {"Off", "Low", "Mid", "High"};
+#include "../vesper/VesperCli.h"
 
 bool UITask::vsShown(int id) const {  // on this board
   switch (id) {
@@ -188,11 +93,6 @@ void UITask::vsOptLabel(int id, int k, char* out) const {  // option k's name, a
   for (char* c = out; *c; c++) if (*c == ';' || *c == '|') *c = ' ';
 }
 
-static int vsIndexOf(const uint8_t* order, int n, int stored) {
-  for (int k = 0; k < n; k++) if (order[k] == stored) return k;
-  return 0;
-}
-
 int UITask::vsGet(int id) const {
   const SF32UIPrefs& p = _ui_prefs;
   switch (id) {
@@ -255,20 +155,8 @@ const char* UITask::vsText(int id) const {  // a text setting's text
   return NULL;
 }
 
-// ---- typed text: the T-Deck's keyboard (textDone etc.) and the app, the same checks ----
-// Trimmed (no spaces at either end) into out; false if longer than max bytes (the keyboard can't
-// type more; the app is told rather than the text cut short)
-static bool vsTrim(char* out, size_t max, const char* s) {
-  while (*s == ' ') s++;
-  size_t n = strlen(s);
-  while (n > 0 && s[n - 1] == ' ') n--;
-  if (n > max) return false;
-  memcpy(out, s, n);
-  out[n] = 0;
-  return true;
-}
-static char s_vs_err[32];
-static const char* vsTooLong(int max) { snprintf(s_vs_err, sizeof(s_vs_err), "Too long (%d bytes at most)", max); return s_vs_err; }
+// ---- typed text: the T-Deck's keyboard (textDone etc.) and the app, the same checks (vsTrim,
+// vsTooLong: src/vesper/VesperCli) ----
 
 const char* UITask::nodeNameSet(const char* s, bool* changed) {  // About > Name: the node's name on the mesh
   *changed = false;
@@ -377,13 +265,32 @@ void UITask::vsSet(int id, int v) {
   if (id != VS_COLOR) saveUIPrefs();
 }
 
-static int vsFind(const char* key, size_t len) {
-  for (int i = 0; i < VS_COUNT; i++)
-    if (strlen(VSETTINGS[i].key) == len && strncmp(VSETTINGS[i].key, key, len) == 0) return i;
-  return -1;
-}
+// the board's answers for the app's commands
+class UICliHost : public VesperCliHost {
+  UITask& _ui;
 
-#define VS_REPLY_MAX 150  // MeshCore's reply_buf is 166, less a 3-byte "xx|" prefix it may echo
+public:
+  explicit UICliHost(UITask& ui) : _ui(ui) {}
+  bool shown(int id) const override { return _ui.vsShown(id); }
+  int count(int id) const override { return _ui.vsCount(id); }
+  void optLabel(int id, int k, char* out) const override { _ui.vsOptLabel(id, k, out); }
+  int get(int id) const override { return _ui.vsGet(id); }
+  const char* text(int id) const override { return _ui.vsText(id); }
+  void set(int id, int v) override { _ui.vsSet(id, v); }
+  const char* setText(int id, const char* s, bool* changed) override {
+    return id == VS_NODE_NAME ? _ui.nodeNameSet(s, changed) : id == VS_BT_NAME ? _ui.bleNameSet(s, changed) : _ui.regionSet(s);
+  }
+  const char* listItem(int id, int k, bool* by_key) const override {
+    if (id == VS_SPAM_NAMES) { *by_key = spam_filter.block(k).is_key; return spam_filter.block(k).name; }
+    if (id == VS_SPAM_WORDS) return spam_filter.word(k);
+    return "";
+  }
+  const char* listAdd(int id, const char* s) override { return _ui.spamAdd(id == VS_SPAM_NAMES, s); }
+  void listDel(int id, int k) override {
+    if (id == VS_SPAM_NAMES) spam_filter.unblock(k); else spam_filter.removeWord(k);
+  }
+  void changed() override { _ui.vsChanged(); }
+};
 
 void UITask::vsChanged() {  // after a change from the app
   _next_refresh = 0;  // redraw with the new look
@@ -391,97 +298,8 @@ void UITask::vsChanged() {  // after a change from the app
 }
 
 bool UITask::vesperCommand(const char* cmd, char* reply) {
-  if (strcmp(cmd, "info") == 0) {
-    // n: how many to ask "key" for (one not on this board answers "<i>|<key>|-")
-    snprintf(reply, VS_REPLY_MAX, "api=1 ver=%s board=%s n=%d", VESPER_VERSION, UI_BOARD, VS_COUNT);
-    return true;
-  }
-  int i, from;
-  const char* sp;
-  if (sscanf(cmd, "key %d", &i) == 1) {
-    if (i < 0 || i >= VS_COUNT) { strcpy(reply, "err no such setting"); return true; }
-    const VSetting& s = VSETTINGS[i];
-    if (!vsShown(i)) { snprintf(reply, VS_REPLY_MAX, "%d|%s|-", i, s.key); return true; }  // not on this board
-    char cnt[12];
-    if (s.type == 'p') snprintf(cnt, sizeof(cnt), "%d-%d", BRIGHTNESS_MIN_PCT, vsCount(i));
-    else snprintf(cnt, sizeof(cnt), "%d", vsCount(i));
-    snprintf(reply, VS_REPLY_MAX, "%d|%s|%s|%s|%c|%d|%s", i, s.key, s.group, s.label, s.type, vsGet(i), cnt);
-    return true;
-  }
-  if (sscanf(cmd, "item %d %d", &i, &from) == 2) {  // a list's item: "<k>|<text>"
-    if (i < 0 || i >= VS_COUNT || VSETTINGS[i].type != 'l' || !vsShown(i)) { strcpy(reply, "err not a list"); return true; }
-    if (from < 0 || from >= vsGet(i)) { strcpy(reply, "err no such item"); return true; }
-    const char* t = "?";
-    if (i == VS_SPAM_NAMES) t = spam_filter.block(from).name[0] ? spam_filter.block(from).name : "?";
-    if (i == VS_SPAM_WORDS) t = spam_filter.word(from);
-    int n = snprintf(reply, VS_REPLY_MAX, "%d|%s", from, t);
-    if (i == VS_SPAM_NAMES && spam_filter.block(from).is_key && n < VS_REPLY_MAX - 7) strcat(reply, " (key)");  // (a direct-message sender, by key)
-    return true;
-  }
-  if ((strncmp(cmd, "add ", 4) == 0 || strncmp(cmd, "del ", 4) == 0) && (sp = strchr(cmd + 4, ' ')) != NULL) {
-    int id = vsFind(cmd + 4, sp - (cmd + 4));
-    if (id < 0 || VSETTINGS[id].type != 'l' || !vsShown(id)) { strcpy(reply, "err not a list"); return true; }
-    if (cmd[0] == 'a') {
-      const char* err = spamAdd(id == VS_SPAM_NAMES, sp + 1);
-      if (err) { snprintf(reply, VS_REPLY_MAX, "err %s", err); return true; }
-    } else {
-      char* end;
-      long k = strtol(sp + 1, &end, 10);
-      if (end == sp + 1 || *end || k < 0 || k >= vsGet(id)) { strcpy(reply, "err no such item"); return true; }
-      if (id == VS_SPAM_NAMES) spam_filter.unblock((int)k); else spam_filter.removeWord((int)k);
-    }
-    vsChanged();
-    sprintf(reply, "ok %d", vsGet(id));
-    return true;
-  }
-  if (sscanf(cmd, "opt %d %d", &i, &from) == 2) {
-    if (i < 0 || i >= VS_COUNT || VSETTINGS[i].type != 'e') { strcpy(reply, "err no options"); return true; }
-    int n = vsCount(i), len = snprintf(reply, VS_REPLY_MAX, "%d|", from);
-    for (int k = from < 0 ? 0 : from; k < n; k++) {
-      char lab[40];
-      vsOptLabel(i, k, lab);
-      int need = strlen(lab) + (k > from ? 1 : 0);
-      if (len + need >= VS_REPLY_MAX) break;  // the rest: asked for again from here
-      len += snprintf(reply + len, VS_REPLY_MAX - len, "%s%s", k > from ? ";" : "", lab);
-    }
-    return true;
-  }
-  if (strncmp(cmd, "get ", 4) == 0) {
-    int id = vsFind(cmd + 4, strlen(cmd + 4));
-    if (id < 0 || !vsShown(id)) { strcpy(reply, "err no such setting"); return true; }
-    if (VSETTINGS[id].type == 't') snprintf(reply, VS_REPLY_MAX, "%s", vsText(id));
-    else sprintf(reply, "%d", vsGet(id));
-    return true;
-  }
-  if (strncmp(cmd, "set ", 4) == 0) {
-    sp = strchr(cmd + 4, ' ');
-    int id = vsFind(cmd + 4, sp ? (size_t)(sp - (cmd + 4)) : strlen(cmd + 4));
-    if (id < 0 || !vsShown(id)) { strcpy(reply, "err no such setting"); return true; }
-    if (VSETTINGS[id].type == 't') {  // the rest of the line, spaces and all ("set <key>" alone: empty,
-      const char* val = sp ? sp + 1 : "";  // in case a trailing space was trimmed on the way)
-      bool changed = false;
-      const char* err = id == VS_NODE_NAME ? nodeNameSet(val, &changed)
-                      : id == VS_BT_NAME ? bleNameSet(val, &changed) : regionSet(val);
-      if (err) { snprintf(reply, VS_REPLY_MAX, "err %s", err); return true; }
-      vsChanged();
-      snprintf(reply, VS_REPLY_MAX, "ok %s", vsText(id));
-      return true;
-    }
-    if (VSETTINGS[id].type == 'l') { strcpy(reply, "err a list: add, del"); return true; }
-    if (!sp) { strcpy(reply, "err set <key> <value>"); return true; }
-    char* end;
-    long v = strtol(sp + 1, &end, 10);
-    if (end == sp + 1 || *end) { strcpy(reply, "err not a number"); return true; }
-    char t = VSETTINGS[id].type;
-    long lo = t == 'p' ? BRIGHTNESS_MIN_PCT : 0, hi = t == 'p' ? vsCount(id) : t == 'b' ? 1 : vsCount(id) - 1;
-    if (v < lo || v > hi) { snprintf(reply, VS_REPLY_MAX, "err %ld-%ld", lo, hi); return true; }
-    vsSet(id, (int)v);
-    vsChanged();
-    sprintf(reply, "ok %d", vsGet(id));
-    return true;
-  }
-  strcpy(reply, "err vesper: info, key, opt, get, set, item, add, del");
-  return true;
+  UICliHost host(*this);
+  return vesper::vesperCommand(host, cmd, reply, VESPER_VERSION, UI_BOARD);
 }
 
 // The board's CLI hook: "vesper ..." here, anything else on to the hook that was there before

@@ -83,6 +83,9 @@ int main() {
   RUN(ui_prefs_older);
   RUN(ui_prefs_checks);
   RUN(ui_prefs_every_version);
+  RUN(vesper_cli_replies);
+  RUN(vesper_cli_table);
+  RUN(vesper_cli_text);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

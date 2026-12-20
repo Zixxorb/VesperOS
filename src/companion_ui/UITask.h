@@ -341,6 +341,7 @@ private:
   void loadSoundPrefs();
   void saveSoundPrefs();
   // the Vesper app's settings commands (ui_vesper_cli.inc)
+  friend class UICliHost;  // (the app's commands: ui_vesper_cli.inc)
   bool vsShown(int id) const;
   int vsCount(int id) const;
   void vsOptLabel(int id, int k, char* out) const;
