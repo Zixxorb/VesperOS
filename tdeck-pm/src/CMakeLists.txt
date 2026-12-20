@@ -29,6 +29,7 @@ idf_component_register(SRCS
   "../../src/vesper/BatteryWatch.cpp"
   "../../src/vesper/MeshTime.cpp"
   "../../src/vesper/MuteList.cpp"
+  "../../src/vesper/Sounds.cpp"
   "../../src/vesper/SpamFilter.cpp"
   "../../src/vesper/SunMoon.cpp"
   "../../src/vesper/TimeRules.cpp"

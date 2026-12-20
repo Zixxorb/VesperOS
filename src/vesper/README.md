@@ -26,6 +26,7 @@ add new files there).
 | `Alerts` | when a new message alerts and an event sound plays (Alerts setting, face down, do not disturb, low power) |
 | `AdvertSchedule` | when the scheduled adverts are due (Settings > Auto advert; the board sends them) |
 | `SpamFilter` | what the spam filter hides (blocked senders, words, repeats) and never hides (an SOS, emergency channels, the SOS channel); its saved rules' format (the board reads and writes the file) |
+| `Sounds` | the sound choices' file (/sf32_snd: 8 bytes) and their checks against what the board's sound engine has; changes that make an event sound once they've held (the phone 12 s, USB 1.5 s) (the board keeps the file, the engine and what's played) |
 | `MuteList` | muted channels (Settings > Messages > Muted) and their saved list's format (the board reads and writes the file, and says which channels it has) |
 | `MeshTime` | the clock from contacts' adverts while it isn't known (3 agreeing, set behind; the board sets the clock) |
 | `SunMoon` | sunrise, sunset, the moon's place and phase (the board gives the location and the local date) |
@@ -61,7 +62,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `meet` | moves: Starlits meeting: its message format, timing (sending stays: board) |
 | `pet` | moves: the pet's needs and state (its look and drawing stay: screen) |
 | `events` | moves: the random events' rolls and journal (drawing stays: screen) |
-| `sounds` | moves: the sound settings file (playing stays: board) |
+| `sounds` | moved: `Sounds` (the file, the engine and playing stay: board) |
 | `prefs` | moves: the settings file (`/sf32_ui`) and its older versions |
 | `vesper_cli` | moves: the app's settings table (reading and changing settings) |
 | `messages` | moves: the message history (the T-Deck's typing and screens stay) |

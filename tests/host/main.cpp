@@ -76,6 +76,8 @@ int main() {
   RUN(usage_sleep_and_radios);
   RUN(usage_usb);
   RUN(usage_list_order);
+  RUN(sound_prefs_file);
+  RUN(held_change);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
