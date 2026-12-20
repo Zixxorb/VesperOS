@@ -4,6 +4,18 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Soon: both boards
 
+- **The logic out of the screen code (2026-12-19/20, steps 1-13: d878cc7 .. 0b8b0fa): built, not
+  yet on a board.** Every feature's rules now live in src/vesper (tests/host: 10925 checks; each step
+  checked old vs new side by side on the PC). What no PC test covers is the board code reading the
+  real saved files, so on the first flash with it (the T-Deck first), check that what was saved
+  before comes back the same: the settings (/sf32_ui: theme, brightness, the bot's and SOS's
+  choices), the sounds (/sf32_snd), the spam filter (on/off, Blocked and Words counts), muted
+  channels, the battery graph (/sf32_batt), today's finds, the Starlit (its look, needs and
+  journal), the path-hash sizes, and the message history (the list's order, a long conversation
+  opening and scrolling up, an unread count). Then that a DM from the T-Deck still shows Sent /
+  Delivered, a channel message its repeats heard, and the bot's page its count (bot off unless
+  testing it).
+
 - **MeshCore 1.19.0 (released 2026-12-03): built 2026-12-09 (all six + CI's repeater / room server),
   not yet on a board.** `lib/MeshCore` -> `../../MeshCore-1.19.0` (a git clone at companion-v1.19.0);
   `../MeshCore-main` (1.18) kept. `../meshcore-sf32-1.18-frozen`: the tree at 5215ca7 (1.18), only
@@ -496,6 +508,15 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Needs: a flash with 1.19 (the code is on the 1.19 tree), then on the phone: pair, read, change
   a setting of each kind (switch, list, brightness), see the board follow; an open menu updates.
   Next tabs: message history, Storage, the coverage log (each its own command set, api=2).
+
+- **A car repeater (asked 2026-12-20): a custom repeater firmware for a vehicle that's sometimes
+  moving.** The problem: MeshCore remembers a route as the list of repeaters a message went through,
+  so a route through the car breaks once it drives off (floods still get through; it falls back to
+  flooding until a new route is learned). Directions to look at, nothing decided: repeat floods while
+  moving without becoming part of learned routes (care: a route learned across the car's bridge has
+  a gap once it's gone); a full repeater only once parked a while (the GPS: still for some minutes),
+  lighter while driving; a smaller flood range while moving (MeshCore's regions / scopes) so a car
+  crossing town doesn't flood everywhere; how often it adverts while moving. Research first.
 
 ## Ideas (from SquachWatch-CYD, GPL-3.0: ideas only, no code: Vesper is MIT)
 
