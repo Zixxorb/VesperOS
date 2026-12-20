@@ -2,63 +2,37 @@
 // Random events for the Starlit (both boards; the user's request, 2026-12-01). The idea of a
 // visible dice roll for random encounters is from SquachWatch (GPL-3.0: the idea only, no code).
 //
-// A roll is earned for every so many minutes the screen is on (any page; Starlit menu > Events:
-// Rare 20, Normal 10, Often 5; one held at a time, not kept over a restart). The next time the
-// Starlit page is open, a d20 drops in and lands where everyone can see it, so nothing here can
-// be taken for a real Starlit nearby (those come with their node's name: ui_meet.inc):
-//   1: a flop (the die bonks it)   2-5: nothing   6-12 common   13-16 uncommon   17-18 rare
-//   19: legendary   20: a shiny one (gold, sparkling), any kind; 1 in 64 of the others too
-// Events cheer it up and make it curious (more for the rarer); some can be tapped (a shooting
-// star caught, bubbles popped). Starlit menu > Journal counts them (/sf32_events, written when an
-// event ends). Nothing while low power mode is on; nothing ever sent.
-//
-// Also (2026-12-03, from the same list): a FREE ROLL every 12 hours (by the clock, so a restart
-// keeps it; the first one waits from the start): a die sits by its feet, tap it to roll. About one
-// time in 8 it was never a die: THE MIMIC opens its eyes and goes for the Starlit. And SEASONS
-// (Starlit menu: on by default; by the local date): snow in winter, petals in spring, warm motes
-// in summer, leaves in autumn. Seasons, not holidays (no religious themes: the project's rule).
-// The die is a 3D d20: a hexagon of shaded triangular faces, lit from the upper left, tumbling.
+// The settings and the journal, earning a roll, the free roll's timing, the roll and what it
+// comes up, the phases' timing and the rewards are Vesper's logic (src/vesper/RandomEvents, with
+// its tests: what each roll does is told there). Here, the board's side: the file the journal is
+// kept in (/sf32_events), the clock, the random numbers (the mesh's RNG), the pet, and all the
+// drawing: the d20 dropping in where everyone can see it (so nothing here can be taken for a real
+// Starlit nearby: those come with their node's name, ui_meet.inc), the events, the mimic, the
+// seasons (Starlit menu: on by default; by the local date): snow in winter, petals in spring, warm
+// motes in summer, leaves in autumn. Seasons, not holidays (no religious themes: the project's
+// rule). The die is a 3D d20: a hexagon of shaded triangular faces, lit from the upper left,
+// tumbling. Where things are drawn is also what a tap hits (a shooting star, a bubble, the free
+// roll's die). Nothing while low power mode is on; nothing ever sent.
+
+#include "../vesper/RandomEvents.h"
 
 #define EVENTS_FILE  "/sf32_events"
-#define EVENTS_MAGIC    0x32545645  // "EVT2": + seasons, the free roll, the mimic
-#define EVENTS_MAGIC_V1 0x31545645  // "EVT1" (its first day, 2026-12-03): moved over when read
-#define FREE_ROLL_EVERY (12UL * 3600)
 
-enum StarlitEvent : uint8_t {
-  EV_STAR, EV_PEBBLE, EV_CLOUD, EV_BUBBLES,  // common (6-12)
-  EV_COMET, EV_SATELLITE, EV_UFO,            // uncommon (13-16)
-  EV_AURORA, EV_SHOWER,                      // rare (17-18)
-  EV_WANDERER,                               // legendary (19)
-  EV_MIMIC,                                  // the free roll's die, now and then
-  EV_COUNT
-};
-static const char* const EV_NAME[EV_COUNT] = {
-  "Shooting star", "Space pebble", "Rain cloud", "Glow bubbles", "Comet", "Satellite", "Tiny UFO",
-  "Aurora", "Meteor shower", "Wandering Starlit", "Mimic"};
-static const char* const EV_LINE[EV_COUNT] = {
-  "A shooting star! Tap to catch it", "A space pebble bounces by", "A little rain cloud drifts over",
-  "Glow bubbles! Tap to pop them", "A comet streaks across the sky", "A satellite passes overhead",
-  "A tiny UFO says hello", "An aurora lights up the sky", "A meteor shower!", "A wandering Starlit stops by",
-  "It was never a die! A mimic!"};
-static const uint16_t EV_MS[EV_COUNT] = {4200, 5200, 7000, 7000, 6500, 6500, 7500, 8000, 7000, 9000, 5600};
-static const uint8_t EV_TIER[EV_COUNT] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 1};  // (what it does for its needs)
-
-struct EventSaveV1 {
-  uint32_t magic;
-  uint8_t freq;
-  uint8_t _pad[3];
-  uint16_t seen[10];
-  uint16_t shiny, rolls, flops, caught;
-};
-struct EventSave {
-  uint32_t magic;
-  uint8_t freq;                 // 0 off, 1 rare, 2 normal, 3 often
-  uint8_t seasons;              // 1: seasonal looks on
-  uint8_t _pad[2];
-  uint32_t last_free;           // when the last free roll was taken (UTC; 0: never: one waiting)
-  uint16_t seen[EV_COUNT];
-  uint16_t shiny, rolls, flops, caught, free_rolls, _pad2;
-};
+static int eventsRead(void* into, size_t len) {
+  File f = InternalFS.open(EVENTS_FILE, "r");
+  if (!f) return 0;
+  int n = f.read((uint8_t*)into, len);
+  f.close();
+  return n;
+}
+static void eventsWrite(const void* from, size_t len) {
+  if (File f = InternalFS.open(EVENTS_FILE, "w", true)) { f.write((const uint8_t*)from, len); f.close(); }
+}
+static uint32_t eventsRand(uint32_t lo, uint32_t hi) { return the_mesh.getRNG()->nextInt(lo, hi); }
+static void eventsBoop() { pet.boop(); }
+static void eventsGreet() { pet.greet(); }
+static void eventsTreat(int happy, int curious) { pet.treat(happy, curious); }
+static uint32_t eventsClock() { return rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 0; }  // (UTC; 0: not known)
 
 static const ColorVal EV_GOLD = ((0xFF & 0xF8) << 8) | ((0xC8 & 0xFC) << 3) | (0x3C >> 3);
 static const ColorVal EV_WHITE = 0xFFFF;
@@ -70,37 +44,22 @@ static const ColorVal EV_DIE_TXT = ((0x20 & 0xF8) << 8) | ((0x22 & 0xFC) << 3) |
 
 class StarlitEvents {
 public:
-  enum Phase : uint8_t { IDLE, DIE, FLOP, DUD, EVENT, MIMIC };
+  StarlitEvents() : _e(RandomEvents::Board{eventsRead, eventsWrite, eventsRand, eventsBoop, eventsGreet, eventsTreat}) {}
 
-  void begin() { load(); }
-  uint8_t freq() { load(); return _s.freq; }
-  void setFreq(uint8_t f) { load(); _s.freq = f % 4; save(); }
-  const EventSave& stats() { load(); return _s; }
-  bool seasons() { load(); return _s.seasons; }
-  void setSeasons(bool on) { load(); _s.seasons = on; save(); }
+  void begin() { _e.begin(); }
+  uint8_t freq() { return _e.freq(); }
+  void setFreq(uint8_t f) { _e.setFreq(f); }
+  const EventSave& stats() { return _e.stats(); }
+  bool seasons() { return _e.seasons(); }
+  void setSeasons(bool on) { _e.setSeasons(on); }
   // the free roll: waiting? (by the clock; without one, every 12 h of running)
-  bool freeReady() {
-    load();
-    if (rtc_clock.timeKnown()) { uint32_t now = rtc_clock.getCurrentTime(); return !_s.last_free || now - _s.last_free >= FREE_ROLL_EVERY || now < _s.last_free; }
-    return !_free_taken_ms || millis() - _free_taken_ms >= FREE_ROLL_EVERY * 1000UL;
-  }
-  void freeText(char* out, size_t n) {  // Starlit menu: "ready", or how long until one
-    if (freeReady()) { snprintf(out, n, "ready"); return; }
-    uint32_t left = rtc_clock.timeKnown() ? FREE_ROLL_EVERY - (rtc_clock.getCurrentTime() - _s.last_free)
-                                          : FREE_ROLL_EVERY - (millis() - _free_taken_ms) / 1000;
-    if (left >= 3600) snprintf(out, n, "in %lu h", (unsigned long)((left + 1800) / 3600)); else snprintf(out, n, "in %lu min", (unsigned long)((left + 59) / 60));
-  }
+  bool freeReady() { return _e.freeReady(millis(), rtc_clock.timeKnown(), eventsClock()); }
+  void freeText(char* out, size_t n) { _e.freeText(out, n, millis(), rtc_clock.timeKnown(), eventsClock()); }  // Starlit menu: "ready", or how long until one
 
   // the main loop: screen time earns a roll (one held at a time)
   void tick(bool screen_on) {
-    load();
-    unsigned long now = millis();
-    unsigned long dt = _last_tick ? now - _last_tick : 0;
-    _last_tick = now;
-    if (!screen_on || !_s.freq || _pending || _phase != IDLE) return;
-    _bank += dt;
-    static const unsigned long EVERY[4] = {0, 20UL * 60000, 10UL * 60000, 5UL * 60000};
-    if (_bank >= EVERY[_s.freq]) { _bank = 0; _pending = true; }
+    _e.begin();  // (the file read first, the first time, then the time: as it always was)
+    _e.tick(screen_on, millis());
   }
 
   // the Starlit page, each frame, BEFORE the Starlit: what's behind it (the far half of the season,
@@ -112,7 +71,7 @@ public:
     unsigned long now = millis();
     d.pushClip(0, SKY_Y0, UI_W, SKY_Y1 - SKY_Y0);  // (clear of the header and its needs' labels)
     if (month && seasons()) drawSeason(d, month, now, false);
-    if (_phase == EVENT) drawEvent(d, now - _t0, false);
+    if (_e.phase() == RandomEvents::EVENT) drawEvent(d, now - _e.t0(), false);
     d.popClip();
   }
   // the Starlit page, each frame (after the Starlit itself): starts a held roll, draws what's in
@@ -125,87 +84,71 @@ public:
       drawSeason(d, month, now, true);
       d.popClip();
     }
-    if (_phase == IDLE) {
+    if (_e.phase() == RandomEvents::IDLE) {
       if (still || !page_free) return 0;
-      if (!_pending) {
+      if (!_e.pending()) {
         if (freeReady()) drawWaitingDie(d, now);  // the free roll: a die by its feet (tap it)
         return 0;
       }
-      start(now);
+      _e.start(now);
     }
-    unsigned long t = now - _t0;
-    switch (_phase) {
-      case DIE: {
+    unsigned long t = now - _e.t0();
+    switch (_e.phase()) {
+      case RandomEvents::DIE: {
         drawDie(d, t);
-        if (t >= 1900) outcome(now);
         break;
       }
-      case FLOP: {
+      case RandomEvents::FLOP: {
         // the die hops onto its head; stars go round
         float p = t < 600 ? t / 600.0f : 1;
         float x = dieX() + (UI_CX - dieX()) * p, y = dieY() - sinf(p * 3.1416f) * 26 + (40 - dieY()) * p;
         drawDieAt(d, x, y, 1, false);
         if (t > 500) drawStars(d, UI_CX, 30, t);
-        if (t >= 2600) finish(false);
         break;
       }
-      case DUD: {
-        if (t < 900) drawDieAt(d, dieX(), dieY(), _roll, false, 1 - t / 900.0f);
-        if (t >= 1800) finish(false);
+      case RandomEvents::DUD: {
+        if (t < 900) drawDieAt(d, dieX(), dieY(), _e.roll(), false, 1 - t / 900.0f);
         break;
       }
-      case MIMIC: {
+      case RandomEvents::MIMIC: {
         drawMimic(d, t);
-        if (t >= EV_MS[EV_MIMIC]) finish(true);
         break;
       }
-      case EVENT: {
-        if (t < 500) drawDieAt(d, dieX(), dieY(), _roll, _roll == 20, 1 - t / 500.0f);
-        if (_shiny && t < 800) burst(d, dieX(), dieY(), t / 800.0f);  // (shiny: a burst of sparkles where the die was)
+      case RandomEvents::EVENT: {
+        if (t < 500) drawDieAt(d, dieX(), dieY(), _e.roll(), _e.roll() == 20, 1 - t / 500.0f);
+        if (_e.shiny() && t < 800) burst(d, dieX(), dieY(), t / 800.0f);  // (shiny: a burst of sparkles where the die was)
         drawEvent(d, t, true);
-        if (t >= EV_MS[_ev]) finish(true);
         break;
       }
       default: break;
     }
+    _e.advance(now);  // (drawn: then the die lands, the event ends, as its time comes)
     return 30;
   }
 
   // the line under its needs while something's on (NULL: the usual one)
-  const char* line() {
-    unsigned long t = millis() - _t0;
-    switch (_phase) {
-      case DIE: if (t < 1300) return "Rolling..."; snprintf(_text, sizeof(_text), "Rolled %d", _roll); return _text;
-      case FLOP: return "Ouch! A 1: the die bonked it";
-      case DUD: snprintf(_text, sizeof(_text), "Rolled %d: nothing this time", _roll); return _text;
-      case MIMIC: return EV_LINE[EV_MIMIC];
-      case EVENT:
-        if (_caught) return _ev == EV_BUBBLES ? "Pop!" : "Caught it!";
-        if (_shiny) { snprintf(_text, sizeof(_text), "Shiny! %s", EV_LINE[_ev]); return _text; }
-        return EV_LINE[_ev];
-      default:
-        if (_pending || !freeReady() || ((millis() / 4000) % 3)) return NULL;
-        return "A free roll: tap the die";  // (now and then, while it waits)
-    }
-  }
-  bool busy() const { return _phase != IDLE; }
+  const char* line() { return _e.line(millis(), rtc_clock.timeKnown(), eventsClock()); }
+  bool busy() const { return _e.busy(); }
 
   // a tap on the Starlit page: true if it was on something of an event's (a star, a bubble)
   bool tap(int x, int y) {
-    if (_phase == IDLE && !_pending && freeReady() && fabsf(x - waitX()) < 12 && fabsf(y - waitY()) < 12) { useFree(); return true; }
-    if (_phase != EVENT) return false;
-    unsigned long t = millis() - _t0;
-    if (_ev == EV_STAR && !_caught) {
+    if (_e.phase() == RandomEvents::IDLE && !_e.pending() && freeReady() && fabsf(x - waitX()) < 12 && fabsf(y - waitY()) < 12) {
+      _e.useFree(millis(), rtc_clock.timeKnown(), eventsClock());
+      return true;
+    }
+    if (_e.phase() != RandomEvents::EVENT) return false;
+    unsigned long t = millis() - _e.t0();
+    if (_e.event() == EV_STAR && !_e.caught()) {
       float sx, sy;
       starPos(t, sx, sy);
-      if (fabsf(x - sx) < 14 && fabsf(y - sy) < 12) { _catch_x = sx; _catch_y = sy; catchIt(); return true; }
+      if (fabsf(x - sx) < 14 && fabsf(y - sy) < 12) { _catch_x = sx; _catch_y = sy; _e.catchIt(millis()); return true; }
     }
-    if (_ev == EV_BUBBLES) {
+    if (_e.event() == EV_BUBBLES) {
       for (int i = 0; i < 5; i++) {
-        if (_popped & (1 << i)) continue;
+        if (_e.popped() & (1 << i)) continue;
         float bx, by, r;
         if (!bubblePos(i, t, bx, by, r)) continue;
-        if (fabsf(x - bx) < r + 5 && fabsf(y - by) < r + 5) { _popped |= 1 << i; if (!_caught) catchIt(); return true; }
+        if (fabsf(x - bx) < r + 5 && fabsf(y - by) < r + 5) { _e.pop(i); if (!_e.caught()) _e.catchIt(millis()); return true; }
       }
     }
     return false;
@@ -213,120 +156,31 @@ public:
 
   // debug builds (remote: evreset): the journal cleared (after testing), the settings kept, the
   // free roll waiting again
-  void resetJournal() { load(); uint8_t f = _s.freq, se = _s.seasons; memset(&_s, 0, sizeof(_s)); _s.freq = f; _s.seasons = se; _free_taken_ms = 0; save(); }
-  void forceMimic() { _force_mimic = true; }  // (debug: the next free roll is the mimic)
+  void resetJournal() { _e.resetJournal(); }
+  void forceMimic() { _e.forceMimic(); }  // (debug: the next free roll is the mimic)
   // debug builds (remote: petev K [1]): a roll now that comes up event K (shiny with 1)
-  void forceEvent(int k, bool shiny) { _force_ev = k % EV_MIMIC; _force_shiny = shiny; forceRoll(shiny ? 20 : 14); }
+  void forceEvent(int k, bool shiny) {
+    _e.forceEvent(k, shiny);
+#ifdef TDECK_SHOT
+    VCON_PRINTF("PETEV force %d (phase %d, freq %d)\n", shiny ? 20 : 14, (int)_e.phase(), (int)freq());
+#endif
+  }
   // debug builds (remote: petroll N): a roll now, its number N (0: random)
   void forceRoll(int n) {
-    _pending = true; _force = n;
+    _e.forceRoll(n);
 #ifdef TDECK_SHOT
-    VCON_PRINTF("PETEV force %d (phase %d, freq %d)\n", n, (int)_phase, (int)freq());
+    VCON_PRINTF("PETEV force %d (phase %d, freq %d)\n", n, (int)_e.phase(), (int)freq());
 #endif
   }
 
 private:
-  EventSave _s = {};
-  bool _loaded = false, _pending = false, _shiny = false, _caught = false;
-  Phase _phase = IDLE;
-  uint8_t _roll = 0, _ev = 0, _popped = 0;
-  int _force = 0;
-  bool _force_mimic = false, _force_shiny = false;
-  int _force_ev = -1;
-  float _catch_x = 0, _catch_y = 0;
+  RandomEvents _e;
+  float _catch_x = 0, _catch_y = 0;  // where the shooting star was caught (its burst)
   static const int SKY_Y0 = 22, SKY_Y1 = 88;  // the band events and seasons stay in (header .. labels)
-  unsigned long _caught_ms = 0, _t0 = 0, _bank = 0, _last_tick = 0, _free_taken_ms = 0;
-  uint32_t _seed = 0;
-  char _text[48];
-
-  void load() {
-    if (_loaded) return;
-    _loaded = true;
-    EventSave s = {};
-    if (File f = InternalFS.open(EVENTS_FILE, "r")) {
-      size_t n = f.read((uint8_t*)&s, sizeof(s));
-      if (n == sizeof(s) && s.magic == EVENTS_MAGIC) _s = s;
-      else if (n == sizeof(EventSaveV1) && s.magic == EVENTS_MAGIC_V1) {  // the first day's: carried over
-        EventSaveV1 v;
-        memcpy(&v, &s, sizeof(v));
-        memset(&_s, 0, sizeof(_s));
-        _s.magic = EVENTS_MAGIC;
-        _s.freq = v.freq;
-        _s.seasons = 1;
-        memcpy(_s.seen, v.seen, sizeof(v.seen));
-        _s.shiny = v.shiny; _s.rolls = v.rolls; _s.flops = v.flops; _s.caught = v.caught;
-      }
-      f.close();
-    }
-    if (_s.magic != EVENTS_MAGIC) { memset(&_s, 0, sizeof(_s)); _s.magic = EVENTS_MAGIC; _s.freq = 2; _s.seasons = 1; }  // (Normal, seasons on)
-  }
-  void save() {
-    _s.magic = EVENTS_MAGIC;
-    if (File f = InternalFS.open(EVENTS_FILE, "w", true)) { f.write((const uint8_t*)&_s, sizeof(_s)); f.close(); }
-  }
 
   static int dieX() { return UI_CX + 40; }
   static int waitX() { return UI_W - 12; }  // the free roll's die: by the right edge, on the ground
   static int waitY() { return 72; }
-  void useFree() {  // its die tapped: a roll (or, now and then, the mimic)
-    _s.last_free = rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 1;
-    _free_taken_ms = millis() | 1;
-    if (_s.free_rolls < 0xFFFF) _s.free_rolls++;
-    if (_force_mimic || the_mesh.getRNG()->nextInt(0, 8) == 0) {
-      _force_mimic = false;
-      _phase = MIMIC;
-      _ev = EV_MIMIC;
-      _shiny = false;
-      _t0 = millis();
-      save();
-      return;
-    }
-    save();
-    _pending = true;  // (the roll itself: as any other, from here)
-  }
-
-  void start(unsigned long now) {
-    _pending = false;
-    _roll = _force ? _force : (uint8_t)the_mesh.getRNG()->nextInt(1, 21);
-    _force = 0;
-    _seed = the_mesh.getRNG()->nextInt(1, 0x7FFFFFFF);
-    _phase = DIE;
-    _t0 = now;
-    _caught = false;
-    _popped = 0;
-    _s.rolls++;
-  }
-  void outcome(unsigned long now) {
-    _t0 = now;
-    if (_roll == 1) { _phase = FLOP; pet.boop(); _s.flops++; return; }
-    if (_roll <= 5) { _phase = DUD; return; }
-    _shiny = _roll == 20 || the_mesh.getRNG()->nextInt(0, 64) == 0;
-    int tier = _roll <= 12 ? 0 : _roll <= 16 ? 1 : _roll <= 18 ? 2 : _roll == 19 ? 3 : (int)the_mesh.getRNG()->nextInt(0, 4);
-    static const uint8_t FIRST[4] = {EV_STAR, EV_COMET, EV_AURORA, EV_WANDERER}, COUNT[4] = {4, 3, 2, 1};
-    _ev = FIRST[tier] + the_mesh.getRNG()->nextInt(0, COUNT[tier]);
-    if (_force_ev >= 0) { _ev = _force_ev; _shiny = _force_shiny; _force_ev = -1; }  // (debug: petev)
-    _phase = EVENT;
-    pet.greet();
-  }
-  void finish(bool event) {
-    if (event) {
-      static const int HAPPY[4] = {4, 6, 10, 15}, CURIOUS[4] = {6, 10, 14, 20};
-      int tr = EV_TIER[_ev];
-      pet.treat(HAPPY[tr] + (_shiny ? 10 : 0), CURIOUS[tr]);
-      if (_s.seen[_ev] < 0xFFFF) _s.seen[_ev]++;
-      if (_shiny && _s.shiny < 0xFFFF) _s.shiny++;
-    }
-    save();  // (the counts: one write an event)
-    _phase = IDLE;
-    _shiny = false;
-  }
-  void catchIt() {
-    _caught = true;
-    _caught_ms = millis();
-    if (_s.caught < 0xFFFF) _s.caught++;
-    pet.treat(6, 2);
-    pet.greet();
-  }
 
   // ---- drawing ----
   // (the polish of 2026-12-03, from a look at it all: things lit and glowing as the Starlit is,
@@ -341,10 +195,10 @@ private:
     else if (t < 1000) { float p = (t - 600) / 400.0f; y = Y - sinf(p * 3.1416f) * 14; }
     else if (t < 1300) { float p = (t - 1000) / 300.0f; y = Y - sinf(p * 3.1416f) * 5; }
     else y = Y;
-    int face = t < 1300 ? (int)((t / 90 + _seed) % 20) + 1 : _roll;
+    int face = t < 1300 ? (int)((t / 90 + _e.seed()) % 20) + 1 : _e.roll();
     float ang = t < 1300 ? (1300 - t) / 1300.0f * 9.0f : 0;  // (tumbling, slowing to rest)
     contact(d, dieX(), Y + 13, 11, (Y - y) / 60);
-    bool gold = t >= 1300 && _roll == 20;
+    bool gold = t >= 1300 && _e.roll() == 20;
     if (gold) d.fillSoft(dieX(), Y, 20, 20, EV_GOLD, 6);
     drawDieAt(d, dieX(), y, t < 1300 ? 0 : face, gold, 1, ang);
   }
@@ -415,7 +269,7 @@ private:
       sparkle(d, x + cosf(a) * r, y + sinf(a) * r * 0.8f, 2.8f * (1 - q) + 0.4f);
     }
   }
-  void halo(SF32Display& d, float x, float y, float r) { if (_shiny) d.fillSoft(x, y, r, r, EV_GOLD, 8); }
+  void halo(SF32Display& d, float x, float y, float r) { if (_e.shiny()) d.fillSoft(x, y, r, r, EV_GOLD, 8); }
   void drawStars(SF32Display& d, float cx, float cy, unsigned long t) {  // (round its head: dizzy)
     d.setColor(EV_GOLD);
     for (int i = 0; i < 3; i++) {
@@ -436,7 +290,7 @@ private:
     float st = i * 900.0f, life = 4200;
     if (t < st || t > st + life) return false;
     float p = (t - st) / life;
-    x = 14 + ((_seed >> (i * 5)) % (UI_W - 28)) + sinf(p * 9 + i) * 4;
+    x = 14 + ((_e.seed() >> (i * 5)) % (UI_W - 28)) + sinf(p * 9 + i) * 4;
     y = 92 - p * 70;
     r = 5 + (i % 3) * 1.2f;
     return true;
@@ -525,13 +379,13 @@ private:
 
   // an event: the far half (front false: before the Starlit) or the near one
   void drawEvent(SF32Display& d, unsigned long t, bool front) {
-    const float p = t / (float)EV_MS[_ev];
-    const ColorVal glow = _shiny ? EV_GOLD : EV_SKYBLUE;
+    const float p = t / (float)EV_MS[_e.event()];
+    const ColorVal glow = _e.shiny() ? EV_GOLD : EV_SKYBLUE;
     if (front) d.pushClip(0, SKY_Y0, UI_W, SKY_Y1 - SKY_Y0);
-    switch (_ev) {
+    switch (_e.event()) {
       case EV_STAR: {  // a falling star: warm, a sparkling head, a short tail and sparks behind (tap it)
         if (!front) break;
-        if (_caught) { burst(d, _catch_x, _catch_y, (millis() - _caught_ms) / 900.0f); break; }
+        if (_e.caught()) { burst(d, _catch_x, _catch_y, (millis() - _e.caughtMs()) / 900.0f); break; }
         float x, y;
         starPos(t, x, y);
         const ColorVal warm = rgb(0xFF, 0xE0, 0x8A), ember = rgb(0xD8, 0x8A, 0x40);
@@ -544,7 +398,7 @@ private:
           float sx = x - 7 - j * 5.5f, sy = y - 1.5f + sinf(t / 120.0f + j * 2) * 2.2f;
           d.drawLineAA(sx, sy, sx, sy, 1.0f - j * 0.2f);
         }
-        d.fillSoft(x, y, 7, 7, _shiny ? EV_GOLD : warm, 10);
+        d.fillSoft(x, y, 7, 7, _e.shiny() ? EV_GOLD : warm, 10);
         float r = 4.2f + sinf(t / 90.0f) * 0.9f;
         d.setColor(EV_WHITE);
         sparkle(d, x, y, r);
@@ -559,8 +413,8 @@ private:
         contact(d, x, 81.5f, 5.5f, hop / 18);
         halo(d, x, y, 9);
         float rot = -x / 4.0f;
-        d.fillShaded(x, y, 4.2f, 3.7f, _shiny ? EV_GOLD : EV_GREY, 0.45f, rot);
-        d.setColor(shade(_shiny ? EV_GOLD : EV_GREY, 0.55f));
+        d.fillShaded(x, y, 4.2f, 3.7f, _e.shiny() ? EV_GOLD : EV_GREY, 0.45f, rot);
+        d.setColor(shade(_e.shiny() ? EV_GOLD : EV_GREY, 0.55f));
         d.drawLineAA(x + cosf(rot) * 1.9f, y + sinf(rot) * 1.6f, x + cosf(rot) * 1.9f, y + sinf(rot) * 1.6f, 1.1f);
         d.drawLineAA(x + cosf(rot + 2.4f) * 2.2f, y + sinf(rot + 2.4f) * 1.8f, x + cosf(rot + 2.4f) * 2.2f, y + sinf(rot + 2.4f) * 1.8f, 0.8f);
         break;
@@ -571,7 +425,7 @@ private:
         const float y = 31;
         if (!front) {
           halo(d, x, y, 18);
-          const ColorVal light = _shiny ? EV_GOLD : rgb(0xC8, 0xD2, 0xE0), dark = _shiny ? shade(EV_GOLD, 0.6f) : rgb(0x84, 0x90, 0xA8);
+          const ColorVal light = _e.shiny() ? EV_GOLD : rgb(0xC8, 0xD2, 0xE0), dark = _e.shiny() ? shade(EV_GOLD, 0.6f) : rgb(0x84, 0x90, 0xA8);
           d.fillShaded(x + 1, y + 2.4f, 12.5f, 3.2f, dark, 0.1f);
           d.fillShaded(x - 9, y + 0.5f, 5.2f, 4.0f, light, 0.15f);
           d.fillShaded(x + 10, y + 0.8f, 4.6f, 3.6f, light, 0.15f);
@@ -595,14 +449,14 @@ private:
       case EV_BUBBLES: {  // glow bubbles rising (tap to pop): a tint, a two-tone rim, a glint
         if (!front) break;
         for (int i = 0; i < 5; i++) {
-          if (_popped & (1 << i)) continue;
+          if (_e.popped() & (1 << i)) continue;
           float x, y, r;
           if (!bubblePos(i, t, x, y, r)) continue;
           halo(d, x, y, r + 4);
           d.fillSoft(x, y, r, r, glow, 3);
-          d.setColor(_shiny ? EV_GOLD : EV_SKYBLUE);
+          d.setColor(_e.shiny() ? EV_GOLD : EV_SKYBLUE);
           iconArc(d, x, y, r, 150, 390, 0.9f);
-          d.setColor(_shiny ? EV_WHITE : rgb(0xF0, 0xA8, 0xE0));
+          d.setColor(_e.shiny() ? EV_WHITE : rgb(0xF0, 0xA8, 0xE0));
           iconArc(d, x, y, r, 30, 150, 0.9f);
           d.setColor(EV_WHITE);
           iconArc(d, x, y, r * 0.62f, 200, 250, 0.8f);
@@ -629,14 +483,14 @@ private:
           float a = x + s * 4.5f, b = x + s * 13.5f;
           d.setColor(EV_GREY);
           d.drawLineAA(x + s * 2.5f, y, a, y, 0.8f);
-          d.setColor(shade(_shiny ? EV_GOLD : rgb(0x30, 0x58, 0xC0), 0.8f + 0.35f * sinf(t / 500.0f + s)));
+          d.setColor(shade(_e.shiny() ? EV_GOLD : rgb(0x30, 0x58, 0xC0), 0.8f + 0.35f * sinf(t / 500.0f + s)));
           d.fillTriangle(a, y - 3, b, y - 3, b, y + 3);
           d.fillTriangle(a, y - 3, b, y + 3, a, y + 3);
           d.setColor(rgb(0x80, 0xA8, 0xF0));
           d.drawLineAA((a + b) / 2, y - 3, (a + b) / 2, y + 3, 0.35f);
           d.drawLineAA(a, y, b, y, 0.35f);
         }
-        d.fillShaded(x, y, 3.0f, 2.6f, _shiny ? EV_GOLD : rgb(0xC8, 0xCC, 0xD4), 0.8f);
+        d.fillShaded(x, y, 3.0f, 2.6f, _e.shiny() ? EV_GOLD : rgb(0xC8, 0xCC, 0xD4), 0.8f);
         d.setColor(EV_GREY);
         d.drawLineAA(x, y - 2.4f, x + 1.6f, y - 5.2f, 0.5f);
         if ((t / 500) % 2) { d.fillSoft(x + 1.6f, y - 5.2f, 3, 3, THEME_RED, 10); d.setColor(THEME_RED); d.drawLineAA(x + 1.6f, y - 5.2f, x + 1.6f, y - 5.2f, 1.2f); }
@@ -648,11 +502,11 @@ private:
         float x = UI_CX + sinf(t / 500.0f) * 6;
         if (p > 0.3f && p < 0.78f) {
           float on = fminf(1, fminf((p - 0.3f) / 0.06f, (0.78f - p) / 0.06f));
-          for (int k = 0; k < 6; k++) d.fillSoft(x, y + 8 + k * 5.5f, 4 + k * 1.9f, 4.2f, _shiny ? EV_GOLD : rgb(0xFF, 0xF4, 0xC0), (int)(7 * on + 0.5f));  // (a warm light: green wouldn't show on it)
+          for (int k = 0; k < 6; k++) d.fillSoft(x, y + 8 + k * 5.5f, 4 + k * 1.9f, 4.2f, _e.shiny() ? EV_GOLD : rgb(0xFF, 0xF4, 0xC0), (int)(7 * on + 0.5f));  // (a warm light: green wouldn't show on it)
         }
         halo(d, x, y, 18);
         d.fillShaded(x, y - 2.6f, 5.8f, 4.6f, EV_SKYBLUE, 0.8f);
-        d.fillShaded(x, y + 1.2f, 14, 3.8f, _shiny ? EV_GOLD : EV_GREY, 0.6f);
+        d.fillShaded(x, y + 1.2f, 14, 3.8f, _e.shiny() ? EV_GOLD : EV_GREY, 0.6f);
         d.fillShaded(x, y + 3.2f, 7.5f, 1.5f, shade(EV_GREY, 0.55f), 0.2f);
         for (int k = -2; k <= 2; k++) {
           ColorVal c = ((t / 220 + k + 3) % 3) ? EV_GOLD : THEME_RED;
@@ -670,8 +524,8 @@ private:
         for (int i = 0; i < n; i++) {
           float x = i * (float)UI_W / (n - 1), base = 44 + sinf(i * 0.5f + t / 1100.0f) * 3;
           float ry = 11 + 3 * sinf(i * 0.9f + t / 800.0f), sh = 0.6f + 0.4f * sinf(i * 1.7f + t / 350.0f);
-          d.fillSoft(x, base - ry * 0.4f, 7.5f, ry, _shiny ? EV_GOLD : EV_AURORA_G, (int)(10 * a * sh + 0.5f));
-          if (i % 2 == 0) d.fillSoft(x + 6, base - ry * 1.25f, 11.0f, ry * 0.6f, _shiny ? rgb(0xFF, 0xF0, 0xB0) : EV_AURORA_P, (int)(7 * a * sh + 0.5f));
+          d.fillSoft(x, base - ry * 0.4f, 7.5f, ry, _e.shiny() ? EV_GOLD : EV_AURORA_G, (int)(10 * a * sh + 0.5f));
+          if (i % 2 == 0) d.fillSoft(x + 6, base - ry * 1.25f, 11.0f, ry * 0.6f, _e.shiny() ? rgb(0xFF, 0xF0, 0xB0) : EV_AURORA_P, (int)(7 * a * sh + 0.5f));
         }
         break;
       }
@@ -680,15 +534,15 @@ private:
         for (int k = 0; k < 12; k++) {
           float st = k * 450.0f, life = 700;
           if (t < st || t > st + life) continue;
-          uint32_t h = _seed ^ ((uint32_t)(k + 1) * 2654435761u);
+          uint32_t h = _e.seed() ^ ((uint32_t)(k + 1) * 2654435761u);
           h ^= h >> 13;
           float q = (t - st) / life, f = q < 0.2f ? q / 0.2f : 1 - (q - 0.2f) / 0.8f;
           float x = 10 + h % (UI_W + 4) - q * 28, y = SKY_Y0 + 1 + (h >> 8) % 14 + q * 12;
           for (int j = 2; j >= 0; j--) {
-            d.setColor(j == 0 ? (_shiny ? EV_GOLD : EV_WHITE) : shade(EV_SKYBLUE, j == 1 ? 0.9f : 0.5f));
+            d.setColor(j == 0 ? (_e.shiny() ? EV_GOLD : EV_WHITE) : shade(EV_SKYBLUE, j == 1 ? 0.9f : 0.5f));
             d.drawLineAA(x + j * 5.0f, y - j * 2.1f, x + (j + 1) * 5.0f, y - (j + 1) * 2.1f, (1.4f - j * 0.38f) * f + 0.1f);
           }
-          d.fillSoft(x, y, 2.8f, 2.8f, _shiny ? EV_GOLD : EV_WHITE, (int)(10 * f + 0.5f));
+          d.fillSoft(x, y, 2.8f, 2.8f, _e.shiny() ? EV_GOLD : EV_WHITE, (int)(10 * f + 0.5f));
         }
         break;
       }
@@ -698,14 +552,14 @@ private:
                   (p > 0.75f ? UI_CX + 38 + (p - 0.75f) / 0.25f * (UI_W + 20 - (UI_CX + 38)) : UI_CX + 38);
         float bob = fabsf(sinf(t / 180.0f)) * -2.5f;
         halo(d, x, 60, 20);
-        pet.draw(d, x, 62 + bob, 0.6f, false, _seed | 1, -1, 0);
-        d.setColor(_shiny ? EV_GOLD : EV_WHITE);
+        pet.draw(d, x, 62 + bob, 0.6f, false, _e.seed() | 1, -1, 0);
+        d.setColor(_e.shiny() ? EV_GOLD : EV_WHITE);
         d.setTextSize(1);
         d.drawTextCentered((int)x, 33, "?");
         break;
       }
     }
-    if (front && _shiny && (t / 300) % 2) { d.setColor(EV_GOLD); sparkle(d, 10 + (t / 37) % (UI_W - 20), 26 + (t / 53) % 18, 1.8f); }
+    if (front && _e.shiny() && (t / 300) % 2) { d.setColor(EV_GOLD); sparkle(d, 10 + (t / 37) % (UI_W - 20), 26 + (t / 53) % 18, 1.8f); }
     if (front) d.popClip();
   }
 };

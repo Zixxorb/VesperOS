@@ -1,233 +1,70 @@
 // Part of UITask.cpp (#included there, in this order; not compiled on its own).
 // The pet (Games page): a small original creature, its look made from this node's public key, so
-// every node's pet is its own. It's fed by the mesh traffic the radio hears anyway, grows curious
-// from adverts and new nodes, rests while the screen is off, and likes being petted and played
-// with. It never transmits, and does nothing at all while the screen is off: time away is caught
-// up in one step when it's next looked at. No death, no nagging: low moods just recover.
+// every node's pet is its own. Its needs, mood, reactions, daily caps and look are Vesper's logic
+// (src/vesper/Pet, with its tests), as are the nodes' path-hash sizes (src/vesper/PathHashSizes);
+// here, the board's side: the files they're kept in (/sf32_pet, /sf32_hsz), the clock, the radio's
+// packet count it's fed from, today's finds, and the drawing (the Starlit, and the Friends page).
+
+#include "../vesper/Pet.h"
+#include "../vesper/PathHashSizes.h"
 
 #define PET_FILE  "/sf32_pet"
-#define PET_MAGIC 0x31544550  // "PET1"
+static_assert(PET_KEY_LEN == PUB_KEY_SIZE, "its look comes from the whole public key");
 
-struct PetSave {
-  uint32_t magic;
-  uint16_t size;
-  uint8_t fed, curious, rested, happy;  // 0..100
-  uint32_t seed;     // the look (from the public key the first time; kept if the key changes)
-  uint32_t rtc;      // RTC time of the last update (0: unknown) for the time between boots
-  uint32_t born;     // RTC time it hatched (0: unknown)
-  uint8_t day_fed, day_cur;  // gained today (daily caps)
-  uint16_t pad;
-  uint32_t day_ms;   // when today started (uptime)
-  uint32_t sum;      // check
-};
-
-// Which path-hash size each node uses (1, 2 or 3 bytes), learnt from its flood adverts and messages
-// (and channel messages whose sender is a contact by name), and whether the bot nudged it: a sender
-// writes its own setting into the top two bits of path_len. Known for sure when those bits say 2-3
-// bytes, or say 1 byte on an advert that came through repeaters; a direct (zero-hop) advert with
-// them at 0 tells nothing. Remembered in a tiny file (5 bytes a node, the 64 heard most recently).
+// Which path-hash size each node uses, and whether the bot nudged it (src/vesper/PathHashSizes)
 #define HSZ_FILE "/sf32_hsz"
-class HashSizes {
+static int hszRead(void* into, size_t len) {
+  File f = InternalFS.open(HSZ_FILE, "r");
+  return f ? f.read((uint8_t*)into, len) : 0;
+}
+static void hszWrite(const void* from, size_t len) {
+  File f = InternalFS.open(HSZ_FILE, "w", true);
+  if (f) f.write((const uint8_t*)from, len);
+}
+static PathHashSizes hash_sizes(hszRead, hszWrite);  // (begin(): UITask::begin)
+
+static int petRead(void* into, size_t len) {
+  File f = InternalFS.open(PET_FILE, "r");
+  return f ? f.read((uint8_t*)into, len) : 0;
+}
+static void petWrite(const void* from, size_t len) {
+  File f = InternalFS.open(PET_FILE, "w", true);
+  if (f) f.write((const uint8_t*)from, len);
+}
+static uint32_t petClock() { return rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 0; }
+// (asked for when it hatches, not kept: the T-Deck makes the_mesh at start-up)
+static const uint8_t* petKey() { return the_mesh.self_id.pub_key; }
+
+// Your Starlit: Vesper's pet (src/vesper/Pet) with the board's clock, radio and today's finds,
+// and its drawing (ours, a friend's and a visitor's, all from a seed).
+class PetGame : public Pet {
 public:
-  // a node's path_len as heard; true if a node the bot nudged has just moved up from 1 byte
-  bool note(const uint8_t* pub_key, uint8_t path_len) {
-    uint8_t sz = (path_len >> 6) + 1, hops = path_len & 63;
-    if (sz > 3) return false;                // reserved (MeshCore drops these anyway)
-    load();
-    int at = find(pub_key);
-    if (at > 0) at = toFront(at);            // heard again, even directly: the newest (strangers don't push friends out)
-    if (sz == 1 && hops == 0) return false;  // a direct advert: its size isn't known from this
-    if (at >= 0 && (_e[at].v & SIZE) == sz) return false;
-    bool upgraded = at >= 0 && (_e[at].v & SIZE) == 1 && (_e[at].v & NUDGED) && sz >= 2;
-    if (at < 0) at = add(pub_key);
-    _e[at].v = (_e[at].v & NUDGED) | sz;
-    _dirty = true;
-    return upgraded;
-  }
-  void begin() { load(); }  // at boot (not lazily from a mesh hook while the screen is off)
-  uint8_t get(const uint8_t* pub_key) { load(); int at = find(pub_key); return at >= 0 ? (_e[at].v & SIZE) : 0; }
-  // the bot sent it a reminder (it sends 1-byte hashes)
-  void setNudged(const uint8_t* pub_key) {
-    load();
-    int at = find(pub_key);
-    if (at < 0) { at = add(pub_key); _e[at].v = 1; }
-    if (_e[at].v & NUDGED) return;
-    _e[at].v |= NUDGED;
-    _dirty = true;
-  }
-  bool nudged(const uint8_t* pub_key) { load(); int at = find(pub_key); return at >= 0 && (_e[at].v & NUDGED); }
-  // the mesh's health, of the nodes known: on 2-3 bytes, on 1 byte, nudged by the bot
-  void counts(int& multi, int& one, int& nudges) {
-    load();
-    multi = one = nudges = 0;
-    for (int i = 0; i < _n; i++) {
-      if ((_e[i].v & SIZE) >= 2) multi++; else if ((_e[i].v & SIZE) == 1) one++;
-      if (_e[i].v & NUDGED) nudges++;
-    }
-  }
-  void save() {
-    if (!_dirty) return;
-    File f = InternalFS.open(HSZ_FILE, "w", true);
-    if (f) { f.write((const uint8_t*)&_n, 1); f.write((const uint8_t*)_e, _n * sizeof(Entry)); }
-    _dirty = false;
-  }
-private:
-  struct Entry { uint8_t key[4]; uint8_t v; };  // v: the size (1-3) in bits 0-1, bit 7 nudged
-  static const uint8_t SIZE = 0x03, NUDGED = 0x80;
-  static const int N = 64;
-  Entry _e[N];
-  uint8_t _n = 0;
-  bool _loaded = false, _dirty = false;
-  int find(const uint8_t* k) const { for (int i = 0; i < _n; i++) if (memcmp(_e[i].key, k, 4) == 0) return i; return -1; }
-  int toFront(int at) {  // (order only: saved with the next change)
-    Entry e = _e[at];
-    for (int i = at; i > 0; i--) _e[i] = _e[i - 1];
-    _e[0] = e;
-    return 0;
-  }
-  int add(const uint8_t* k) {  // a new one: at the front, the oldest dropped
-    if (_n < N) _n++;
-    for (int i = _n - 1; i > 0; i--) _e[i] = _e[i - 1];
-    memcpy(_e[0].key, k, 4);
-    _e[0].v = 0;
-    return 0;
-  }
-  void load() {
-    if (_loaded) return;
-    _loaded = true;
-    File f = InternalFS.open(HSZ_FILE, "r");
-    if (!f) return;
-    uint8_t n = 0;
-    if (f.read(&n, 1) == 1 && n <= N && f.read((uint8_t*)_e, n * sizeof(Entry)) == (int)(n * sizeof(Entry))) _n = n;
-    for (int i = 0; i < _n; i++) {  // (damaged: keep what's sound)
-      uint8_t sz = _e[i].v & SIZE;
-      if (sz < 1 || (_e[i].v & ~(SIZE | NUDGED))) { _n = i; break; }
-    }
-  }
-};
-static HashSizes hash_sizes;
+  PetGame() : Pet(petRead, petWrite, petClock, petKey) {}
 
-
-class PetGame {
-public:
-  // ---- state ----
-  void begin() {
-    if (_begun) return;
-    _begun = true;
-    File f = InternalFS.open(PET_FILE, "r");
-    PetSave s;
-    int n = f ? f.read((uint8_t*)&s, sizeof(s)) : 0;
-    if (n == sizeof(s) && s.magic == PET_MAGIC && s.size == sizeof(s) && s.sum == check(s)) {
-      _s = s;
-      // the time it was switched off or rebooted: rest and needs, as if the screen was off
-      uint32_t now = rtc_clock.getCurrentTime();
-      if (_s.rtc && rtc_clock.timeKnown() && now > _s.rtc) {
-        uint32_t gap = now - _s.rtc;
-        if (gap > 7UL * 24 * 3600) gap = 7UL * 24 * 3600;  // longer: it hibernated
-        age(gap * 1000UL, false);
-      }
-    } else {
-      fresh();
-    }
-    _last_ms = millis();
-    _last_pkts = radio_driver.getPacketsRecv();
-    if (!_s.day_ms) _s.day_ms = millis() | 1;
-  }
-  void fresh() {
-    memset(&_s, 0, sizeof(_s));
-    _s.magic = PET_MAGIC;
-    _s.size = sizeof(_s);
-    _s.fed = 70; _s.curious = 60; _s.rested = 80; _s.happy = 70;
-    uint32_t h = 2166136261u;  // FNV-1a over the public key
-    for (int i = 0; i < PUB_KEY_SIZE; i++) { h ^= the_mesh.self_id.pub_key[i]; h *= 16777619u; }
-    _s.seed = h ? h : 1;
-    _s.born = rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 0;
-    _s.day_ms = millis() | 1;
-    _dirty = true;
-  }
-  void reset() {  // Settings > Games > Reset pet: fresh needs, the same look
-    uint32_t seed = _s.seed;
-    fresh();
-    _s.seed = seed;
-    save();
-  }
-  void save() {
-    if (!_begun || !_dirty) return;
-    _s.rtc = rtc_clock.timeKnown() ? rtc_clock.getCurrentTime() : 0;
-    _s.sum = check(_s);
-    File f = InternalFS.open(PET_FILE, "w", true);
-    if (f) f.write((const uint8_t*)&_s, sizeof(_s));
-    _dirty = false;
-  }
-
-  // Bring it up to now: the time since the last update, as screen-on or screen-off time.
-  // Delta-based, so calling it more often changes nothing (render() runs during page drags too).
-  void update(bool screen_on) {
-    begin();
-    unsigned long now = millis();
-    unsigned long d = now - _last_ms;
-    if (d >= 60000) {  // whole minutes (age() works in minutes); the rest carries over: updated
-      unsigned long used = d - d % 60000;  // every frame on screen, it used to lose it all
-      age(used, _was_on);
-      _last_ms += used;
-    }
-    _was_on = screen_on;
-    // the day's caps: every 24 h of uptime
-    if (now - _s.day_ms > 24UL * 3600 * 1000) { _s.day_ms = now | 1; _s.day_fed = _s.day_cur = 0; _dirty = true; }
-    // fed by the packets the radio heard
-    uint32_t pk = radio_driver.getPacketsRecv();
-    if (pk != _last_pkts) {
-      uint32_t got = pk - _last_pkts;
-      _last_pkts = pk;
-      today_finds.packets(got);
-      gain(_s.fed, _s.day_fed, got * 3, 70);
-    }
-    // curious about adverts and new nodes (counted by onAdvert)
-    if (_adverts || _new_nodes) {
-      gain(_s.curious, _s.day_cur, _adverts * 2 + _new_nodes * 15, 60);
-      _adverts = _new_nodes = 0;
-    }
-  }
-  void onScreen(bool on) {  // screen on/off (UITask::powerCare): catch up (saving: the caller, throttled)
-    if (!_begun) return;
-    update(on);
-  }
+  // ---- state (the rules: src/vesper/Pet) ----
+  void begin() { start(millis(), radio_driver.getPacketsRecv()); }  // (update() does it the first time)
+  void reset() { Pet::reset(millis()); }  // Settings > Games > Reset pet: fresh needs, the same look
+  // Bring it up to now (render() runs during page drags too: delta-based, so that changes nothing)
+  void update(bool screen_on) { finds(Pet::update(millis(), screen_on, radio_driver.getPacketsRecv())); }
+  void onScreen(bool on) { finds(Pet::onScreen(millis(), on, radio_driver.getPacketsRecv())); }  // (UITask::powerCare)
   void onAdvert(bool is_new) {  // from the mesh (any time): just counted, in RAM
     today_finds.advert(is_new);
-    if (_adverts < 250) _adverts++;
-    if (is_new && _new_nodes < 50) _new_nodes++;
+    Pet::onAdvert(is_new);
   }
 
   // ---- care (taps on the Games page) ----
-  bool pet() {  // a tap on it
-    unsigned long now = millis();
-    if (now - _react_at < 1200 && _react) return false;
-    bump(_s.happy, 8);
-    react(1, 1600);
-    return true;
-  }
+  bool pet() { return Pet::pet(millis()); }  // stroked
   bool boop() {  // a tap on it: a little startle and a giggle (stroking is petting)
-    unsigned long now = millis();
-    if (_react && now - _react_at < 600) return false;
-    bump(_s.happy, 3);
 #ifdef SF32_REMOTE_TOUCH
-    react(3, 9000);  // debug builds: long enough to screenshot
+    return Pet::boop(millis(), 9000);  // debug builds: long enough to screenshot
 #else
-    react(3, 900);
+    return Pet::boop(millis());
 #endif
-    return true;
   }
-  void play() {  // a hold on it (or Play in its menu)
-    bump(_s.happy, 18);
-    _s.rested = _s.rested > 6 ? _s.rested - 4 : 2;
-    _dirty = true;
-    react(2, 3200);
-  }
-  int reaction() const { return (_react && millis() - _react_at < _react_len) ? _react : 0; }
-  // another Starlit came near (ui_meet.inc): happier and more curious (the caller limits how often)
-  void meet() { bump(_s.happy, 10); bump(_s.curious, 10); }
-  void greet() { react(1, 1600); }  // the visitor arrives: a happy wiggle
-  void treat(int happy, int curious) { bump(_s.happy, happy); bump(_s.curious, curious); }  // an event (ui_events.inc)
+  void play() { Pet::play(millis()); }  // a hold on it (or Play in its menu)
+  void greet() { Pet::greet(millis()); }  // a visitor arrives (ui_meet.inc), an event (ui_events.inc)
+  int reaction() const { return Pet::reaction(millis()); }
+  int mood() const { return Pet::mood(millis()); }
   // hearts floating up between two Starlits (t: ms into the visit)
   void drawHearts(DisplayDriver& d, float x, float y, unsigned long t) {
     SF32Display& sd = (SF32Display&)d;
@@ -238,39 +75,6 @@ public:
   }
   void look(int x, int y) { _gaze_x = x; _gaze_y = y; _gaze_at = millis() | 1; }
 
-  // ---- mood ----
-  enum Mood { CONTENT, HAPPY, EXCITED, SLEEPY, HUNGRY, BORED, SAD };
-  // What the rest of the device is doing, so your Starlit reflects it (set by its page each frame;
-  // friends' Starlits ignore it). In priority order for the bottom line.
-  enum Ctx { CTX_SOS = 1, CTX_NIGHT = 2, CTX_LOWPOWER = 4, CTX_MAIL = 8, CTX_LOWBATT = 16, CTX_CHARGING = 32 };
-  void setContext(uint8_t c) { _ctx = c; }
-  uint8_t context() const { return _ctx; }
-  // the line under its bars for the device's state (NULL: nothing to say, show its mood)
-  const char* contextLine() const {
-    if (_ctx & CTX_SOS) return "it's worried: SOS is on";
-    if (_ctx & CTX_MAIL) return "it has mail: tap it";
-    if (_ctx & CTX_NIGHT) return "it's asleep: night hours";
-    if (_ctx & CTX_LOWPOWER) return "it's napping: low power";
-    if (_ctx & CTX_LOWBATT) return "it's drowsy: battery low";
-    if (_ctx & CTX_CHARGING) return "it's charging up";
-    return NULL;
-  }
-  int mood() const {
-    if (reaction()) return EXCITED;
-    if (_s.rested < 25) return SLEEPY;
-    if (_s.fed < 25) return HUNGRY;
-    if (_s.happy < 20) return SAD;
-    if (_s.curious < 25) return BORED;
-    if (_s.fed > 60 && _s.happy > 60 && _s.rested > 50 && _s.curious > 50) return HAPPY;
-    return CONTENT;
-  }
-  static const char* moodName(int m) {
-    static const char* const N[] = {"content", "happy", "excited", "sleepy", "hungry", "bored", "a bit sad"};
-    return N[m];
-  }
-  const PetSave& stats() const { return _s; }
-  uint32_t seed() const { return _s.seed; }
-
   // ---- drawing ----
   // A Starlit: a small original critter with a glowing star mark, chibi proportions (a big head
   // on a small body) and big eyes (coloured irises, star-shaped glints). Its kind and colours come
@@ -278,22 +82,22 @@ public:
   // tufts), Glimmer (feathery antennae, a fuzzy collar, spotted wings), Ember (round ears, a tail
   // tip that flickers like a flame). Built from shaded, lit parts so it looks rounded.
   // (cx, cy): the middle of the figure. still: one frame, no animation (low power mode).
-  enum Kind { DRAKE, FLUFF, GLIMMER, EMBER };
-  static const char* kindName(int k) { static const char* const N[] = {"Drake", "Fluff", "Glimmer", "Ember"}; return N[k & 3]; }
-  int kind() const { return (_s.seed >> 3) & 3; }
+  // (its kind, colours and parts: Pet::lookOf(), src/vesper/Pet)
+  int kind() const { return lookOf(seed()).kind; }
 
   // (seed / kind_of: another look, e.g. a friend's pet; 0 / -1: this one's)
   // hsz: its node's path-hash size (0 not known): a faint aura in its colour
   void draw(DisplayDriver& d, float cx, float cy, float size, bool still, uint32_t seed = 0, int kind_of = -1, int hsz = 0) {
     SF32Display& sd = (SF32Display&)d;
-    const uint32_t sd0 = seed ? seed : _s.seed;
+    const uint32_t sd0 = seed ? seed : stats().seed;
+    const Look lk = lookOf(sd0, kind_of);  // its kind, colours and parts, from its seed
     static const uint16_t HUES[] = {155, 22, 268, 205, 352, 45, 120, 300};  // mint, apricot, violet, sky, rose, gold, leaf, orchid
-    float hue = HUES[sd0 & 7];
-    int k = kind_of >= 0 ? kind_of : (int)((sd0 >> 3) & 3);
+    float hue = HUES[lk.colour];
+    int k = lk.kind;
     ColorVal body = hsvColor(hue, 0.45f, 0.95f), deep = hsvColor(hue, 0.55f, 0.72f), belly = hsvColor(hue, 0.14f, 1.0f);
     ColorVal pink = hsvColor(350, 0.38f, 1.0f);
     static const uint16_t IRIS_H[] = {38, 268, 178, 22};  // amber, violet, teal, warm brown: they suit every body colour
-    ColorVal iris = hsvColor(IRIS_H[(sd0 >> 9) & 3], (sd0 >> 9 & 3) == 3 ? 0.55f : 0.62f, (sd0 >> 9 & 3) == 3 ? 0.62f : 0.95f);
+    ColorVal iris = hsvColor(IRIS_H[lk.eyes], lk.eyes == 3 ? 0.55f : 0.62f, lk.eyes == 3 ? 0.62f : 0.95f);
     ColorVal star = hsvColor(fmodf(hue + 200, 360), 0.35f, 1.0f);   // the star mark's glow
     const ColorVal ink = 0x18C4;
 
@@ -301,8 +105,8 @@ public:
     int m = mood(), react = reaction();
     bool other = seed != 0;  // a friend's: calm, its own blinks, not looking at your finger
     if (other) { m = CONTENT; react = 0; }
-    float rk = react ? (t - _react_at) / (float)_react_len : 0;
-    const uint8_t ctx = other ? 0 : _ctx;
+    float rk = react ? (t - reactionAt()) / (float)reactionLen() : 0;
+    const uint8_t ctx = other ? 0 : context();
     const bool worried = ctx & CTX_SOS, mail = (ctx & CTX_MAIL) && !worried;
     const bool asleep = (ctx & (CTX_NIGHT | CTX_LOWPOWER)) && !worried && !mail;  // eyes shut (a reaction wakes it a moment)
     bool sleepy = m == SLEEPY || asleep || ((ctx & CTX_LOWBATT) && !worried && !mail);
@@ -351,7 +155,7 @@ public:
     if (sleepy) glow *= 0.4f;
 
     // ---- its build: each kind its own shape, each one a little different (from its seed) ----
-    float vh = 0.92f + ((sd0 >> 12) % 5) * 0.04f, vb = 0.92f + ((sd0 >> 15) % 5) * 0.04f;
+    float vh = 0.92f + lk.head * 0.04f, vb = 0.92f + lk.build * 0.04f;
     float ground = cy + 22 * size;
     float hover = (k == GLIMMER && !still) ? 3 + sinf(t * 6.2832f / 1800) * 2.2f : (k == GLIMMER ? 3 : 0);
     float bw, bh, hw, hh, byc, hyc;
@@ -371,20 +175,9 @@ public:
     else { byc = ground - bh - 2.5f * size - lift; hyc = byc - bh - hh * 0.5f; }
     float hxc = cx + sinf(headtilt) * 4;
 
-    // its parts: the kind sets the shape and face; ears/horns, tail, wings and markings mix,
-    // each its kind's own about half the time (from a second hash of the seed: no new data)
-    uint32_t mx = sd0 * 2246822519u; mx ^= mx >> 15; mx *= 3266489917u; mx ^= mx >> 13;
-    auto pick = [&](int own, int n, int sh) { return ((mx >> sh) & 1) ? own : (own + 1 + (int)((mx >> (sh + 1)) % (n - 1))) % n; };
-    enum { TOP_HORNS, TOP_CRYSTAL, TOP_STALKS, TOP_FLAME };   // what's on its head
-    enum { TAIL_SPADE, TAIL_COMET, TAIL_FLAME, TAIL_NONE };  // (the floating Glimmer: none)
-    enum { WING_NONE, WING_BACK, WING_PETAL };
-    static const uint8_t OWN_TOP[4] = {TOP_HORNS, TOP_CRYSTAL, TOP_STALKS, TOP_FLAME};
-    static const uint8_t OWN_TAIL[4] = {TAIL_SPADE, TAIL_COMET, TAIL_NONE, TAIL_FLAME};
-    static const uint8_t OWN_WING[4] = {WING_BACK, WING_NONE, WING_PETAL, WING_NONE};
-    int top = pick(OWN_TOP[k], 4, 0);
-    int tail = k == GLIMMER ? TAIL_NONE : pick(OWN_TAIL[k] == TAIL_FLAME ? 2 : OWN_TAIL[k], 3, 3);
-    int wing = k == GLIMMER ? WING_PETAL : pick(OWN_WING[k], 3, 6);
-    int marks = (mx >> 9) % 3;  // 0 none, 1 spots, 2 stripes
+    // its parts: the kind sets the shape and face; ears/horns, tail, wings and markings mix
+    int top = lk.top, tail = lk.tail, wing = lk.wing;
+    int marks = lk.marks;  // 0 none, 1 spots, 2 stripes
     float abw = bw > 0 ? bw : hw * 0.8f;  // where a tail or back wings attach (the Fluff: its orb)
 
     // its node's path-hash size: a faint aura round all of it (1 byte amber, 2 cyan, 3 violet)
@@ -662,45 +455,11 @@ public:
   }
 
 private:
-  PetSave _s;
-  bool _begun = false, _dirty = false, _was_on = true;
-  unsigned long _last_ms = 0;
-  uint32_t _last_pkts = 0;
-  uint8_t _adverts = 0, _new_nodes = 0, _ctx = 0;
-  int _react = 0;
-  unsigned long _react_at = 0, _react_len = 0;
   int _gaze_x = 64, _gaze_y = 60;
   unsigned long _gaze_at = 0;
 
-  static uint32_t check(const PetSave& s) {
-    const uint8_t* p = (const uint8_t*)&s;
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < offsetof(PetSave, sum); i++) { h ^= p[i]; h *= 16777619u; }
-    return h;
-  }
-  // needs over time: on-screen time tires it a little, off-screen time is sleep. Closed form,
-  // with floors: it never falls below "a bit low", whatever the gap.
-  void age(unsigned long ms, bool screen_on) {
-    unsigned long min = ms / 60000;
-    if (!min) return;
-    auto down = [](uint8_t& v, unsigned long amount, int floor) { v = (long)v - (long)amount < floor ? (v < floor ? v : floor) : v - amount; };
-    down(_s.fed, min / 30, 15);
-    down(_s.curious, min / 20, 10);
-    down(_s.happy, min / 15, 10);
-    if (screen_on) down(_s.rested, min / 3, 5);
-    else _s.rested = _s.rested + min / 2 > 100 ? 100 : _s.rested + min / 2;
-    _dirty = true;
-  }
-  void gain(uint8_t& v, uint8_t& today, uint32_t want, int cap) {
-    uint32_t room = today < cap ? cap - today : 0;
-    if (want > room) want = room;
-    if (!want) return;
-    today += want;
-    v = v + want > 100 ? 100 : v + want;
-    _dirty = true;
-  }
-  void bump(uint8_t& v, int by) { v = v + by > 100 ? 100 : v + by; _dirty = true; }
-  void react(int kind, unsigned long len) { _react = kind; _react_at = millis(); _react_len = len; }
+  // today's finds count the packets it was fed
+  static void finds(uint32_t got) { if (got) today_finds.packets(got); }
   // a blink of ~140 ms every 2-6 s (from the time, no state)
   bool blinking(unsigned long t, uint32_t seed) const {
     unsigned long slot = t / 4000;
@@ -740,13 +499,6 @@ private:
     sd.setColor(c);
     sd.drawLineAA(x - r, y, x + r, y, 0.7f);
     sd.drawLineAA(x, y - r, x, y + r, 0.7f);
-  }
-public:
-  // the look of another node's Starlit, from its public key (the same rule as our own)
-  static uint32_t seedOf(const uint8_t* pub_key) {
-    uint32_t h = 2166136261u;
-    for (int i = 0; i < PUB_KEY_SIZE; i++) { h ^= pub_key[i]; h *= 16777619u; }
-    return h ? h : 1;
   }
 };
 static PetGame pet;
@@ -854,7 +606,7 @@ public:
       d.setColor(UIColor::primary_txt);
       if (d.getTextWidth(name) > UI_W - 8) d.drawTextEllipsized(4, 72, UI_W - 8, name); else d.drawTextCentered(UI_CX, 72, name);
       d.setColor(UIColor::secondary_txt);
-      sprintf(tmp, "%s Starlit%s", PetGame::kindName((seed >> 3) & 3), (c.flags & 1) ? "  -  favourite" : "");
+      sprintf(tmp, "%s Starlit%s", PetGame::kindName(PetGame::lookOf(seed).kind), (c.flags & 1) ? "  -  favourite" : "");
       d.drawTextCentered(UI_CX, 82, tmp);
       uint32_t now = rtc_clock.getCurrentTime();
       if (c.lastmod && now >= c.lastmod) formatAge(heard, now - c.lastmod); else strcpy(heard, "-");

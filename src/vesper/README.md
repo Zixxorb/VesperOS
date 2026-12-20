@@ -37,6 +37,14 @@ add new files there).
 | `VesperCli` | the Vesper app's commands ("vesper ..." on MeshCore's CLI): the settings' list (its order is the protocol), the commands, their replies and checks, typed text's trimming (the board answers for each setting through VesperCliHost: whether it has it, its options, value and change) |
 | `Battery` | the charge from the voltage (the plain curve, each board's own), the charge shown (each board's charging estimate), the charge limits, the battery history and its saved file's format (the board reads the voltage, the charger, the temperature and the clock) |
 | `BatteryWatch` | the low battery alerts (when, which, shown when the screen is next on) and low power mode on by itself; their settings' levels (the board shows the alert, plays the sound, wakes the screen) |
+| `HeardRepeats` | heard repeats of the channel messages this board sends, and when one is sent again (Settings > Resend; the board decodes the packets and sends) |
+| `TracePing` | pinging a repeater or room server: when a ping may start, the trace's path out and back, its result (the board finds the route and sends) |
+| `SignalTest` | the signal tester and finder (Signal page): when a ping is due, the ping's bytes, the rounds, the history, the lock, warmer / colder, each round's beep, the 30 min auto stop (the board sends the pings, reads the radio, names the repeaters, plays the beeps; the graph: screen) |
+| `NodeBatteries` | My Nodes' batteries (Nodes page, a node's card): the 5 s gap between requests, when one is "no reply", the "Check batteries" queue, the readings kept and what an answer says (Cayenne LPP) (the board sends the requests, finds the starred contacts, passes the replies on) |
+| `Pet` | the pet (the Starlit): its needs over time, the daily caps, what the mesh and taps do to it, its mood and the device's line, its look as data (kind, colours, parts, from its key), its saved file's format (the board reads and writes the file, gives the clock, the radio's packet count and the key; the drawing stays: screen) |
+| `PathHashSizes` | each node's path-hash size as heard, the bot's nudges, and their saved list's format (the board reads and writes the file) |
+| `StarlitMeeting` | Starlits meeting: the hello's format on the air, when a hello or an answer may go (a minute, 20 s), checking one heard, the visit, the rewards once an hour per friend (the board sends, zero-hop, and does the pet's side) |
+| `RandomEvents` | the Starlit's random events: earning a roll, the free roll every 12 h, what a roll comes up, the phases' timing, the rewards, the journal and its saved format (the board draws it all, reads and writes the file, gives the random numbers) |
 
 ## What moves, what stays (the finish line)
 
@@ -57,13 +65,13 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `finds` | moved: `TodayFinds` (the file and the local day stay: board) |
 | `battery` | moved: `Battery` (the file, the clock and the readings stay: board; the graph: screen) |
 | `usage` | moved: `Usage` (each board's currents and state: board; the menu: screen) |
-| `echo` | moves: heard repeats, when to resend (sending stays: board) |
-| `nodes` | moves: My Nodes' request timing (requests stay: board) |
-| `signal` | moves: the signal tester's rounds and history (pings stay: board; the graph: screen) |
-| `ping` | moves: a trace's path and result (sending stays: board) |
-| `meet` | moves: Starlits meeting: its message format, timing (sending stays: board) |
-| `pet` | moves: the pet's needs and state (its look and drawing stay: screen) |
-| `events` | moves: the random events' rolls and journal (drawing stays: screen) |
+| `echo` | moved: `HeardRepeats` (decoding the radio's packets and resending stay: board) |
+| `nodes` | moved: `NodeBatteries` (the requests and the starred contacts stay: board) |
+| `signal` | moved: `SignalTest` (the pings, the radio's readings and the beeps stay: board; the graph: screen) |
+| `ping` | moved: `TracePing` (the route's source, the trace's tag and sending stay: board) |
+| `meet` | moved: `StarlitMeeting` (sending, who we are, the pet's side stay: board) |
+| `pet` | moved: `Pet`, `PathHashSizes` (its look's rules too; the drawing, the Friends page and the files stay: board, screen) |
+| `events` | moved: `RandomEvents` (the file, the RNG, the pet's side stay: board; the drawing and what a tap hits: screen) |
 | `sounds` | moved: `Sounds` (the file, the engine and playing stay: board) |
 | `prefs` | moved: `UiPrefs` (the file, applying the settings, the time zone and resume: board; the labels: screen) |
 | `vesper_cli` | moved: `VesperCli` (which settings the board has, their options, values and changes, the text setters and the CLI hook: board) |
