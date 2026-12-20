@@ -95,7 +95,7 @@ class ChatsScreen extends StatelessWidget {
           name: ch.name,
           conversation: conv,
           onTap: () => _open(context, _c.conversationForChannel(ch)),
-          // a long press: read, without opening it (the user's ask, 2026-12-19)
+          // a long press: read, without opening it (the user's ask, 2026-12-19; Direct too, 12-20)
           onLongPress: conv != null && conv.unread > 0 ? () => _c.readFromList(conv) : null,
         ),
     ]);
@@ -111,6 +111,7 @@ class ChatsScreen extends StatelessWidget {
           name: contact?.name ?? conv!.name,
           conversation: conv,
           onTap: () => _open(context, contact != null ? _c.conversationForContact(contact) : conv!),
+          onLongPress: conv != null && conv.unread > 0 ? () => _c.readFromList(conv) : null, // (as Channels)
         ),
     ]);
   }
