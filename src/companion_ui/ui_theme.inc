@@ -107,11 +107,7 @@ static float sf32OwnPercentF(uint16_t mv) { return scaledOwnPercentF(mv, SF32_BA
 #define BOARD_PERCENT_F sf32BatteryPercentF  // (the same hours as the scaled one: the scale cancels)
 #endif
 static int g_chg_full_pct = 100;  // Settings > Battery > Charge to (CHG_LIMITS: src/vesper/Battery.h)
-// Settings > Bot: replies a day in all, how soon one sender can get another, the least time
-// between any two replies (ui_bot.inc)
-static const uint8_t BOT_MAX_DAY[] = {5, 10, 20, 50};
-static const uint8_t BOT_REPEAT_H[] = {12, 24, 168};
-static const uint8_t BOT_GAP_MIN[] = {1, 5, 15};
+// (Settings > Bot's limits: src/vesper/Bot.h)
 // (Settings > Battery > Low alert and Modes > Low power on at: src/vesper/BatteryWatch.h)
 static int sf32HistoryLastPercent();  // ui_battery.inc: the newest sample's %, -1: none
 // The charge shown for this board's own battery (header, Battery page, warnings, log)

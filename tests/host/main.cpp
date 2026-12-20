@@ -154,6 +154,17 @@ int main() {
   RUN(events_mimic);
   RUN(events_lines);
   RUN(events_journal_reset);
+  RUN(bot_constants);
+  RUN(bot_key_and_automatic);
+  RUN(bot_which_messages);
+  RUN(bot_due);
+  RUN(bot_sent_and_logged);
+  RUN(bot_echo_result);
+  RUN(bot_log_line);
+  RUN(bot_limits);
+  RUN(bot_never_more_often);
+  RUN(bot_senders_kept);
+  RUN(bot_more_cases);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

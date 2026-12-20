@@ -45,6 +45,7 @@ add new files there).
 | `PathHashSizes` | each node's path-hash size as heard, the bot's nudges, and their saved list's format (the board reads and writes the file) |
 | `StarlitMeeting` | Starlits meeting: the hello's format on the air, when a hello or an answer may go (a minute, 20 s), checking one heard, the visit, the rewards once an hour per friend (the board sends, zero-hop, and does the pet's side) |
 | `RandomEvents` | the Starlit's random events: earning a roll, the free roll every 12 h, what a roll comes up, the phases' timing, the rewards, the journal and its saved format (the board draws it all, reads and writes the file, gives the random numbers) |
+| `Bot` | the bot (its page, Settings > Bot): which messages get the 2-byte reminder (floods with 1-byte path hashes, not auto-replies), its limits (the gap, the daily max, once per sender in the Repeat time, 16 senders remembered), the reply waiting to go and its text, what's counted and logged (the board finds the contacts, sends when it's due, follows the channel reply's repeats, plays the sound, writes the log) |
 
 ## What moves, what stays (the finish line)
 
@@ -76,7 +77,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `prefs` | moved: `UiPrefs` (the file, applying the settings, the time zone and resume: board; the labels: screen) |
 | `vesper_cli` | moved: `VesperCli` (which settings the board has, their options, values and changes, the text setters and the CLI hook: board) |
 | `messages` | moves: the message history (the T-Deck's typing and screens stay) |
-| `bot` | moves, last: when the bot replies (sending stays: board) |
+| `bot` | moved: `Bot` (the packet, the contacts, the channel, sending, the repeats, the sound and the log stay: board; the page: screen) |
 | `sos` | stays: left alone by rule (#emergency) |
 | `gps`, `wifi`, `sdcard`, `tidy`, `storage`, `regions` | stay: the board's hardware and files, MeshCore's regions |
 | `theme` | its battery part moved: `Battery` (the curves, the charge shown); its settings tables move with their features; the rest stays: screen |

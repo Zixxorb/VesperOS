@@ -28,6 +28,7 @@
 #include "../vesper/BatteryWatch.h"
 #include "../vesper/Usage.h"
 #include "../vesper/UiPrefs.h"
+#include "../vesper/Bot.h"
 #include <helpers/CompanionNodePrefs.h>
 
 #ifdef UI_NO_DISCOVER_SCREEN
@@ -179,18 +180,8 @@ class UITask : public AbstractUITask {
   unsigned long _confirm_at = 0;  // SF32: the last touch, button press or lift (not a message waking it)
 
   // Bot (ui_bot.inc): replies are queued from the receive callbacks and sent from loop()
-  struct BotReply { bool pending; bool in_channel; unsigned long due; uint8_t pub_key[PUB_KEY_SIZE]; mesh::GroupChannel channel; char name[32]; char chan_name[24]; };
-  BotReply _bot_reply = {};
-  struct BotSeen { uint32_t key; unsigned long at; };
-  BotSeen _bot_seen[16] = {};
-  unsigned long _bot_last_sent = 0;
-  unsigned long _bot_day_start = 0;  // the 24 h the daily reply cap counts in (0: none yet)
-  uint8_t _bot_day_n = 0;
-  uint16_t _bot_count = 0;  // replies sent since boot
-  char _bot_last[32] = "";  // who got the last one
-  int16_t _bot_last_heard = -2;  // the last channel reply's repeats heard: -1 still listening, -2 not known (a DM)
-  bool _bot_log_pending = false;  // its log entry waits for that
-  char _bot_log_chan[24] = "";
+  vesper::Bot _bot;  // whether to reply, the limits, the reply waiting, what's logged
+  mesh::GroupChannel _bot_channel = {};  // the waiting channel reply's channel
   void botEchoLoop();
   void botCheck(mesh::Packet* pkt, const ContactInfo* from, const ChannelDetails* chan, const char* text);
   void botLoop();
@@ -320,9 +311,9 @@ public:
   void leaveSos();  // ui_sos.inc: away from the SOS screen (it keeps sending)
   uint8_t sosSent() const { return _sos_sent; }
   int sosSecondsLeft() const;
-  uint16_t botCount() const { return _bot_count; }
-  const char* botLastName() const { return _bot_last; }
-  int botLastHeard() const { return _bot_last_heard; }
+  uint16_t botCount() const { return _bot.count(); }
+  const char* botLastName() const { return _bot.lastName(); }
+  int botLastHeard() const { return _bot.lastHeard(); }
   bool rxBoost() const { return _node_prefs && _node_prefs->rx_boosted_gain; }  // the saved choice (MeshCore's radio prefs)
 private:
   MenuKind _menu_kind = MENU_PAGE;
