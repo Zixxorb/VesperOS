@@ -29,6 +29,7 @@
 #include "../vesper/Usage.h"
 #include "../vesper/UiPrefs.h"
 #include "../vesper/Bot.h"
+#include "../vesper/Mentions.h"
 #include <helpers/CompanionNodePrefs.h>
 
 #ifdef UI_NO_DISCOVER_SCREEN

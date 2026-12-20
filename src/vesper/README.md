@@ -46,6 +46,9 @@ add new files there).
 | `StarlitMeeting` | Starlits meeting: the hello's format on the air, when a hello or an answer may go (a minute, 20 s), checking one heard, the visit, the rewards once an hour per friend (the board sends, zero-hop, and does the pet's side) |
 | `RandomEvents` | the Starlit's random events: earning a roll, the free roll every 12 h, what a roll comes up, the phases' timing, the rewards, the journal and its saved format (the board draws it all, reads and writes the file, gives the random numbers) |
 | `Bot` | the bot (its page, Settings > Bot): which messages get the 2-byte reminder (floods with 1-byte path hashes, not auto-replies), its limits (the gap, the daily max, once per sender in the Repeat time, 16 senders remembered), the reply waiting to go and its text, what's counted and logged (the board finds the contacts, sends when it's due, follows the channel reply's repeats, plays the sound, writes the log) |
+| `MessageStore` | the message history's files (/vm/: a file per conversation of fixed 196-byte records, the newest 100 kept, trimmed when past 120; the index /vm/index, 40 conversations, the least recent given up and its file removed), the cache of each conversation's newest 20, the order (newest first), unread counts, the bytes used, when the index is saved (30 s after a change, at once while the screen's dark) (the board keeps the files (InternalFS, through MessageStoreHost: one file open at a time), gives the memory and the clock; the screens stay) |
+| `MessageWaits` | messages coming and going: a received one kept; our DMs waiting for their ack (6 at once, the one due soonest given up; tried again as the phone app does, the last attempt flooded, then "no reply"); a channel message's repeats noted; the phone's frames read (its DMs and channel messages sent through the board are kept and watched, never sent again by the board) (the board finds the contacts and channels, sends, follows the repeats and gives the clock, through MessageWaitsHost) |
+| `Mentions` | "@[name]" (as the app writes it) shown as "@name": banners, previews, conversations |
 
 ## What moves, what stays (the finish line)
 
@@ -55,7 +58,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 
 | `ui_*.inc` | Verdict |
 |------------|---------|
-| `widgets` | moved: `TimeRules` (the buttons stay: screen) |
+| `widgets` | moved: `TimeRules`, `Mentions` (the buttons stay: screen) |
 | `power` | battery warnings, low power mode's thresholds moved: `BatteryWatch` (`Alerts` moved; burn-in care, night dim, always-on display, the back gesture stay: screen) |
 | `adverts` | moved: `AdvertSchedule` (sending stays: board) |
 | `spam` | moved: `SpamFilter` (the file stays: board; `spam_menu`: screen) |
@@ -76,7 +79,7 @@ sends, sounds, the radio) stay. The refactor is done when every "moves" row is t
 | `sounds` | moved: `Sounds` (the file, the engine and playing stay: board) |
 | `prefs` | moved: `UiPrefs` (the file, applying the settings, the time zone and resume: board; the labels: screen) |
 | `vesper_cli` | moved: `VesperCli` (which settings the board has, their options, values and changes, the text setters and the CLI hook: board) |
-| `messages` | moves: the message history (the T-Deck's typing and screens stay) |
+| `messages` | moved: `MessageStore`, `MessageWaits` (the files (InternalFS), the memory, sending, the contacts, the channels' keys, the repeats heard, the clock and watching the phone's link stay: board; the T-Deck's typing and the screens: screen) |
 | `bot` | moved: `Bot` (the packet, the contacts, the channel, sending, the repeats, the sound and the log stay: board; the page: screen) |
 | `sos` | stays: left alone by rule (#emergency) |
 | `gps`, `wifi`, `sdcard`, `tidy`, `storage`, `regions` | stay: the board's hardware and files, MeshCore's regions |

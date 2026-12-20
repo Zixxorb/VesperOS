@@ -7,47 +7,22 @@
 // records (the newest CONV_KEEP), so a sent message's status changes in place, and an index.
 // What's kept is what this board received, what the T-Deck sent, and what the phone app sent
 // through the board (its Bluetooth link watched: below).
-// Sending: a DM waits for its ack (the expected ack of every attempt is kept: a late one for an
-// earlier attempt still counts), tried again as the phone app does (the same timestamp, the
-// attempt number up; the last one flooded, the path reset); a channel message shows the repeats
-// heard (ui_echo.inc). The screens: Messages (a list, menu MENU_MESSAGES), New message (a
-// channel or a contact, MENU_MSG_NEW) and a conversation (ConversationScreen: keys type, Enter
-// sends, Backspace deletes, then goes back; the trackball scrolls).
+// The store (the files' format, the index, the cache, trimming) and the messages coming and going
+// (a DM waiting for its ack, tried again as the phone app does; a channel message's repeats; the
+// phone's sends watched) are Vesper's logic (src/vesper/MessageStore and MessageWaits, with their
+// tests); here, the board's side: the files (InternalFS), the memory they're read into, the sends,
+// the contacts and channels, the repeats heard (ui_echo.inc), the clock, and the screens: Messages
+// (a list, menu MENU_MESSAGES), New message (a channel or a contact, MENU_MSG_NEW) and a
+// conversation (ConversationScreen: keys type, Enter sends, Backspace deletes, then goes back;
+// the trackball scrolls).
 #ifndef VESPER_TDECK
 #include "mem_section.h"              // (the SF32's PSRAM sections: msgAlloc below)
 #include "SF32SerialBLEInterface.h"   // sf32WatchPhone
 #endif
+#include "../vesper/MessageStore.h"
+#include "../vesper/MessageWaits.h"
 
-#define MSG_DIR       "/vm"
-#define CONV_MAX      40      // conversations kept (the least recent goes)
-#define CONV_KEEP     100     // messages kept per conversation
-#define CONV_TRIM_AT  120     // the file is trimmed back to CONV_KEEP past this
-#define CONV_TEXT     161     // MeshCore's MAX_TEXT_LEN + 1
-#define MSG_RETRIES   3       // DM attempts in all (the last one flooded)
-
-enum : uint8_t { MS_IN = 0, MS_SENDING, MS_SENT, MS_DELIVERED, MS_NO_REPLY, MS_FAILED };
-
-struct ConvRec {               // one message, as stored (fixed size: updated in place)
-  uint32_t ts;                 // when (this T-Deck's clock)
-  uint8_t out;                 // 1: sent from here; 2: sent by the phone app (through this T-Deck)
-  uint8_t status;              // MS_*
-  uint8_t heard;               // a channel message of ours: repeats heard
-  uint8_t attempt;             // a DM of ours: the last attempt sent
-  char sender[24];             // a channel message's writer (theirs); "" otherwise
-  char text[CONV_TEXT];
-  uint8_t _pad[3];
-};
-
-struct Conv {
-  uint8_t used, chan;
-  uint8_t key[6];              // DM: the contact's public key prefix; channel: of its secret's hash
-  char title[32];
-  uint32_t last_ts;
-  uint16_t count;              // records in its file
-  uint8_t unread;
-  uint8_t _pad;
-  char last[40];               // the newest message's start (the list)
-};
+static_assert(CONV_TEXT == MAX_TEXT_LEN + 1 && MSG_TEXT_MAX == MAX_TEXT_LEN, "a message's text: MeshCore's longest");
 
 // PSRAM: the T-Deck's allocator; the SF32's, a fixed block (it only light-sleeps: PSRAM keeps it),
 // handed out once and never given back (each user below takes its buffer once and keeps it)
@@ -71,34 +46,25 @@ static void* msgAlloc(size_t n) {
 }
 #endif
 
-static Conv* s_convs = nullptr;           // CONV_MAX, PSRAM
-static bool s_convs_dirty = false;
-static unsigned long s_convs_saved_at = 0;
+// the store's side here: InternalFS (one file open at a time), the memory above, the clock
+class MsgFiles : public MessageStoreHost {
+  File _f;
 
-static void convPath(const Conv& c, char* out, size_t n) {
-  snprintf(out, n, MSG_DIR "/%c%02x%02x%02x%02x%02x%02x", c.chan ? 'c' : 'd', c.key[0], c.key[1], c.key[2], c.key[3], c.key[4], c.key[5]);
-}
-
-static void convsLoad() {
-  if (s_convs) return;
-  s_convs = (Conv*)msgAlloc(sizeof(Conv) * CONV_MAX);
-  if (!s_convs) return;
-  memset(s_convs, 0, sizeof(Conv) * CONV_MAX);
-  if (!InternalFS.exists(MSG_DIR)) InternalFS.mkdir(MSG_DIR);
-  File f = InternalFS.open(MSG_DIR "/index", "r");
-  if (f) {
-    if (f.size() == sizeof(Conv) * CONV_MAX) f.read((uint8_t*)s_convs, sizeof(Conv) * CONV_MAX);
-    f.close();
-  }
-}
-
-static void convsSave() {
-  if (!s_convs) return;
-  File f = InternalFS.open(MSG_DIR "/index", "w");
-  if (f) { f.write((const uint8_t*)s_convs, sizeof(Conv) * CONV_MAX); f.close(); }
-  s_convs_dirty = false;
-  s_convs_saved_at = millis();
-}
+public:
+  bool exists(const char* path) override { return InternalFS.exists(path); }
+  void mkdir(const char* path) override { InternalFS.mkdir(path); }
+  void remove(const char* path) override { InternalFS.remove(path); }
+  bool open(const char* path, const char* mode) override { _f = InternalFS.open(path, mode); return (bool)_f; }
+  size_t size() override { return _f.size(); }
+  bool seek(uint32_t pos) override { return _f.seek(pos); }
+  size_t read(void* into, size_t len) override { return _f.read((uint8_t*)into, len); }
+  size_t write(const void* from, size_t len) override { return _f.write((const uint8_t*)from, len); }
+  void close() override { _f.close(); }
+  void* alloc(size_t n) override { return msgAlloc(n); }
+  uint32_t nowMs() override { return millis(); }
+};
+static MsgFiles msg_files;
+static MessageStore msg_store(&msg_files);  // the conversations (/vm/)
 
 static void chanKey(const ChannelDetails& cd, uint8_t key[6]) {  // (a hash: the secret itself never in a file name)
   uint8_t h[6];
@@ -106,183 +72,16 @@ static void chanKey(const ChannelDetails& cd, uint8_t key[6]) {  // (a hash: the
   memcpy(key, h, 6);
 }
 
-// ---- the newest messages of each conversation, in PSRAM ----
-// Every LittleFS open on this partition takes 15-45 ms (measured 2026-11-30): a conversation's
-// first frame paid it, and an ack or a repeat count reopened the file each time. The newest
-// CONV_CACHE records of a conversation are kept here once read, and kept current by the store's
-// writes, so opening a conversation again and updating a message's status don't touch the file.
-#define CONV_CACHE 20
-struct ConvCache { bool loaded; uint16_t first; uint8_t n; ConvRec r[CONV_CACHE]; };
-static ConvCache* s_cache = nullptr;  // CONV_MAX of them (~160 KB of PSRAM, made on first use)
-
-static ConvCache* convCache(int ci) {
-  if (!s_cache) {
-    s_cache = (ConvCache*)msgAlloc(sizeof(ConvCache) * CONV_MAX);
-    if (!s_cache) return nullptr;
-    for (int i = 0; i < CONV_MAX; i++) s_cache[i].loaded = false;
-  }
-  return ci >= 0 && ci < CONV_MAX ? &s_cache[ci] : nullptr;
-}
-static void convCacheDrop(int ci) { ConvCache* k = convCache(ci); if (k) k->loaded = false; }
-
-// a conversation's index, made if need be (the least recent one goes when full); -1: none
-static int convFind(bool chan, const uint8_t key[6], const char* title, bool create) {
-  convsLoad();
-  if (!s_convs) return -1;
-  for (int i = 0; i < CONV_MAX; i++)
-    if (s_convs[i].used && s_convs[i].chan == chan && memcmp(s_convs[i].key, key, 6) == 0) {
-      if (title && title[0] && strcmp(s_convs[i].title, title) != 0) {
-        snprintf(s_convs[i].title, sizeof(s_convs[i].title), "%s", title);
-        s_convs_dirty = true;
-      }
-      return i;
-    }
-  if (!create) return -1;
-  int slot = -1;
-  for (int i = 0; i < CONV_MAX && slot < 0; i++) if (!s_convs[i].used) slot = i;
-  if (slot < 0) {  // full: the least recent goes
-    slot = 0;
-    for (int i = 1; i < CONV_MAX; i++) if (s_convs[i].last_ts < s_convs[slot].last_ts) slot = i;
-    char p[24];
-    convPath(s_convs[slot], p, sizeof(p));
-    InternalFS.remove(p);
-  }
-  convCacheDrop(slot);
-  Conv& c = s_convs[slot];
-  memset(&c, 0, sizeof(c));
-  c.used = 1;
-  c.chan = chan;
-  memcpy(c.key, key, 6);
-  snprintf(c.title, sizeof(c.title), "%s", title ? title : "");
-  s_convs_dirty = true;
-  return slot;
-}
-
-// the newest CONV_CACHE records into the cache (once per conversation); false: no file / no memory
-static void convPath(const Conv& c, char* out, size_t n);
-static ConvCache* convLoadCache(int ci) {
-  ConvCache* k = convCache(ci);
-  if (!k) return nullptr;
-  if (k->loaded) return k;
-  const Conv& c = s_convs[ci];
-  k->first = c.count > CONV_CACHE ? c.count - CONV_CACHE : 0;
-  k->n = 0;
-  if (c.count > 0) {
-    char p[24];
-    convPath(c, p, sizeof(p));
-    File f = InternalFS.open(p, "r");
-    if (!f) return nullptr;
-    f.seek((size_t)k->first * sizeof(ConvRec));
-    k->n = f.read((uint8_t*)k->r, sizeof(ConvRec) * (c.count - k->first)) / sizeof(ConvRec);
-    f.close();
-  }
-  k->loaded = true;
-  return k;
-}
-
-static bool convRead(int ci, int recno, ConvRec& r) {
-  ConvCache* k = convCache(ci);
-  if (k && k->loaded && recno >= k->first && recno < k->first + k->n) { r = k->r[recno - k->first]; return true; }
-  char p[24];
-  convPath(s_convs[ci], p, sizeof(p));
-  File f = InternalFS.open(p, "r");
-  if (!f) return false;
-  bool ok = f.seek((size_t)recno * sizeof(ConvRec)) && f.read((uint8_t*)&r, sizeof(r)) == sizeof(r);
-  f.close();
-  return ok;
-}
-
-static void convWrite(int ci, int recno, const ConvRec& r) {
-  ConvCache* k = convCache(ci);
-  if (k && k->loaded && recno >= k->first && recno < k->first + k->n) k->r[recno - k->first] = r;
-  char p[24];
-  convPath(s_convs[ci], p, sizeof(p));
-  File f = InternalFS.open(p, "r+");
-  if (!f) return;
-  if (f.seek((size_t)recno * sizeof(ConvRec))) f.write((const uint8_t*)&r, sizeof(r));
-  f.close();
-}
-
-static void convNoteLast(Conv& c, const ConvRec& r) {
-  c.last_ts = r.ts;
-  char t[sizeof(c.last)];
-  plainMentions(t, sizeof(t), r.text);  // ("@[name]" as "@name")
-  if (r.sender[0]) snprintf(c.last, sizeof(c.last), "%s: %s", r.sender, t);
-  else snprintf(c.last, sizeof(c.last), "%s%s", r.out ? "You: " : "", t);
-  s_convs_dirty = true;
-}
-
-// appends; the record's number (or -1). Past CONV_TRIM_AT the oldest go (numbers then shift:
-// convTrimmed tells the callers holding one)
-static int s_trim_shift_ci = -1, s_trim_shift_n = 0;
-static int convAppend(int ci, const ConvRec& r) {
-  Conv& c = s_convs[ci];
-  char p[24];
-  convPath(c, p, sizeof(p));
-  File f = InternalFS.open(p, "a");
-  if (!f) return -1;
-  f.write((const uint8_t*)&r, sizeof(r));
-  f.close();
-  int recno = c.count++;
-  convNoteLast(c, r);
-  if (ConvCache* k = convCache(ci)) {
-    if (k->loaded && recno == k->first + k->n) {  // (the next one: kept, the oldest out when full)
-      if (k->n == CONV_CACHE) { memmove(k->r, k->r + 1, sizeof(ConvRec) * (CONV_CACHE - 1)); k->first++; k->n--; }
-      k->r[k->n++] = r;
-    } else if (k->loaded) {
-      k->loaded = false;  // (out of step: read again when needed)
-    }
-  }
-  if (c.count > CONV_TRIM_AT) {  // keep the newest CONV_KEEP
-    int drop = c.count - CONV_KEEP;
-    static ConvRec* keep = nullptr;  // (taken once, kept)
-    if (!keep) keep = (ConvRec*)msgAlloc(sizeof(ConvRec) * CONV_KEEP);
-    if (keep) {
-      File in = InternalFS.open(p, "r");
-      bool ok = in && in.seek((size_t)drop * sizeof(ConvRec)) && in.read((uint8_t*)keep, sizeof(ConvRec) * CONV_KEEP) == sizeof(ConvRec) * CONV_KEEP;
-      if (in) in.close();
-      if (ok) {
-        File out = InternalFS.open(p, "w");
-        if (out) { out.write((const uint8_t*)keep, sizeof(ConvRec) * CONV_KEEP); out.close(); }
-        c.count = CONV_KEEP;
-        recno -= drop;
-        convCacheDrop(ci);  // (the numbers moved)
-        s_trim_shift_ci = ci;
-        s_trim_shift_n = drop;
-      }
-    }
-  }
-  return recno;
-}
-
-// ---- DMs waiting for their ack ----
-struct PendingDM {
-  bool used;
-  int8_t ci;
-  int16_t recno;
-  uint32_t ts;
-  uint8_t attempt;
-  bool phone;                  // sent by the phone app: it does its own retries (here: only watched)
-  uint32_t acks[4];            // every attempt's (by attempt, the phone's beyond 3 wrapping)
-  unsigned long due;           // the current attempt's timeout
-};
-static PendingDM s_pending[6] = {};
-static int s_echo_ci = -1, s_echo_recno = -1;  // the channel message whose repeats are being counted
-
-static void pendingShift(int ci, int drop) {  // a trim moved the records down
-  for (auto& p : s_pending) if (p.used && p.ci == ci) { p.recno -= drop; if (p.recno < 0) p.used = false; }
-  if (s_echo_ci == ci) { s_echo_recno -= drop; if (s_echo_recno < 0) s_echo_ci = -1; }
-}
-
+// ---- DMs waiting for their ack, our channel message's repeats, the phone's sends: MessageWaits ----
 #define ECHO_TAG_MSG 2  // ui_echo.inc: our channel messages' result
 
-static ContactInfo* convContact(int ci) { return the_mesh.lookupContactByPubKey(s_convs[ci].key, 6); }
+static ContactInfo* convContact(int ci) { return the_mesh.lookupContactByPubKey(msg_store.convs()[ci].key, 6); }
 static bool convChannel(int ci, ChannelDetails& out) {
   for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
     if (!the_mesh.getChannel(i, out) || !out.name[0]) continue;
     uint8_t k[6];
     chanKey(out, k);
-    if (memcmp(k, s_convs[ci].key, 6) == 0) return true;
+    if (memcmp(k, msg_store.convs()[ci].key, 6) == 0) return true;
   }
   return false;
 }
@@ -290,7 +89,7 @@ static bool convChannel(int ci, ChannelDetails& out) {
 #ifdef VESPER_TDECK  // (sending: the T-Deck only)
 // the most text one message can carry here (a channel's carries "name: " before it)
 static int convMaxText(int ci) {
-  if (ci < 0 || !s_convs[ci].chan) return MAX_TEXT_LEN;
+  if (ci < 0 || !msg_store.convs()[ci].chan) return MAX_TEXT_LEN;
   int n = MAX_TEXT_LEN - (int)strlen(the_mesh.getNodeName()) - 2;
   return n > 10 ? n : 10;
 }
@@ -298,14 +97,45 @@ static int convMaxText(int ci) {
 // sends attempt `attempt` of a DM; false if it didn't go
 static bool dmAttempt(ContactInfo& c, PendingDM& p, const char* text) {
   uint32_t expected_ack = 0, est_timeout = 0;
-  if (p.attempt == MSG_RETRIES - 1 && c.out_path_len != OUT_PATH_UNKNOWN) the_mesh.resetPathTo(c);  // the last: flooded
+  if (MessageWaits::flooded(p.attempt) && c.out_path_len != OUT_PATH_UNKNOWN) the_mesh.resetPathTo(c);  // the last: flooded
   int r = the_mesh.sendMessage(c, p.ts, p.attempt, text, expected_ack, est_timeout);
   if (r == MSG_SEND_FAILED) return false;
-  p.acks[p.attempt % 4] = expected_ack;
-  p.due = millis() + (est_timeout ? est_timeout : 10000) + 2000;
+  MessageWaits::attemptSent(p, expected_ack, est_timeout, millis());  // (its ack, its timeout)
   return true;
 }
 #endif
+
+// the waits' side here: the sends (the T-Deck's), the contacts and channels, the repeats, the clock
+class MsgWaitsHost : public MessageWaitsHost {
+#ifdef VESPER_TDECK
+  ContactInfo* _c = nullptr;  // (dmContact's: dmSend sends to it)
+#endif
+  ChannelDetails _cd;         // (channel's: its name)
+
+public:
+  uint32_t nowMs() override { return millis(); }
+#ifdef VESPER_TDECK
+  bool dmContact(int ci) override { _c = convContact(ci); return _c != nullptr; }
+  bool dmSend(PendingDM& p, const char* text) override { return dmAttempt(*_c, p, text); }
+#else
+  bool dmContact(int) override { return false; }  // (the SF32 never sends)
+  bool dmSend(PendingDM&, const char*) override { return false; }
+#endif
+  const char* contactName(const uint8_t* key6) override {
+    ContactInfo* c = the_mesh.lookupContactByPubKey(key6, 6);
+    return c ? c->name : nullptr;
+  }
+  const char* channel(uint8_t idx, uint8_t key[6]) override {
+    if (!the_mesh.getChannel(idx, _cd) || !_cd.name[0]) return nullptr;
+    chanKey(_cd, key);
+    return _cd.name;
+  }
+  void echoFollow() override { echo_tracker.tagNext(ECHO_TAG_MSG); }  // the repeats heard (ui_echo.inc)
+  void echoCancel() override { echo_tracker.tagNext(0); }
+  bool echoResult(uint8_t& heard) override { uint8_t tries; return echo_tracker.takeResult(ECHO_TAG_MSG, heard, tries); }
+};
+static MsgWaitsHost msg_waits_host;
+static MessageWaits msg_waits(&msg_store, &msg_waits_host);
 
 // ---- the conversation screen ----
 #ifdef VESPER_TDECK
@@ -408,27 +238,22 @@ class ConversationScreen : public UIScreen {
 #endif
     _dirty = false;
     _nlines = 0;
-    if (_ci < 0 || !s_convs || !s_convs[_ci].used) return;
+    const Conv* cv = msg_store.convs();
+    if (_ci < 0 || !cv || !cv[_ci].used) return;
     if (!_lines) _lines = (Line*)msgAlloc(sizeof(Line) * MAX_LINES);
     if (!_lines) return;
-    const Conv& c = s_convs[_ci];
+    const Conv& c = cv[_ci];
     ConvRec* recs;
     int nrec;
-    ConvCache* k = _shown <= CONV_CACHE ? convLoadCache(_ci) : nullptr;
+    ConvCache* k = _shown <= CONV_CACHE ? msg_store.loadCache(_ci) : nullptr;
     if (k) {  // the newest: from memory (no file opened once it's been read)
       recs = k->r;
       nrec = k->n;
     } else {  // older ones too (scrolled up): the file
       if (!_recs) _recs = (ConvRec*)msgAlloc(sizeof(ConvRec) * SHOWN_MAX);
       if (!_recs) return;
-      int from = c.count > _shown ? c.count - _shown : 0;
-      char p[24];
-      convPath(c, p, sizeof(p));
-      File f = InternalFS.open(p, "r");
-      if (!f) return;
-      f.seek((size_t)from * sizeof(ConvRec));
-      nrec = f.read((uint8_t*)_recs, sizeof(ConvRec) * (c.count - from)) / (int)sizeof(ConvRec);
-      f.close();
+      nrec = msg_store.readNewest(_ci, _shown, _recs);
+      if (nrec < 0) return;
       recs = _recs;
     }
     d.setTextSize(1);
@@ -497,8 +322,9 @@ public:
 
   int render(DisplayDriver& display) override {
     SF32Display& d = (SF32Display&)display;
-    if (_ci < 0 || !s_convs || !s_convs[_ci].used) { themeHeader(display, "Messages", _task->getBattMilliVolts()); return 1000; }
-    const Conv& c = s_convs[_ci];
+    const Conv* cv = msg_store.convs();
+    if (_ci < 0 || !cv || !cv[_ci].used) { themeHeader(display, "Messages", _task->getBattMilliVolts()); return 1000; }
+    const Conv& c = cv[_ci];
     char title[36];
     snprintf(title, sizeof(title), "%s%s", c.chan && c.title[0] != '#' ? "#" : "", c.title);  // (hashtag channels have theirs)
     themeHeader(display, title, _task->getBattMilliVolts());
@@ -564,8 +390,9 @@ public:
   // a tap: on a writer's message (a channel), their message or the title (a DM): their card.
   // Not a contact (heard on a channel, never advertised to us): a note.
   void handleTap(int x, int y) {
-    if (_ci < 0 || !s_convs || !s_convs[_ci].used) return;
-    const Conv& c = s_convs[_ci];
+    const Conv* cv = msg_store.convs();
+    if (_ci < 0 || !cv || !cv[_ci].used) return;
+    const Conv& c = cv[_ci];
     const Line* L = nullptr;
     if (y >= _drawn_y0 && y < HIST_BOTTOM) {
       int i = _drawn_first + (y - _drawn_y0) / LINE_H;
@@ -591,7 +418,7 @@ public:
     if (c == KEY_ENTER) { if (_buf[0]) _task->msgSend(); return true; }       // (the trackball press)
 #endif
     if (c == KEY_PREV || c == KEY_UP) {  // older (past the oldest loaded: up to 60 more read)
-      if (_scroll >= _maxs && _ci >= 0 && s_convs && _shown < SHOWN_MAX && s_convs[_ci].count > _shown) {
+      if (_scroll >= _maxs && _ci >= 0 && msg_store.convs() && _shown < SHOWN_MAX && msg_store.convs()[_ci].count > _shown) {
         int before = _nlines;
         _shown = SHOWN_MAX;
         _dirty = true;
@@ -608,13 +435,11 @@ public:
 
 // ---- UITask: the parts it calls ----
 static void convDropEmpty(UIScreen* conv_screen) {  // a conversation opened and left with nothing in it: not kept
-  if (!conv_screen || !s_convs) return;
-  int ci = ((ConversationScreen*)conv_screen)->conv();
-  if (ci >= 0 && s_convs[ci].used && s_convs[ci].count == 0) { s_convs[ci].used = 0; s_convs_dirty = true; }
+  if (conv_screen) msg_store.dropEmpty(((ConversationScreen*)conv_screen)->conv());
 }
 
 void UITask::openMessages() {
-  convsLoad();
+  msg_store.load();
   convDropEmpty(conv_screen);
   bool from_conv = curr == conv_screen;
   UIScreen* ret = _menu_return;  // where Messages was first opened from (Home, a page)
@@ -632,29 +457,13 @@ void UITask::msgLeaveConv() {
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
 }
 
-// the conversations, newest first (up to n)
-static int convsNewest(int* out, int n) {
-  convsLoad();
-  int k = 0;
-  bool taken[CONV_MAX] = {};
-  while (k < n && s_convs) {
-    int best = -1;
-    for (int i = 0; i < CONV_MAX; i++)
-      if (s_convs[i].used && !taken[i] && (best < 0 || s_convs[i].last_ts > s_convs[best].last_ts)) best = i;
-    if (best < 0) break;
-    taken[best] = true;
-    out[k++] = best;
-  }
-  return k;
-}
-
 #ifdef VESPER_TDECK  // (the Messages page: the T-Deck's; the SF32 opens the list from the clock)
 // The Messages page: the four latest conversations (a tap opens one; the trackball, all of them)
 int UITask::renderMsgPage(DisplayDriver& display) {
   SF32Display& d = (SF32Display&)display;
   themeHeader(display, "Messages", getBattMilliVolts());
   int all[CONV_MAX];
-  int total = convsNewest(all, CONV_MAX);
+  int total = msg_store.newest(all, CONV_MAX);  // (newest first)
   _page_convs = total <= 4 ? total : 3;  // (more: a line for them in the last row's place)
   d.setTextSize(1);
   if (total == 0) {
@@ -665,7 +474,7 @@ int UITask::renderMsgPage(DisplayDriver& display) {
   }
   uint32_t now = rtc_clock.getCurrentTime();
   for (int i = 0; i < _page_convs; i++) {
-    const Conv& c = s_convs[all[i]];
+    const Conv& c = msg_store.convs()[all[i]];
     _page_conv[i] = all[i];
     int y = 27 + i * 24;
     themeCard(display, 4, y, UI_W - 8, 22);
@@ -706,20 +515,20 @@ bool UITask::msgPageTap(int x, int y) {
 unsigned long g_conv_open_at = 0;  // debug: from the tap to the first frame (CONVTIME)
 #endif
 void UITask::openConversation(int ci, bool from_home) {
-  if (ci < 0 || !s_convs || !s_convs[ci].used) return;
+  Conv* cv = msg_store.convs();
+  if (ci < 0 || !cv || !cv[ci].used) return;
 #ifdef TDECK_SHOT
   g_conv_open_at = millis();
-  VCON_PRINTF("CONVTIME open (unread %d, %d records)\n", s_convs[ci].unread, s_convs[ci].count);
+  VCON_PRINTF("CONVTIME open (unread %d, %d records)\n", cv[ci].unread, cv[ci].count);
 #endif
   _conv_from_home = from_home;
   if (!conv_screen) conv_screen = new ConversationScreen(this);
   ConversationScreen* cs = (ConversationScreen*)conv_screen;
   cs->open(ci);
   // read: here and in the unread queue (the Status page's count, the banner)
-  if (s_convs[ci].unread) {
-    ((MsgPreviewScreen*)msg_preview)->clearFrom(s_convs[ci].title, s_convs[ci].chan);
-    s_convs[ci].unread = 0;
-    s_convs_dirty = true;
+  if (cv[ci].unread) {
+    ((MsgPreviewScreen*)msg_preview)->clearFrom(cv[ci].title, cv[ci].chan);
+    msg_store.markRead(ci);
   }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
   setCurrScreen(conv_screen);
@@ -727,20 +536,14 @@ void UITask::openConversation(int ci, bool from_home) {
 
 // a message for a conversation (received): stored; true if that conversation is on screen
 bool UITask::msgStoreIn(bool chan, const uint8_t key[6], const char* title, const char* sender, const char* text, bool count_unread) {
-  int ci = convFind(chan, key, title, true);
+  int ci = msg_store.find(chan, key, title, true);
   if (ci < 0) return false;
-  ConvRec r = {};
-  r.ts = rtc_clock.getCurrentTime();
-  r.status = MS_IN;
-  snprintf(r.sender, sizeof(r.sender), "%s", sender ? sender : "");
-  snprintf(r.text, sizeof(r.text), "%s", text);
-  convAppend(ci, r);
-  if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
+  msg_waits.received(ci, rtc_clock.getCurrentTime(), sender, text);
   bool open = conv_screen && curr == conv_screen && ((ConversationScreen*)conv_screen)->conv() == ci && _display && _display->isOn();
   if (open || curr == home) _next_refresh = 0;  // (the conversation, or the Messages page: drawn again)
   if (open) ((ConversationScreen*)conv_screen)->changed();
-  else if (count_unread && s_convs[ci].unread < 255) s_convs[ci].unread++;
-  s_convs_dirty = true;
+  else if (count_unread) msg_store.countUnread(ci);
+  msg_store.changed();
   return open;
 }
 
@@ -748,51 +551,23 @@ bool UITask::msgStoreIn(bool chan, const uint8_t key[6], const char* title, cons
 void UITask::msgSend() {
   ConversationScreen* cs = (ConversationScreen*)conv_screen;
   int ci = cs ? cs->conv() : -1;
-  if (ci < 0 || !s_convs[ci].used || !cs->text()[0]) return;
-  ConvRec r = {};
-  r.ts = rtc_clock.getCurrentTimeUnique();
-  r.out = 1;
-  r.status = MS_SENDING;
-  snprintf(r.text, sizeof(r.text), "%s", cs->text());
+  if (ci < 0 || !msg_store.convs()[ci].used || !cs->text()[0]) return;
+  ConvRec r = MessageWaits::sending(rtc_clock.getCurrentTimeUnique(), cs->text());
   bool ok = false;
-  if (s_convs[ci].chan) {
+  if (msg_store.convs()[ci].chan) {
     ChannelDetails cd;
     if (convChannel(ci, cd)) {
       echo_tracker.tagNext(ECHO_TAG_MSG);  // the repeats heard (ui_echo.inc)
       ok = the_mesh.sendGroupMessage(r.ts, cd.channel, the_mesh.getNodeName(), r.text, strlen(r.text));
       if (!ok) echo_tracker.tagNext(0);
     }
-    r.status = ok ? MS_SENT : MS_FAILED;
-    int recno = convAppend(ci, r);
-    if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
-    if (ok) { s_echo_ci = ci; s_echo_recno = recno; }
+    msg_waits.channelSent(ci, r, ok);
   } else {
-    ContactInfo* c = convContact(ci);
-    int recno = convAppend(ci, r);
-    if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
-    PendingDM* p = nullptr;
-    for (auto& q : s_pending) if (!q.used) { p = &q; break; }
-    if (!p) {  // (all six waiting: the oldest gives up)
-      p = &s_pending[0];
-      for (auto& q : s_pending) if (q.due < p->due) p = &q;
-    }
-    *p = {};
-    p->ci = ci;
-    p->recno = recno;
-    p->ts = r.ts;
-    if (c && recno >= 0 && dmAttempt(*c, *p, r.text)) {
-      p->used = true;
-      ok = true;
-      r.status = MS_SENT;
-    } else {
-      r.status = MS_FAILED;
-    }
-    if (recno >= 0) convWrite(ci, recno, r);
-    s_convs_dirty = true;
+    ok = msg_waits.sendDirect(ci, r);  // (its first attempt: dmAttempt, through MsgWaitsHost)
   }
   cs->clearText();
   cs->changed();
-  if (!ok) showAlert(s_convs[ci].chan ? "Couldn't send to the channel" : "Couldn't send (contact?)", 1500);
+  if (!ok) showAlert(msg_store.convs()[ci].chan ? "Couldn't send to the channel" : "Couldn't send (contact?)", 1500);
   _next_refresh = 0;
 }
 #endif
@@ -804,136 +579,22 @@ void UITask::msgSend() {
 // commands). The app retries a DM with the same timestamp and the attempt up: the same record. The
 // reply MeshCore writes straight after (RESP_CODE_SENT: [6] flood ack(4) timeout(4)) gives the ack
 // to watch for; the app does the retrying, so here it only waits (a while longer: the app's retry).
-#define PHONE_GRACE_MS 30000
+// (The frames and what's done with them: MessageWaits.)
 static UITask* s_msg_task = NULL;
-static struct { bool waiting; int8_t pend; int8_t ci; int16_t recno; bool chan; } s_phone = {};
 static void phoneTap(const uint8_t* f, size_t len, bool from_phone) { if (s_msg_task) s_msg_task->msgPhoneFrame(f, len, from_phone); }
 
-static PendingDM* pendingNew() {
-  for (auto& q : s_pending) if (!q.used) return &q;
-  PendingDM* p = &s_pending[0];  // (all waiting: the oldest gives up)
-  for (auto& q : s_pending) if (q.due < p->due) p = &q;
-  return p;
-}
-
-// a message already kept with this timestamp, sent by the phone (its retry after the wait ended)
-static int convFindPhoneRec(int ci, uint32_t ts) {
-  ConvRec r;
-  for (int i = s_convs[ci].count - 1; i >= 0 && i >= (int)s_convs[ci].count - 8; i--)
-    if (convRead(ci, i, r) && r.out == 2 && r.ts == ts) return i;
-  return -1;
-}
-
 void UITask::msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone) {
-  if (!from_phone) {  // the reply to the phone's command is the next frame written
-    if (!s_phone.waiting) return;
-    s_phone.waiting = false;
-    ConvRec r;
-    if (s_phone.ci < 0 || !s_convs || !convRead(s_phone.ci, s_phone.recno, r)) return;
-    if (f[0] == 6 && len >= 10 && !s_phone.chan && s_phone.pend >= 0) {  // RESP_CODE_SENT: the ack to watch for
-      PendingDM& p = s_pending[s_phone.pend];
-      uint32_t ack, est;
-      memcpy(&ack, f + 2, 4);
-      memcpy(&est, f + 6, 4);
-      p.acks[p.attempt % 4] = ack;
-      p.due = millis() + (est ? est : 10000) + PHONE_GRACE_MS;
-      p.used = true;
-      if (r.status != MS_DELIVERED) r.status = MS_SENT;
-    } else if (f[0] == 1) {  // RESP_CODE_ERR: it didn't go
-      if (s_phone.chan) { echo_tracker.tagNext(0); if (s_echo_ci == s_phone.ci) s_echo_ci = -1; }
-      else if (s_phone.pend >= 0) s_pending[s_phone.pend].used = false;
-      if (r.status != MS_DELIVERED) r.status = MS_FAILED;
-    } else {
-      return;
-    }
-    convWrite(s_phone.ci, s_phone.recno, r);
-    if (conv_screen && ((ConversationScreen*)conv_screen)->conv() == s_phone.ci) ((ConversationScreen*)conv_screen)->changed();
-    _next_refresh = 0;
-    return;
-  }
-  s_phone.waiting = false;
-  bool dm = f[0] == 2 && len >= 14 && f[1] == 0, chan = f[0] == 3 && len >= 8 && f[1] == 0;
-  if (!dm && !chan) return;
-  convsLoad();
-  if (!s_convs) return;
-  uint32_t ts;
-  memcpy(&ts, f + 3, 4);
-  const uint8_t* body = f + (dm ? 13 : 7);
-  int n = (int)len - (dm ? 13 : 7);
-  if (n > MAX_TEXT_LEN) n = MAX_TEXT_LEN;
-  if (n <= 0) return;
-  ConvRec r = {};
-  r.ts = ts;
-  r.out = 2;
-  memcpy(r.text, body, n);
-  r.text[n] = 0;
-  int ci;
-  if (dm) {
-    ContactInfo* c = the_mesh.lookupContactByPubKey(f + 7, 6);
-    if (!c) return;
-    uint8_t attempt = f[2];
-    for (int i = 0; i < 6; i++) {  // a retry of one being watched
-      PendingDM& p = s_pending[i];
-      if (p.used && p.phone && p.ts == ts && memcmp(s_convs[p.ci].key, f + 7, 6) == 0) {
-        p.attempt = attempt;
-        s_phone = {true, (int8_t)i, p.ci, p.recno, false};
-        return;
-      }
-    }
-    ci = convFind(false, f + 7, c->name, true);
-    if (ci < 0) return;
-    int recno = convFindPhoneRec(ci, ts);
-    r.status = MS_SENDING;
-    r.attempt = attempt;
-    if (recno < 0) recno = convAppend(ci, r);
-    else convWrite(ci, recno, r);
-    if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
-    if (recno < 0) return;
-    PendingDM* p = pendingNew();
-    *p = {};
-    p->ci = ci;
-    p->recno = recno;
-    p->ts = ts;
-    p->attempt = attempt;
-    p->phone = true;
-    p->due = millis() + 60000;  // (until the reply says how long)
-    p->used = true;
-    s_phone = {true, (int8_t)(p - s_pending), (int8_t)ci, (int16_t)recno, false};
-  } else {
-    ChannelDetails cd;
-    if (!the_mesh.getChannel(f[2], cd) || !cd.name[0]) return;
-    uint8_t key[6];
-    chanKey(cd, key);
-    ci = convFind(true, key, cd.name, true);
-    if (ci < 0) return;
-    r.status = MS_SENT;
-    int recno = convAppend(ci, r);
-    if (s_trim_shift_ci >= 0) { pendingShift(s_trim_shift_ci, s_trim_shift_n); s_trim_shift_ci = -1; }
-    if (recno < 0) return;
-    echo_tracker.tagNext(ECHO_TAG_MSG);  // (MeshCore sends it right after this: its repeats counted)
-    s_echo_ci = ci;
-    s_echo_recno = recno;
-    s_phone = {true, -1, (int8_t)ci, (int16_t)recno, true};
-  }
-  s_convs_dirty = true;
-  if (conv_screen && curr == conv_screen && ((ConversationScreen*)conv_screen)->conv() == ci) ((ConversationScreen*)conv_screen)->changed();
+  int ci = msg_waits.phoneFrame(f, len, from_phone);  // (kept, and watched; never sent again from here)
+  if (ci < 0) return;
+  if (conv_screen && (!from_phone || curr == conv_screen) && ((ConversationScreen*)conv_screen)->conv() == ci) ((ConversationScreen*)conv_screen)->changed();
   _next_refresh = 0;
 }
 
 void UITask::onACKRecv(uint32_t ack_crc) {
-  for (auto& p : s_pending) {
-    if (!p.used) continue;
-    for (int a = 0; a < 4; a++) {
-      if (p.acks[a] && p.acks[a] == ack_crc) {
-        ConvRec r;
-        if (convRead(p.ci, p.recno, r)) { r.status = MS_DELIVERED; r.attempt = p.attempt; convWrite(p.ci, p.recno, r); }
-        p.used = false;
-        if (conv_screen && ((ConversationScreen*)conv_screen)->conv() == p.ci) ((ConversationScreen*)conv_screen)->changed();
-        _next_refresh = 0;
-        return;
-      }
-    }
-  }
+  int ci;
+  if (!msg_waits.ack(ack_crc, ci)) return;
+  if (conv_screen && ((ConversationScreen*)conv_screen)->conv() == ci) ((ConversationScreen*)conv_screen)->changed();
+  _next_refresh = 0;
 }
 
 // main loop: DM retries, the channel message's repeats, the index saved
@@ -944,78 +605,38 @@ void UITask::msgsLoop() {
 #else
   if (!s_msg_task) { s_msg_task = this; sf32WatchPhone(phoneTap); }
 #endif
-  for (auto& p : s_pending) {
-    if (!p.used || (long)(now - p.due) < 0) continue;
-    ConvRec r;
-    if (!convRead(p.ci, p.recno, r)) { p.used = false; continue; }
-#ifdef VESPER_TDECK
-    ContactInfo* c = convContact(p.ci);
-    if (!p.phone && p.attempt + 1 < MSG_RETRIES && c) {
-      p.attempt++;
-      if (!dmAttempt(*c, p, r.text)) p.due = now + 2000;  // (couldn't go now: soon again)
-      r.attempt = p.attempt;
-      convWrite(p.ci, p.recno, r);
-    } else
-#endif
-    {
-      r.status = MS_NO_REPLY;
-      convWrite(p.ci, p.recno, r);
-      p.used = false;
-      if (conv_screen && ((ConversationScreen*)conv_screen)->conv() == p.ci) ((ConversationScreen*)conv_screen)->changed();
-      _next_refresh = 0;
-    }
-  }
-  uint8_t echoes, tries;
-  if (s_echo_ci >= 0 && echo_tracker.takeResult(ECHO_TAG_MSG, echoes, tries)) {
-    ConvRec r;
-    if (convRead(s_echo_ci, s_echo_recno, r)) { r.heard = echoes; convWrite(s_echo_ci, s_echo_recno, r); }
-    if (conv_screen && ((ConversationScreen*)conv_screen)->conv() == s_echo_ci) ((ConversationScreen*)conv_screen)->changed();
-    s_echo_ci = -1;
+  uint64_t changed = msg_waits.loop(now);  // the conversations whose messages changed
+  if (changed) {
+    int shown = conv_screen ? ((ConversationScreen*)conv_screen)->conv() : -1;
+    if (shown >= 0 && shown < 64 && ((changed >> shown) & 1)) ((ConversationScreen*)conv_screen)->changed();
     _next_refresh = 0;
   }
   // the index (3.5 KB): saved 30 s after a change, or when the screen goes dark, not 2 s after each
   // one (the messages themselves are in their files already: only unread counts and the list's
   // order wait). Fewer flash writes.
-  if (s_convs_dirty && (now - s_convs_saved_at > 30000 || (_display && !_display->isOn()))) convsSave();
+  if (msg_store.saveDue(now, _display && !_display->isOn())) msg_store.save();
   // the conversations read into memory ahead of time, one per pass while the screen is dark (a
   // file open costs ~45 ms here: never while you're using it), so even a first tap is instant
-  static int preload = 0;
-  if (preload < CONV_MAX && _display && !_display->isOn()) {
-    convsLoad();  // (the list itself: read on first use, perhaps not yet)
-    if (s_convs && s_convs[preload].used) convLoadCache(preload);
-    preload++;
-  }
+  if (_display && !_display->isOn()) msg_store.preload();
 }
 
 long UITask::msgStoreBytes() {  // the conversations' files and the index (from the counts: no file opened)
-  convsLoad();
-  if (!s_convs) return 0;
-  long n = sizeof(Conv) * CONV_MAX;
-  for (int i = 0; i < CONV_MAX; i++) if (s_convs[i].used) n += (long)s_convs[i].count * sizeof(ConvRec);
-  return n;
+  return msg_store.bytes();
 }
 
 void UITask::msgsMarkAllRead() {
-  convsLoad();
-  if (!s_convs) return;
-  for (int i = 0; i < CONV_MAX; i++) if (s_convs[i].used && s_convs[i].unread) { s_convs[i].unread = 0; s_convs_dirty = true; }
+  msg_store.markAllRead();
 }
 
 #ifdef VESPER_TDECK
 int UITask::msgConvForPreview(const char* origin_name, bool chan) {  // (the message view: reply)
-  convsLoad();
-  if (!s_convs) return -1;
-  int best = -1;
-  for (int i = 0; i < CONV_MAX; i++)
-    if (s_convs[i].used && s_convs[i].chan == chan && strcmp(s_convs[i].title, origin_name) == 0 &&
-        (best < 0 || s_convs[i].last_ts > s_convs[best].last_ts)) best = i;
-  return best;
+  return msg_store.findTitle(origin_name, chan);
 }
 #endif
 
 // Messages (the list) and New message (a channel or a contact)
 void UITask::buildMsgMenu(MenuScreen& m, int kind) {
-  convsLoad();
+  msg_store.load();
   char v[16];
   if (kind == MENU_MESSAGES) {
     m.begin("Messages");
@@ -1023,14 +644,11 @@ void UITask::buildMsgMenu(MenuScreen& m, int kind) {
     m.add("New message", ACT_MSG_NEW);
 #endif
     _msg_rows = 0;
-    bool taken[CONV_MAX] = {};
-    for (int k = 0; k < CONV_MAX && _msg_rows < MSG_ROWS && s_convs; k++) {  // newest first
-      int best = -1;
-      for (int i = 0; i < CONV_MAX; i++)
-        if (s_convs[i].used && !taken[i] && (best < 0 || s_convs[i].last_ts > s_convs[best].last_ts)) best = i;
-      if (best < 0) break;
-      taken[best] = true;
-      const Conv& c = s_convs[best];
+    int order[MSG_ROWS];
+    int rows = msg_store.order(order, MSG_ROWS);  // newest first
+    for (int k = 0; k < rows; k++) {
+      int best = order[k];
+      const Conv& c = msg_store.convs()[best];
       char label[34];
       snprintf(label, sizeof(label), "%s%s", c.chan && c.title[0] != '#' ? "#" : "", c.title);
       if (c.unread) snprintf(v, sizeof(v), "%d new", c.unread);
@@ -1119,11 +737,11 @@ bool UITask::msgAction(uint8_t act) {
         if (!the_mesh.getChannel(_to_chan[row], cd)) return true;
         uint8_t k[6];
         chanKey(cd, k);
-        ci = convFind(true, k, cd.name, true);
+        ci = msg_store.find(true, k, cd.name, true);
       } else {
         ContactInfo* c = the_mesh.lookupContactByPubKey(_to_key[row], 6);
         if (!c) return true;
-        ci = convFind(false, _to_key[row], c->name, true);
+        ci = msg_store.find(false, _to_key[row], c->name, true);
       }
       openConversation(ci);
       return true;
@@ -1136,7 +754,7 @@ bool UITask::msgAction(uint8_t act) {
 #ifdef VESPER_TDECK
 void UITask::msgOpenContact(const ContactInfo& c) {  // a contact's card > Message (back: the page under the card)
   _card_return = NULL;
-  int ci = convFind(false, c.id.pub_key, c.name, true);
+  int ci = msg_store.find(false, c.id.pub_key, c.name, true);
   if (ci < 0) { showAlert("Couldn't open it", 1200); return; }
   openConversation(ci, true);
 }
