@@ -47,6 +47,7 @@ private:
   float _use[USE_N] = {};
   uint32_t _ms = 0, _tx0 = 0;
   uint32_t _last = 0, _usb_at = 0;
+  bool _usb = false;  // on USB since _usb_at
 
 public:
   // each main loop pass: the hours to count now (then call count()), 0: not this pass

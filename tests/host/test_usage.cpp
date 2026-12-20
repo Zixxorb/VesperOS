@@ -1,5 +1,7 @@
 // src/vesper/Usage: the battery-use estimate.
 #include "check.h"
+
+#include <initializer_list>
 #include "Usage.h"
 
 #include <math.h>
@@ -149,6 +151,17 @@ TEST(usage_usb) {
   CHECK_EQ(u.countedMs(), 0u);
   u.count(u.tick(1000 + 7200000 + 1000 + 3600000, false, sent), dark(), MA, sent, air);
   CHECK(u.part(USE_SEND) == 0);
+  // a blip seen on and off within one even millisecond: kept too (2026-12-20: the moment was
+  // now | 1, so now - it wrapped and it started over)
+  for (uint32_t t : {3602000u, 3602001u}) {
+    UsageMeter e;
+    e.tick(1000, false, sent);
+    e.count(e.tick(1000 + 3600000, false, sent), dark(), MA, sent, air);
+    e.tick(t, true, sent);
+    e.tick(t, false, sent);
+    CHECK(near(e.total(), before));
+    CHECK_EQ(e.countedMs(), 3600000u);
+  }
   // plugged in before anything was counted: starts over even after a blip
   UsageMeter z;
   z.tick(1000, true, sent);

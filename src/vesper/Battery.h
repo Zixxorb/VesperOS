@@ -57,6 +57,7 @@ private:
   float _est = -1;  // -1: none yet
   uint32_t _last = 0, _unplugged_at = 0;
   bool _was_usb = false;
+  bool _settling = false;  // just unplugged (since _unplugged_at): never shown higher
 };
 
 // The T-Deck. On battery: the voltage, smoothed (a ~3 min average: the screen, sending and the

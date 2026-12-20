@@ -62,10 +62,10 @@ int ChargeShownSF32::shown(uint32_t now, uint16_t mv, bool usb, uint8_t st, int 
       int h = history();
       if (h >= 0) { _was_usb = usb; return h; }
     }
-    if (_was_usb) _unplugged_at = now | 1;
+    if (_was_usb) { _unplugged_at = now; _settling = true; }  // (2026-12-20: was now | 1, which skipped the hold on an even millisecond)
     float volt = own(mv);
-    if (_est >= 0 && _unplugged_at && now - _unplugged_at < CHG_SETTLE_MS) { if (volt < _est) _est = volt; }
-    else { _est = volt; _unplugged_at = 0; }
+    if (_est >= 0 && _settling && now - _unplugged_at < CHG_SETTLE_MS) { if (volt < _est) _est = volt; }
+    else { _est = volt; _settling = false; }
   }
   _was_usb = usb;
   return (int)_est;

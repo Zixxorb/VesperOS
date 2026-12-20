@@ -6,17 +6,17 @@ namespace vesper {
 
 float UsageMeter::tick(uint32_t now, bool usb, CountFn sent) {
   if (usb) {  // charging: nothing counts; unplugged after a real charge, start over
-    if (!_usb_at) _usb_at = now | 1;
+    if (!_usb) { _usb = true; _usb_at = now; }  // (2026-12-20: was now | 1: on an even millisecond a blip cleared the counts)
     _last = now;
     return 0;
   }
-  if (_usb_at) {
+  if (_usb) {
     if (now - _usb_at > 60000UL || !_ms) {  // (a blip off and on USB keeps the counts)
       memset(_use, 0, sizeof(_use));
       _ms = 0;
       _tx0 = sent();
     }
-    _usb_at = 0;
+    _usb = false;
     _last = now;
   }
   if (!_last) {

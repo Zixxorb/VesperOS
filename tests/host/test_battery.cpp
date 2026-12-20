@@ -1,6 +1,8 @@
 // src/vesper/Battery: the charge curves, each board's charge shown (and its charging estimate),
 // the battery history and its saved file.
 #include "check.h"
+
+#include <initializer_list>
 #include "Battery.h"
 
 #include <math.h>
@@ -75,17 +77,29 @@ TEST(battery_shown_sf32) {
   CHECK_EQ(w.shown(100000 + 1200000, 3700, true, 1, 90, sf32Own, history), 89);  // (85 + 5: capped at 89)
   CHECK_EQ(w.shown(100000 + 2400000, 3700, true, 1, 90, sf32Own, history), 89);
   CHECK_EQ(w.shown(100000 + 2400001, 3700, true, 3, 90, sf32Own, history), 90);  // done: the limit
-  // unplugged: for 30 min never shown above what it was. (Only when the first reading off USB
-  // comes at an odd millisecond: the moment is kept as now | 1, so at an even one now - it wraps
-  // and the half hour is skipped. A quirk, kept as it was: reported.)
+  // unplugged: for 30 min never shown above what it was
   CHECK_EQ(w.shown(100000 + 2500001, 4150, false, 0, 90, sf32Own, history), 90);
   CHECK_EQ(w.shown(100000 + 2600000, 3900, false, 0, 90, sf32Own, history), (int)sf32Own(3900));
   CHECK_EQ(w.shown(100000 + 2700000, 4000, false, 0, 90, sf32Own, history), (int)sf32Own(3900));  // (higher: not yet)
   CHECK_EQ(w.shown(100000 + 2500001 + 1800000, 4000, false, 0, 90, sf32Own, history), (int)sf32Own(4000));  // after 30 min: the voltage
-  ChargeShownSF32 q;  // the even millisecond
-  g_hist = 85;
-  CHECK_EQ(q.shown(100000, 3700, true, 3, 90, sf32Own, history), 90);
-  CHECK_EQ(q.shown(200000, 4150, false, 0, 90, sf32Own, history), (int)sf32Own(4150));
+  // the first reading off USB on an even millisecond (or 0): held all the same (2026-12-20: it
+  // used to skip the half hour, so the high voltage just after unplugging showed)
+  for (uint32_t t0 : {200000u, 200001u, 0u, 0xFFFFFFFFu, 0xFFFFFFFEu}) {
+    ChargeShownSF32 q;
+    g_hist = 85;
+    CHECK_EQ(q.shown(t0 - 100000, 3700, true, 3, 90, sf32Own, history), 90);
+    CHECK_EQ(q.shown(t0, 4150, false, 0, 90, sf32Own, history), 90);
+    CHECK_EQ(q.shown(t0 + 1799999, 4150, false, 0, 90, sf32Own, history), 90);
+    CHECK_EQ(q.shown(t0 + 1800000, 4150, false, 0, 90, sf32Own, history), (int)sf32Own(4150));
+    CHECK_EQ(q.shown(t0 + 1800001, 4200, false, 0, 90, sf32Own, history), (int)sf32Own(4200));  // (over: the voltage)
+    CHECK_EQ(q.shown(t0 + 1800002, 3900, false, 0, 90, sf32Own, history), (int)sf32Own(3900));
+    CHECK_EQ(q.shown(t0 + 100, 4100, false, 0, 90, sf32Own, history), (int)sf32Own(4100));  // (49.7 days on: not held again)
+  }
+  // on battery from the start: the voltage, up or down (nothing to hold)
+  ChargeShownSF32 b;
+  g_hist = -1;
+  CHECK_EQ(b.shown(100000, 3900, false, 0, 90, sf32Own, history), (int)sf32Own(3900));
+  CHECK_EQ(b.shown(200000, 4000, false, 0, 90, sf32Own, history), (int)sf32Own(4000));
 }
 
 TEST(battery_shown_tdeck) {
