@@ -27,6 +27,7 @@
 #include "../vesper/AdvertSchedule.h"
 #include "../vesper/BatteryWatch.h"
 #include "../vesper/Usage.h"
+#include "../vesper/UiPrefs.h"
 #include <helpers/CompanionNodePrefs.h>
 
 #ifdef UI_NO_DISCOVER_SCREEN
@@ -53,65 +54,8 @@ struct DiscoveredNode {
 };
 #endif
 
-// SF32: UI settings, saved in /sf32_ui
-struct SF32UIPrefs {
-  uint32_t magic = 0;
-  uint8_t brightness_idx = 2;  // 80%
-  uint8_t timeout_idx = 0;     // 15 s
-  uint8_t clock24 = 0;
-  uint8_t dst_rule = 0;        // DstRule: off / US / EU
-  uint8_t theme = 0;           // THEMES[] index (added later: older files are 8 bytes)
-  uint8_t alerts = 1;          // message alerts: 0 all, 1 direct only, 2 off
-  uint8_t sound = 1;           // chime volume: 0 off, 1 low, 2 high, 3 medium
-  uint8_t bt_off = 0;          // Bluetooth turned off by the user
-  uint8_t lift_wake = 1;       // motion: pick up to wake the screen
-  uint8_t flip_quiet = 1;      // motion: face down = no alerts, screen off
-  uint8_t steps_on = 1;        // unused (was the pedometer; kept for the file layout)
-  uint8_t night_on = 0;        // night dim
-  uint8_t night_from = 22;     // hour (local)
-  uint8_t night_until = 7;
-  uint8_t night_level = 1;     // NIGHT_LEVELS index (10 %)
-  uint8_t aod = 0;             // always-on display
-  uint8_t bot_on = 0;          // bot: auto-reply to 1-byte path hash messages
-  uint8_t bot_dm = 1;          //   reply to direct messages
-  uint8_t bot_chan = 1;        //   channel messages: 0 ignore, 1 DM the sender (if a contact), 2 reply in the channel (@[name])
-  uint8_t touch_snd = 1;       // a sound on taps and swipes: 0 off, 1 click, 2 pop, 3 tick, 4 thump, 5 bubble, 6 chirp, 7 type, 8 the theme's
-  uint8_t sig_interval = 1;    // signal tester: SIG_INTERVALS index (15 s)
-  uint8_t sos_chan = 0xFF;     // SOS: channel index, 0xFF #emergency (SOS_CHAN_EMERGENCY)
-  uint8_t mesh_time = 1;       // set the clock from mesh adverts while it isn't known
-  uint8_t night_dnd = 0;       // do not disturb during the night hours (no alert chime / wake)
-  uint8_t clock_face = 0;      // 0 digital, 1 analog, 2 big, 3 info
-  uint16_t hidden_pages = 0;   // bit per home page (HomeScreen's order) not shown; the clock always is
-  uint8_t power_save = 1;      // let the chip sleep while the screen is off (Settings > Sleep)
-  uint8_t adv_nearby = 0;      // auto advert, zero hop: ADV_NEARBY_HOURS index (0 off)
-  uint8_t adv_mesh = 0;        // auto advert, flood: ADV_MESH_HOURS index (0 off)
-  uint8_t adv_page_mesh = 0;   // the Advert page's long press: 0 nearby, 1 whole mesh (flood)
-  uint8_t usb_app = 0;         // the app protocol over USB too (SF32UsbInterface): PC apps, observer
-  uint8_t rotation = 0;        // 0 normal, 1 upside down, 2 auto (by how it's held), 3 turned right, 4 left
-  uint8_t glass = 0;           // theme style: 0 normal, 1 glass
-  uint8_t glass_theme = 0;     // THEMES[] index used by the glass style (`theme`: the normal style's)
-  uint8_t glass_bg = 0;        // glass background: 0 aurora, 1 dunes, 2 gradient, 3 none, 4 petals, 5 arcane
-  uint8_t batt_colors = 0;     // battery icon and % in red / yellow / green by charge
-  uint8_t batt_icon = 1;       // battery icon beside the %: 0 = the % only
-  uint8_t batt_graph = 3;      // Battery page graph: BATT_GRAPH_HOURS index (48 h)
-  uint8_t batt_warn = 3;       // low battery alert: BATT_WARN_LEVELS index (20 %)
-  uint8_t chg_limit = 0;       // charge to: CHG_LIMITS index (100 %)
-  uint8_t bot_max = 2;         // bot: BOT_MAX_DAY index (20 replies a day)
-  uint8_t bot_repeat = 1;      //   BOT_REPEAT_H index (once a day per sender)
-  uint8_t bot_gap = 0;         //   BOT_GAP_MIN index (1 min)
-  uint8_t tap_wake = 0;        // taps wake the dark screen (touch keeps scanning: ~60% more drain)
-  uint8_t low_power = 0;       // low power mode: 0 off, 1 on (by hand), 2 on (auto, at the battery level below)
-  uint8_t lp_auto = 0;         // low power mode on by itself at LP_AUTO_LEVELS[] % (0: never)
-  uint8_t glass_light = 1;     // Glass: a glint of light that follows the board's tilt (motion sensor, screen on)
-  uint8_t pet_sound = 1;       // the pet chirps when petted / played with (Settings > Games)
-  uint8_t resend = 0;          // channel messages with no repeat heard: RESEND_TRIES index (0 off)
-  uint8_t sos_press = 1;       // a triple press of button A (the T-Deck's trackball) starts a Mesh SOS (Settings > Safety)
-  uint8_t resume_idx = 3;      // Settings > Display > Resume: RESUME_SECS index (5 min)
-  uint8_t wall_on = 0;         // Settings > Display > Wallpaper: the picture (glass_bg) behind the UI, either style
-  uint8_t wall_match = 1;      //   Match theme: picking Sakura / Magic picks Petals / Arcane
-};
-// the settings file's older version (SFUK) is read by size: these must stay where they were
-static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && offsetof(SF32UIPrefs, wall_match) == 58 && sizeof(SF32UIPrefs) == 60, "SF32UIPrefs layout (older files: 56 bytes)");
+// the UI settings (/sf32_ui): src/vesper/UiPrefs
+using vesper::SF32UIPrefs;
 
 class UITask : public AbstractUITask {
   DisplayDriver* _display;

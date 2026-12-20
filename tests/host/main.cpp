@@ -78,6 +78,11 @@ int main() {
   RUN(usage_list_order);
   RUN(sound_prefs_file);
   RUN(held_change);
+  RUN(ui_prefs_layout);
+  RUN(ui_prefs_current);
+  RUN(ui_prefs_older);
+  RUN(ui_prefs_checks);
+  RUN(ui_prefs_every_version);
   printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
