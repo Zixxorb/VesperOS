@@ -150,6 +150,7 @@ void RandomEvents::load() {
     _s.shiny = v.shiny; _s.rolls = v.rolls; _s.flops = v.flops; _s.caught = v.caught;
   }
   if (_s.magic != EVENTS_MAGIC) { memset(&_s, 0, sizeof(_s)); _s.magic = EVENTS_MAGIC; _s.freq = 2; _s.seasons = 1; }  // (Normal, seasons on)
+  if (_s.freq > 3) _s.freq = 2;  // (only a damaged file: EVERY has 4; Normal)
 }
 
 void RandomEvents::save() {

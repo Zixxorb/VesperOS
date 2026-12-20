@@ -166,6 +166,22 @@ TEST(events_old_and_bad_files) {
   RandomEvents f(BOARD);
   CHECK_EQ(f.freq(), 1);
   CHECK_EQ(f.stats().rolls, 9);
+  // a damaged freq (4 or more): Normal, the rest kept (2026-12-20: it read past the table of 4)
+  for (uint8_t bad : {4, 9, 255}) {
+    for (int v1 = 0; v1 < 2; v1++) {
+      fresh();
+      memset(g_file, 0, sizeof(g_file));
+      memcpy(g_file, v1 ? "EVT1" : "EVT2", 4);
+      g_file[4] = bad;
+      g_file[v1 ? 30 : 36] = 9;  // (rolls)
+      g_file_len = v1 ? 36 : 48;
+      RandomEvents d(BOARD);
+      CHECK_EQ(d.freq(), 2);
+      CHECK_EQ(d.stats().rolls, 9);
+      for (int m = 0; m <= 12; m++) d.tick(true, 1000 + m * 60000);  // (ASan: inside EVERY)
+      CHECK(d.pending());
+    }
+  }
 }
 
 TEST(events_earning) {

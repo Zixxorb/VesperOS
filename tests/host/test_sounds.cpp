@@ -1,5 +1,7 @@
 // src/vesper/Sounds: the sound choices' file, and changes that count once they've held.
 #include "check.h"
+
+#include <initializer_list>
 #include "Sounds.h"
 
 using namespace vesper;
@@ -95,8 +97,21 @@ TEST(held_change) {
   CHECK_EQ(c.update(false, 11501), -1);
   CHECK_EQ(c.update(false, 12999), -1);
   CHECK_EQ(c.update(false, 13002), 0);
-  // (kept as it was) first seen on an even millisecond: at once
-  CHECK_EQ(c.update(true, 20000), 1);
+  // first seen on an even millisecond: held all the same (2026-12-20: it used to count at once,
+  // so a brief phone drop chimed about half the time)
+  CHECK_EQ(c.update(true, 20000), -1);
+  CHECK_EQ(c.update(true, 21500), -1);
+  CHECK_EQ(c.update(true, 21501), 1);
+  for (uint32_t t0 : {30000u, 30001u, 0u, 1u, 0xFFFFFFFFu, 0xFFFFFFFEu}) {  // (any millisecond, even 0)
+    HeldChange e(12000);
+    CHECK_EQ(e.update(false, t0 - 5), -1);
+    CHECK_EQ(e.update(true, t0), -1);        // (a phone gone for under 12 s: quiet)
+    CHECK_EQ(e.update(true, t0 + 12000), -1);
+    CHECK_EQ(e.update(false, t0 + 12000), -1);
+    CHECK_EQ(e.update(true, t0 + 20000), -1);
+    CHECK_EQ(e.update(true, t0 + 32000), -1);
+    CHECK_EQ(e.update(true, t0 + 32001), 1);
+  }
   // across the millis wrap
   HeldChange w(12000);
   CHECK_EQ(w.update(true, 0xFFFFF001u), -1);

@@ -1,6 +1,8 @@
 // src/vesper/UiPrefs: the UI settings file (/sf32_ui): each older version read as it was, then
 // each setting checked.
 #include "check.h"
+
+#include <initializer_list>
 #include "UiPrefs.h"
 
 #include "BatteryWatch.h"
@@ -144,10 +146,18 @@ TEST(ui_prefs_older) {
   readFile(v27, f, fileOf(f, SF32_UI_PREFS_MAGIC_V27, s, 60));
   CHECK_EQ(v27.resend, 0);
   CHECK_EQ(v27.pet_sound, 1);
-  // (kept as it was: before V28 byte 55 was padding, but only V28 and V29 put the triple press back
-  // to its default; a V27 or older file of 56 bytes or more gives it that byte: whatever the padding
-  // held, usually 0: off)
-  CHECK_EQ(v27.sos_press, 0);
+  // before V30 byte 55 was padding (or the keyboard light): the triple press takes its default, on
+  // (2026-12-20: a V27 file of 56 bytes or more used to give it that byte, usually 0: off)
+  CHECK_EQ(v27.sos_press, 1);
+  for (uint8_t pad : {0, 1, 2, 0xFF}) {
+    SF32UIPrefs o = s;
+    ((uint8_t*)&o)[55] = pad;
+    SF32UIPrefs v;
+    readFile(v, f, fileOf(f, SF32_UI_PREFS_MAGIC_V24, o, 60));
+    CHECK_EQ(v.sos_press, 1);
+    readFile(v, f, fileOf(f, SF32_UI_PREFS_MAGIC_V30, o, 60));
+    CHECK_EQ(v.sos_press, pad > 1 ? 1 : pad);  // (V30 has it: kept)
+  }
   // no file: the settings as they were (only the checks)
   SF32UIPrefs kept;
   kept.sos_chan = 0;
@@ -296,8 +306,8 @@ static const PrefsCase PREFS_CASES[] = {
   {3, 15, 0, 1, 0x5E5CFD37u, 0x5E5CFD37u},
   {3, 15, 1, 0, 0xB96CDAEAu, 0x1AFB5FE0u},
   {3, 15, 1, 1, 0xB96CDAEAu, 0x1AFB5FE0u},
-  {3, 60, 0, 0, 0x7BC793A9u, 0x2F7C9C78u},
-  {3, 60, 0, 1, 0x7BC793A9u, 0x2F7C9C78u},
+  {3, 60, 0, 0, 0x48C2D8F2u, 0x6281572Fu},
+  {3, 60, 0, 1, 0x48C2D8F2u, 0x6281572Fu},
   {3, 60, 1, 0, 0x9BA8A80Du, 0x2FC398C2u},
   {3, 60, 1, 1, 0x9BA8A80Du, 0x2FC398C2u},
   {4, 18, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
@@ -344,8 +354,8 @@ static const PrefsCase PREFS_CASES[] = {
   {7, 27, 0, 1, 0x67159B9Du, 0x67159B9Du},
   {7, 27, 1, 0, 0x21168AD1u, 0x1FA5E229u},
   {7, 27, 1, 1, 0x21168AD1u, 0x1FA5E229u},
-  {7, 60, 0, 0, 0x388F67D7u, 0x1A835286u},
-  {7, 60, 0, 1, 0x388F67D7u, 0x1A835286u},
+  {7, 60, 0, 0, 0x86ECA5A8u, 0xCC2614B5u},
+  {7, 60, 0, 1, 0x86ECA5A8u, 0xCC2614B5u},
   {7, 60, 1, 0, 0x9F84801Du, 0xED22831Au},
   {7, 60, 1, 1, 0x9F84801Du, 0xED22831Au},
   {8, 27, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
@@ -392,8 +402,8 @@ static const PrefsCase PREFS_CASES[] = {
   {11, 34, 0, 1, 0xEAAE66F1u, 0xEAAE66F1u},
   {11, 34, 1, 0, 0xD5D71C81u, 0x1E82B011u},
   {11, 34, 1, 1, 0xD5D71C81u, 0x1E82B011u},
-  {11, 60, 0, 0, 0xE5380C89u, 0x98ED1558u},
-  {11, 60, 0, 1, 0xE5380C89u, 0x98ED1558u},
+  {11, 60, 0, 0, 0xB23351D2u, 0xCBF1D00Fu},
+  {11, 60, 0, 1, 0xB23351D2u, 0xCBF1D00Fu},
   {11, 60, 1, 0, 0x37C841F6u, 0xF2A7D7A8u},
   {11, 60, 1, 1, 0x37C841F6u, 0xF2A7D7A8u},
   {12, 35, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
@@ -440,8 +450,8 @@ static const PrefsCase PREFS_CASES[] = {
   {15, 39, 0, 1, 0x54F9787Fu, 0x54F9787Fu},
   {15, 39, 1, 0, 0x7F7317CCu, 0xECFCDC18u},
   {15, 39, 1, 1, 0x7F7317CCu, 0xECFCDC18u},
-  {15, 60, 0, 0, 0xDA9115D6u, 0x2276DA33u},
-  {15, 60, 0, 1, 0xDA9115D6u, 0x2276DA33u},
+  {15, 60, 0, 0, 0x0D95D08Du, 0xEF721F7Cu},
+  {15, 60, 0, 1, 0x0D95D08Du, 0xEF721F7Cu},
   {15, 60, 1, 0, 0xA22C8E1Au, 0x5284351Bu},
   {15, 60, 1, 1, 0xA22C8E1Au, 0x5284351Bu},
   {16, 39, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
@@ -488,8 +498,8 @@ static const PrefsCase PREFS_CASES[] = {
   {19, 43, 0, 1, 0x93C90896u, 0x56CFDE39u},
   {19, 43, 1, 0, 0xBD3D2E8Au, 0x362C0CB4u},
   {19, 43, 1, 1, 0xBD3D2E8Au, 0x362C0CB4u},
-  {19, 60, 0, 0, 0xC339315Bu, 0xA52D1C0Au},
-  {19, 60, 0, 1, 0xC339315Bu, 0xA52D1C0Au},
+  {19, 60, 0, 0, 0x11966F2Cu, 0x56CFDE39u},
+  {19, 60, 0, 1, 0x11966F2Cu, 0x56CFDE39u},
   {19, 60, 1, 0, 0x9878AE7Bu, 0x362C0CB4u},
   {19, 60, 1, 1, 0x9878AE7Bu, 0x362C0CB4u},
   {20, 45, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
@@ -536,8 +546,8 @@ static const PrefsCase PREFS_CASES[] = {
   {23, 50, 0, 1, 0x8BA8ECB5u, 0x37F1E812u},
   {23, 50, 1, 0, 0xE0FD5649u, 0x63DB53ABu},
   {23, 50, 1, 1, 0xE0FD5649u, 0x63DB53ABu},
-  {23, 60, 0, 0, 0x57D3911Cu, 0xE994AA41u},
-  {23, 60, 0, 1, 0x57D3911Cu, 0xE994AA41u},
+  {23, 60, 0, 0, 0x0976534Bu, 0x37F1E812u},
+  {23, 60, 0, 1, 0x0976534Bu, 0x37F1E812u},
   {23, 60, 1, 0, 0xB4A07D28u, 0x63DB53ABu},
   {23, 60, 1, 1, 0xB4A07D28u, 0x63DB53ABu},
   {24, 51, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
@@ -550,8 +560,8 @@ static const PrefsCase PREFS_CASES[] = {
   {24, 52, 1, 1, 0xA8D419B3u, 0x7B97D7A1u},
   {24, 60, 0, 0, 0x15DF7437u, 0x260A9E66u},
   {24, 60, 0, 1, 0x15DF7437u, 0x260A9E66u},
-  {24, 60, 1, 0, 0x1C3414C6u, 0x12FE16C2u},
-  {24, 60, 1, 1, 0x1C3414C6u, 0x12FE16C2u},
+  {24, 60, 1, 0, 0xD9FE1E0Du, 0x7B97D7A1u},
+  {24, 60, 1, 1, 0xD9FE1E0Du, 0x7B97D7A1u},
   {25, 52, 0, 0, 0xA36ADAE4u, 0xA36ADAE4u},
   {25, 52, 0, 1, 0x14BA1576u, 0xBACD92E9u},
   {25, 52, 1, 0, 0xA36ADAE4u, 0xA36ADAE4u},

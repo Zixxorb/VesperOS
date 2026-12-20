@@ -333,13 +333,39 @@ TEST(msg_store_trim) {
   CHECK_EQ(h.records(p), 100);
   CHECK(st.takeShift(sci, drop));
   CHECK_EQ(drop, 22);
-  // quirk (kept): its "w" can't open: the count's 100 all the same, the file still 121
+  // its "w" can't open: not trimmed, the count kept with the file (2026-12-20: it used to say 100
+  // with 121 in the file, the numbers then off); the next one trims
   for (int i = 0; i < 20; i++) st.append(ci, textRec(6000 + i, "m"));
   h.fail_open = 2;  // ("a", "r", then "w")
-  CHECK_EQ(st.append(ci, textRec(7000, "m")), 99);
-  CHECK_EQ(st.convs()[ci].count, 100);
+  CHECK_EQ(st.append(ci, textRec(7000, "m")), 120);
+  CHECK_EQ(st.convs()[ci].count, 121);
   CHECK_EQ(h.records(p), 121);
+  CHECK(!st.takeShift(sci, drop));
+  ConvRec last;
+  CHECK(st.read(ci, 120, last));
+  CHECK_EQ(last.ts, 7000u);
+  CHECK_EQ(st.append(ci, textRec(7001, "m")), 99);
+  CHECK_EQ(st.convs()[ci].count, 100);
+  CHECK_EQ(h.records(p), 100);
   CHECK(st.takeShift(sci, drop));
+  CHECK_EQ(drop, 22);
+  CHECK(st.read(ci, 98, last));
+  CHECK_EQ(last.ts, 7000u);
+  // its rewrite comes up short (a full disk): the count is what the file holds, the new one's
+  // number -1 (it wasn't written back)
+  for (int i = 0; i < 20; i++) st.append(ci, textRec(8000 + i, "m"));
+  uint32_t ts21 = h.rec(p, 21).ts, ts70 = h.rec(p, 70).ts;
+  h.short_write = 1;  // (the append's, then the rewrite's)
+  CHECK_EQ(st.append(ci, textRec(9000, "m")), -1);
+  CHECK_EQ(st.convs()[ci].count, 50);
+  CHECK_EQ(h.records(p), 50);
+  CHECK(st.takeShift(sci, drop));
+  CHECK_EQ(drop, 21);
+  CHECK(st.read(ci, 0, last));
+  CHECK_EQ(last.ts, ts21);
+  CHECK(st.read(ci, 49, last));
+  CHECK_EQ(last.ts, ts70);
+  CHECK(!st.read(ci, 50, last));
   // no memory for the buffer: no trim
   MemHost h2;
   MessageStore st2(&h2);

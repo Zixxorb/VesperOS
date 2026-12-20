@@ -30,6 +30,7 @@ struct SoundPrefsFile {
 // cable: no sound)
 class HeldChange {
   int8_t _v = -1;  // (-1: not read yet)
+  bool _timing = false;  // a change seen, held since _at
   uint32_t _at = 0;
   uint32_t _hold;
 

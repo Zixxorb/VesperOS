@@ -96,6 +96,9 @@ public:
   // the numbers then move down, told once by takeShift (the callers holding one).
   int append(int ci, const ConvRec& r);
   bool takeShift(int& ci, int& drop);
+  // the conversations given up for new ones since last asked (bit ci): a message's wait still
+  // pointing there would read (and retry) the new conversation's records
+  uint64_t takeEvicted() { uint64_t m = _evicted; _evicted = 0; return m; }
   // the newest `shown` records from the file, into `into` (the screen's, scrolled up past the
   // cache); how many, or -1: no file
   int readNewest(int ci, int shown, ConvRec* into);
@@ -125,6 +128,7 @@ private:
   ConvCache* _cache = nullptr;     // CONV_MAX
   ConvRec* _keep = nullptr;        // a trim's (CONV_KEEP: taken once, kept)
   int _shift_ci = -1, _shift_n = 0;
+  uint64_t _evicted = 0;
   int _preload = 0;
   ConvCache* cacheFor(int ci);
   void cacheDrop(int ci);

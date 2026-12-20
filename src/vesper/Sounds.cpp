@@ -29,16 +29,14 @@ int HeldChange::update(bool v, uint32_t now) {
   if (_v < 0) {
     _v = v;
   } else if (v != (bool)_v) {
-    // (kept as it was: the moment is now | 1, so a change first seen on an even millisecond
-    // counts at once, without the hold: now - (now + 1) wraps)
-    if (!_at) _at = now | 1;
+    if (!_timing) { _timing = true; _at = now; }  // (2026-12-20: was now | 1, which skipped the hold on an even millisecond)
     if (now - _at > _hold) {
       _v = v;
-      _at = 0;
+      _timing = false;
       return v ? 1 : 0;
     }
   } else {
-    _at = 0;
+    _timing = false;
   }
   return -1;
 }

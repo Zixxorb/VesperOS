@@ -367,6 +367,64 @@ TEST(waits_loop_retry) {
   CHECK_EQ(g2.w.pending(0).attempt, 1);
 }
 
+// a conversation given up for a new one (all 40 used): nothing of ours points at its slot any more
+// (2026-12-20: a DM's wait there used to retry the NEW conversation's record, to its contact)
+TEST(waits_evicted_let_go) {
+  Rig g;
+  int a = g.conv(1);
+  ConvRec r = MessageWaits::sending(10, "to Ann");  // (the least recent: goes first)
+  CHECK(g.w.sendDirect(a, r));                      // ack 0x100
+  int ch = g.conv(0x50, true);
+  ConvRec c = MessageWaits::sending(11, "to #tea");
+  g.w.channelSent(ch, c, true);                     // (its repeats followed)
+  CHECK_EQ(g.w.echoConv(), ch);
+  for (int i = 0; i < CONV_MAX - 2; i++) g.w.received(g.conv((uint8_t)(0x60 + i)), 1000 + i, "", "hi");  // (all 40 used)
+  CHECK(g.w.pending(0).used);                       // (no wait call since: not yet let go)
+  uint8_t kb[6];
+  key6(kb, 2);
+  int b = g.st.find(false, kb, "Bob", true);        // full: Ann's goes (ts 10)
+  CHECK_EQ(b, a);
+  g.w.received(b, 2000, "", "Bob's own words");     // its record 0, where Ann's DM was
+  CHECK(!g.w.pending(0).used);
+  int sends = g.h.sends;
+  CHECK_EQ(g.w.loop(g.fs.clock + 100000), 0);       // nothing retried
+  CHECK_EQ(g.h.sends, sends);
+  int ci = -5;
+  CHECK(!g.w.ack(0x100, ci));                       // a late ack for Ann: none of ours now
+  CHECK_EQ(g.fs.rec(g.path(b), 0).status, MS_IN);
+  CHECK_EQ(g.fs.records(g.path(b)), 1);
+  // the channel's repeats: let go (the board told), when its slot goes
+  int cancels = g.h.cancels;
+  uint8_t kc[6];
+  key6(kc, 3);
+  int d = g.st.find(false, kc, "Cat", true);
+  CHECK_EQ(d, ch);
+  g.h.echo_ready = true;
+  g.h.echo_n = 4;
+  g.w.loop(g.fs.clock);
+  CHECK_EQ(g.w.echoConv(), -1);
+  CHECK_EQ(g.h.cancels, cancels + 1);
+  CHECK(g.h.echo_ready);                            // (not read for it)
+  // a phone's DM whose reply hasn't come: its conversation goes, the reply then changes nothing
+  Rig p;
+  uint8_t f[64];
+  uint8_t ka[6];
+  key6(ka, 1);
+  int fl = dmFrame(f, 0, 5, ka, "from the phone");
+  int pa = p.w.phoneFrame(f, fl, true);
+  CHECK(pa >= 0);
+  CHECK(p.w.phone().waiting);
+  for (int i = 0; i < CONV_MAX - 1; i++) { int k = p.conv((uint8_t)(0x60 + i)); p.w.received(k, 1000 + i, "", "hi"); }
+  int pb = p.st.find(false, kb, "Bob", true);
+  CHECK_EQ(pb, pa);
+  p.w.received(pb, 2000, "", "Bob's");
+  CHECK(!p.w.phone().waiting);
+  fl = sentFrame(f, 0x777, 3000);
+  CHECK_EQ(p.w.phoneFrame(f, fl, false), -1);
+  CHECK_EQ(p.fs.rec(p.path(pb), 0).status, MS_IN);
+  CHECK(!p.w.ack(0x777, ci));
+}
+
 TEST(waits_phone_dm_watched_never_sent) {
   Rig g;
   uint8_t f[200], key[6];

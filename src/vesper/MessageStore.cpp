@@ -66,6 +66,7 @@ int MessageStore::find(bool chan, const uint8_t key[6], const char* title, bool 
     char p[24];
     path(_convs[slot], p, sizeof(p));
     _h->remove(p);
+    _evicted |= (uint64_t)1 << slot;  // (what pointed at it lets go: takeEvicted)
   }
   cacheDrop(slot);
   Conv& c = _convs[slot];
@@ -154,10 +155,14 @@ int MessageStore::append(int ci, const ConvRec& r) {
       bool in = _h->open(p, "r");
       bool ok = in && _h->seek((size_t)drop * sizeof(ConvRec)) && _h->read(_keep, sizeof(ConvRec) * CONV_KEEP) == sizeof(ConvRec) * CONV_KEEP;
       if (in) _h->close();
-      if (ok) {
-        if (_h->open(p, "w")) { _h->write(_keep, sizeof(ConvRec) * CONV_KEEP); _h->close(); }
-        c.count = CONV_KEEP;
+      // (2026-12-20: only once rewritten; a rewrite that couldn't open left the file as it was,
+      // and its count isn't changed: tried again at the next one)
+      if (ok && _h->open(p, "w")) {
+        int kept = (int)(_h->write(_keep, sizeof(ConvRec) * CONV_KEEP) / sizeof(ConvRec));  // (short: disk full)
+        _h->close();
+        c.count = kept;
         recno -= drop;
+        if (recno >= kept) recno = -1;  // (not written back)
         cacheDrop(ci);  // (the numbers moved)
         _shift_ci = ci;
         _shift_n = drop;

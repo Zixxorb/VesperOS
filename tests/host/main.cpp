@@ -182,6 +182,7 @@ int main() {
   RUN(waits_slots_full);
   RUN(waits_ack);
   RUN(waits_loop_retry);
+  RUN(waits_evicted_let_go);
   RUN(waits_phone_dm_watched_never_sent);
   RUN(waits_phone_dm_its_record);
   RUN(waits_phone_reply_keeps_delivered);

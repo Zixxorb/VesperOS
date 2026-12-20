@@ -181,6 +181,9 @@ void uiPrefsLoad(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimi
   if (ui.batt_graph >= lim.batt_graph) ui.batt_graph = SF32UIPrefs().batt_graph;
   if (ui.batt_warn >= NUM_BATT_WARN) ui.batt_warn = SF32UIPrefs().batt_warn;
   if (ui.chg_limit >= NUM_CHG_LIMITS) ui.chg_limit = 0;
+  // the SOS triple press came in V30: an older file's byte there was padding or the keyboard
+  // light, never this (2026-12-20: a V27 file of 56 bytes gave it its padding, usually off)
+  if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30) ui.sos_press = SF32UIPrefs().sos_press;
   if (ui.sos_press > 1) ui.sos_press = SF32UIPrefs().sos_press;
 }
 

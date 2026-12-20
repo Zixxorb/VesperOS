@@ -30,7 +30,19 @@ PhoneReply parsePhoneReply(const uint8_t* f, size_t len, uint32_t& ack, uint32_t
   return REPLY_OTHER;
 }
 
+// conversations given up for new ones (MessageStore::find, full): the waits, the repeats count
+// and the phone's last send pointing at them let go (2026-12-20: they read, and a DM wait
+// retried, the new conversation's record)
+void MessageWaits::sync() {
+  uint64_t m = _st->takeEvicted();
+  if (!m) return;
+  for (auto& p : _p) if (p.used && p.ci >= 0 && ((m >> p.ci) & 1)) p.used = false;
+  if (_echo_ci >= 0 && ((m >> _echo_ci) & 1)) { _h->echoCancel(); _echo_ci = -1; }
+  if (_phone.waiting && _phone.ci >= 0 && ((m >> _phone.ci) & 1)) _phone.waiting = false;
+}
+
 int MessageWaits::append(int ci, const ConvRec& r) {
+  sync();
   int recno = _st->append(ci, r);
   int sci, drop;
   if (_st->takeShift(sci, drop)) shift(sci, drop);
@@ -101,6 +113,7 @@ void MessageWaits::attemptSent(PendingDM& p, uint32_t ack, uint32_t est_timeout,
 }
 
 bool MessageWaits::ack(uint32_t ack_crc, int& ci) {
+  sync();
   for (auto& p : _p) {
     if (!p.used) continue;
     for (int a = 0; a < 4; a++) {
@@ -117,6 +130,7 @@ bool MessageWaits::ack(uint32_t ack_crc, int& ci) {
 }
 
 uint64_t MessageWaits::loop(uint32_t now_ms) {
+  sync();
   uint64_t changed = 0;
   for (auto& p : _p) {
     if (!p.used || (int32_t)(now_ms - p.due) < 0) continue;
@@ -155,6 +169,7 @@ int MessageWaits::phoneRec(int ci, uint32_t ts) {
 }
 
 int MessageWaits::phoneFrame(const uint8_t* f, size_t len, bool from_phone) {
+  sync();
   if (!from_phone) {  // the reply to the phone's command is the next frame written
     if (!_phone.waiting) return -1;
     _phone.waiting = false;
@@ -204,6 +219,7 @@ int MessageWaits::phoneFrame(const uint8_t* f, size_t len, bool from_phone) {
       }
     }
     ci = _st->find(false, s.key, name, true);
+    sync();
     if (ci < 0) return -1;
     int recno = phoneRec(ci, s.ts);
     r.status = MS_SENDING;
@@ -226,6 +242,7 @@ int MessageWaits::phoneFrame(const uint8_t* f, size_t len, bool from_phone) {
     const char* name = _h->channel(s.idx, key);
     if (!name) return -1;
     ci = _st->find(true, key, name, true);
+    sync();
     if (ci < 0) return -1;
     r.status = MS_SENT;
     int recno = append(ci, r);

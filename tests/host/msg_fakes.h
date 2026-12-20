@@ -26,6 +26,7 @@ struct MemHost : vesper::MessageStoreHost {
   int opens = 0, allocs = 0, writes = 0, reads = 0, two_open = 0;
   int fail_open = -1;   // the nth open from now fails (0: the next)
   int short_read = -1;  // the nth read from now gets half
+  int short_write = -1;  // the nth write from now writes half (a full disk)
   int fail_alloc = 0;   // this many allocations fail
   uint32_t clock = 1000;
   std::string log;
@@ -70,6 +71,7 @@ struct MemHost : vesper::MessageStoreHost {
     log += "write " + std::to_string(len) + "\n";
     std::vector<uint8_t>& v = files[cur];
     if (mode == 1) return 0;
+    if (short_write >= 0 && short_write-- == 0) len /= 2;
     size_t at = mode == 4 ? v.size() : pos;
     if (at + len > v.size()) v.resize(at + len, 0);
     memcpy(v.data() + at, from, len);

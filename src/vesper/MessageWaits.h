@@ -107,6 +107,7 @@ private:
   PendingDM _p[DM_WAITS] = {};
   int _echo_ci = -1, _echo_recno = -1;  // the channel message whose repeats are being counted
   Phone _phone = {};
+  void sync();
   PendingDM* slot();
   void shift(int ci, int drop);
   int phoneRec(int ci, uint32_t ts);
