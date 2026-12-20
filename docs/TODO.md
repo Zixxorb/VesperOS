@@ -518,6 +518,64 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   lighter while driving; a smaller flood range while moving (MeshCore's regions / scopes) so a car
   crossing town doesn't flood everywhere; how often it adverts while moving. Research first.
 
+- **T-Deck: a wrong clock taken as known after some restarts (found 2026-12-20, fix soon).** After
+  the debug flash at 14:08 the clock read 2029-06-17 (and "known") until the Wi-Fi sync ~40 s later;
+  seen once before after a flash (12-13: year 2084). Other restarts the same day started right or
+  "not known". Seen effect: the battery history (begin() at start-up) took 2.5 years as time
+  powered off, so it filled with gaps in RAM: "--" and an empty graph (the file was kept: nothing
+  saved while the % was unknown; on battery it would have been overwritten). What else reads the
+  clock at start: today's finds and the Starlit (its day; time away if its page opens in that
+  window), message times, and MeshCore's own adverts (stamped with the clock: other nodes keep the
+  newest stamp and ignore older ones, so an advert sent then could make them ignore ours until
+  2029; the first automatic one is a full interval after start, so none went out). The time
+  survives a reset in the ESP32's RTC (ESP-IDF's boot time + the RTC counter); find why it's
+  sometimes garbage (the RTC slow clock's calibration across firmwares?), and guard it anyway:
+  a clock far past the newest time saved on the board (e.g. the battery history's last_t, more
+  than a few weeks ahead) treated as not known until Wi-Fi / the phone / GPS sets it.
+- **Status page "Unread" vs the Messages page (found 2026-12-20, small).** Status counts the
+  messages that came in since the last restart (the preview queue); Messages shows the saved
+  history's "N new". After a restart Status says 0 while Messages shows 22 new. Make Status count
+  from the history (the user's call how it should read).
+
+- **A Starlit introduction (asked 2026-12-20; its name is the user's call: intro, guide, ...).**
+  A few short pages the first time the Starlit is opened, and again from its menu later: what a
+  Starlit is (a small creature living on the node, its look made from the node's key, so every
+  node's is its own); its four needs and what fills them (fed: the mesh traffic the radio hears
+  anyway; curious: adverts and new nodes; rested: the screen off; happy: petting and play); the
+  daily caps on what the mesh gives (starting over at local midnight); that time away is caught up
+  when it's next looked at, and that low moods just recover (no death, no nagging); meeting other
+  Starlits nearby. Both boards (sized for the SF32's screen and the T-Deck's); the "seen it" flag
+  kept with the settings, so an update doesn't show it again.
+
+- **More ways to make it yours (asked 2026-12-20, open: the user picks what's in).** Ideas to choose
+  from: seasonal looks (winter snow, autumn leaves, spring, New Year), each a theme + wallpaper,
+  chosen by hand or switching by the date; nothing religious (the user's rule for all naming and
+  wording). More Starlit kinds, colours and parts (its look stays from the key, with more
+  variety), or characters for the home screen / faces. Also: an accent colour picker, more clock
+  faces and fonts, sound sets, icon styles, a custom start-up picture. Both boards, the same
+  choices (graceful fallbacks where a screen is too small).
+
+- **2.4 GHz scanning on the T-Deck (asked 2026-12-20): what the SF32 couldn't do.** Tried on the
+  SF32 2026-11-18 and removed (66a884f): its Bluetooth controller never sends its channel report
+  (the "2.4 GHz map"), and SiFli's RF test only reads a level when it hears Bluetooth test packets
+  (the "2.4 GHz sweep" drew zeros). The T-Deck's ESP32-S3 has Wi-Fi, which can: a passive Wi-Fi
+  scan (it listens, sends nothing) gives the networks on each channel and their signal, so a
+  channel map of 1-13 (how crowded each is); promiscuous mode can count packets per channel
+  for how busy the air really is; a Bluetooth scan lists nearby devices with their signal (the
+  "device scanner" offered for the SF32 then). These build toward the tracker and camera alert
+  ideas below. Limits: Wi-Fi on holds the T-Deck awake (no light sleep) and takes internal RAM
+  (~16 KB left with it on), so these run only while their page is open; a Bluetooth scan beside
+  the phone's link needs checking. Board parity: the SF32 has no Wi-Fi, so it gets the Bluetooth
+  device list only (its SDK has a scan API), the Wi-Fi pages hidden.
+
+- **Headless repeater and room server firmwares (asked 2026-12-20).** A repeater or room server
+  needs almost no screen: builds with no display code at all, set up over the phone app and the
+  USB CLI as MeshCore's own. For boards with no screen (the user's T1000-E: ask before flashing
+  it), and as a lower-power choice on the T-Deck / SF32 (the screen never on). Builds on the logic
+  split (src/vesper has no screen code). What Vesper adds without a screen: the logs, battery
+  history and power care, kept; the LED / buzzer where a board has one for status. The current
+  server builds: 1.19's server UI (src/platform/server_ui), tdeck_repeater / tdeck_room_server.
+
 ## Ideas (from SquachWatch-CYD, GPL-3.0: ideas only, no code: Vesper is MIT)
 
 - **Coverage log** (T-Deck Plus): every packet heard, with the GPS position, the repeater that
