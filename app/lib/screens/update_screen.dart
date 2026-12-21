@@ -74,7 +74,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
 
   Future<void> _fromFile() async {
     final files = await FilePicker.pickFiles(dialogTitle: 'Choose a Vesper update (.vup)');
-    if (files.isEmpty) return;
+    if (files.isEmpty || !mounted) return;
     final f = files.first;
     setState(() {
       _stage = 'Reading ${f.name}';
@@ -88,6 +88,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
   }
 
   Future<void> _install(Uint8List bytes, String from) async {
+    if (!mounted) return; // (left the screen while it downloaded)
     final p = UpdatePackage.parse(bytes);
     final info = _s.info;
     if (p == null || info == null) return _finish(false, 'That isn\'t a Vesper update file.');

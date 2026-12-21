@@ -244,6 +244,13 @@ class UpdateSender {
       wake?.complete();
       wake = null;
     });
+    var shown = -1;
+    void report() {  // (only as the board says it has more: every 4 KB, not every write)
+      if (acked == shown) return;
+      shown = acked;
+      progress(acked, total);
+    }
+
     try {
       final piece = Uint8List(4 + _piece);
       final bd = ByteData.sublistView(piece);
@@ -256,7 +263,7 @@ class UpdateSender {
           await UniversalBle.write(deviceId, vupService, vupData, Uint8List.sublistView(piece, 0, 4 + n),
               withoutResponse: true);
           next += n;
-          progress(acked, total);
+          report();
           continue;
         }
         // the window's full (or all sent): wait for the board; nothing for 10 s: send again from
@@ -267,7 +274,7 @@ class UpdateSender {
         } on TimeoutException {
           next = acked;
         }
-        progress(acked, total);
+        report();
       }
       final ended = _notes.stream.firstWhere((n) => n.isNotEmpty && n[0] == 0x45).timeout(const Duration(seconds: 30));
       await _ctrl([0x45]);
