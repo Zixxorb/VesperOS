@@ -160,6 +160,28 @@ card, backup, reboot.)
   say), the screen says "Storage problem" and why; nothing is changed. Erase and flash again
   (FLASHING-TDECK.md).
 
+## Firmware updates from the Vesper app (Bluetooth)
+
+The [Vesper app](../app/README.md) can update the companion firmware over Bluetooth: Settings >
+About > **Update firmware**, from the latest release or a `.vup` file on the phone, installed only
+when you tap Install. No Wi-Fi or PC needed. (New in the firmware after 1.5.0, so the first
+firmware with it goes on by USB or Wi-Fi.)
+
+- Its own Bluetooth service beside MeshCore's, on the same pairing: only a phone paired with the
+  T-Deck can send one.
+- The T-Deck checks, before anything is installed: that the package is for the T-Deck's companion
+  and this build (the normal firmware or `tdeck-pm`'s light-sleep one: it never switches builds),
+  signed with Vesper's release key, undamaged (its SHA-256 as it comes in), and not a debug build.
+  The new firmware goes into the second program slot, as a Wi-Fi update's does.
+- While one comes in the T-Deck stays awake (no light sleep, full speed) and starts a microSD
+  backup (a card in). Once it's checked, the backup is finished (3 minutes at most), the event log
+  says "Firmware updated over Bluetooth", and it restarts. **Rollback** as for Wi-Fi updates
+  (above): a firmware that fails in its first minute goes back to the one before by itself.
+- A dropped link: tapping Install again carries on where it stopped. Nothing for 5 minutes: the
+  update is dropped.
+- Release packages are signed on GitHub's build (the normal firmware's, for now); `tools/vup.py`
+  makes and signs them by hand, with the same refusals as `flash.sh` (docs/DEVELOPMENT.md).
+
 ## microSD card
 
 **Optional**: nothing needs a card. Without one, the device keeps its own 20-line event log
@@ -266,6 +288,9 @@ main loop while the screen is off:
 - **Updates** (tested 2026-12-08): over Wi-Fi from the normal firmware to tdeck-pm, confirmed
   after its trial minute, identity, channels and settings unchanged; and from tdeck-pm to a
   crashing build, rolled back by itself ("Update rolled back: it crashed").
+  Over Bluetooth from the Vesper app too (2026-12-21: built, not yet tried on the board), with
+  packages of this build only (`pm`); release packages are the normal firmware's until GitHub's
+  build makes tdeck-pm's, so for now they're signed by hand.
 - **Status:** the first battery run (2026-12-05) used about half the charge per hour of the normal
   firmware for 6 hours (98 % to 87 %; the normal firmware took ~3 hours to reach the same
   voltage; the GPS found little to do, so a best case), and then **froze**. The likely cause: the

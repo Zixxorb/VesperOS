@@ -235,6 +235,19 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **SF32: flash** with everything since 0e33e0b (menus after Back, mentions, the circle emoji,
   the contact-save timing).
 
+## Publishing the Vesper app (the user, 2026-12-21: "we will def want to publish it as well at some point")
+
+- **Its own signing key** first: the release APK is still signed with Flutter's debug key, and an
+  APK signed with another key can't update it in place (everyone, the user too, would reinstall
+  once). Keep it as the firmware key is: outside the repo, backed up, a GitHub secret for CI.
+- **Where**: an APK on the GitHub release (CI builds and signs it with the firmware), and/or
+  F-Droid or Google Play (the user's choice: Play needs a developer account, a privacy policy and
+  its data-safety form; F-Droid builds from source itself).
+- **Before**: the version number (pubspec 1.0.0+1 since the start), the app's own release notes,
+  the map servers' terms (USGS, OpenStreetMap: attribution shown; OSM tiles' usage policy for a
+  published app), the permissions explained (Bluetooth, location for the map, notifications).
+- iPhone later (a Mac and an Apple developer account).
+
 ## Firmware updates over Bluetooth (2026-12-21: the T-Deck's built)
 
 - **First test on the T-Deck** (the user's phone): an update from a file signed here, a dropped

@@ -1,15 +1,50 @@
 # Vesper app
 
-A phone app for Vesper boards (the T-Display-SF32 and the T-Deck), next to the official
-MeshCore app: it shows what that app can't. Version 1: **Vesper's settings**, in tabs (the board's
-Settings groups: Radio, Connections, Messages, ... System), changed on the board as you tap.
-Text too: the node's name, the Bluetooth name, the region, the spam filter's lists, which a
-board without a keyboard (the SF32) can't type itself.
+An Android app for Vesper boards (the T-Display-SF32 and the T-Deck), used next to the official
+MeshCore app. It talks to the board over the same Bluetooth link as the MeshCore app, one app at
+a time: disconnect the MeshCore app first. Boards running plain MeshCore (a T1000-E, say) work
+too, with MeshCore's own settings only.
 
-It talks to the board over the same Bluetooth link as the MeshCore app, one app at a time:
-disconnect the MeshCore app first. It only reads and changes Vesper's own things; it never
-collects messages (they stay on the board for the MeshCore app) and never sends anything to
-the mesh.
+**Not published yet:** there's no app in a release, so build it yourself (below). Publishing it
+is planned.
+
+| Part | What it does |
+|---|---|
+| **Dashboard** | The board's battery, radio and versions, tiles for the rest, and an "Update available" banner when a newer Vesper is out for the board |
+| **Chats** | Channels and direct messages in two tabs, newest first, with unread counts and the phone's notifications (a tap opens the conversation; they have no reply button). Hold a chat to mark it read; hold a message for its details; one that failed to send offers **Send again** |
+| **Contacts** | People, Repeaters, Rooms and **Heard** (nodes heard but not saved, with Add), with search. A contact's page: its route, favourite, message, share, reset route, remove. Log in to a repeater (tabs: Status, Telemetry, Neighbours, Commands) or a room |
+| **Map** | The nodes that share a position, on a topographic or satellite map (USGS National Map) or a street map (OpenStreetMap), and you. For a node or any spot (hold the map): its ground height, distance and direction, and the **line of sight** from you: the ground between, the signal's zone (first Fresnel zone at your radio's frequency), what's in the way, antenna heights you can change. A **3D** view (terrain at its real height or up to 3x, nodes on poles as tall as their antennas), an **eye-level** view where you stand, a **compass** mode, dark maps with the phone's dark mode. **Offline areas** save what the map shows (and the heights) for places without signal; street maps can't be saved (OpenStreetMap's rules) |
+| **Settings** | The board's own Settings groups (Radio, Connections, Messages, ... System, About), changed on the board as you tap. Text too: the node's name, the Bluetooth name, the region, the spam filter's lists, which a board without a keyboard (the SF32) can't type itself. MeshCore's own settings sit in their groups (the radio, the position, adding contacts). The phone's own notification settings are under Messages |
+| **Update firmware** | Settings > About: a firmware update over Bluetooth (the T-Deck; below) |
+
+- **Nothing is sent on its own.** A message goes out only from the Send button, and every request
+  to a node (a login, a status) is a button. The map never sends anything on the mesh.
+- **Staying connected**: while a board is connected, a silent notification ("Connected to ...")
+  keeps the app running in the background so messages keep coming in. If the link drops it tries
+  the board again for up to 5 minutes. The last board is connected again when the app opens (unless you left it with Back).
+- **The board's clock** is set to the phone's on each connect.
+- **Privacy**: positions show on the map only, never as numbers. Map tiles and heights come from
+  the servers above (or saved areas); the update check asks GitHub for the latest release, at
+  most once a day, and sends nothing about you or the board.
+
+## Firmware updates over Bluetooth
+
+Settings > About > **Update firmware** (or the dashboard's banner). The T-Deck only for now: the
+SF32 needs one USB update first to make room for it (docs/TODO.md).
+
+- **From the latest release** (Vesper's GitHub releases: the package for the board's build), or
+  **from a file** on the phone (a `.vup`). Installed only when you tap Install in the
+  confirmation, which says the version, and warns if it's older than the board's.
+- The app checks the file is for this board; the board checks everything that matters before it
+  installs: that it's for this board and build, signed with Vesper's release key, undamaged (its
+  SHA-256), and not a debug build. Then it backs up to its microSD card (if one is in) and
+  restarts. If the new firmware fails in its first minute, the board goes back to the one before
+  by itself.
+- About 2.6 MB, a few minutes; keep the phone near the board and the app open. A dropped link
+  carries on where it stopped when you tap Install again.
+- The board's update service and the package format: `src/tdeck/TDeckUpdate.h`,
+  `src/vesper/UpdatePackage.h`; packages are made and signed with `tools/vup.py`
+  (docs/DEVELOPMENT.md).
 
 ## How it talks to the board
 
@@ -19,7 +54,7 @@ firmware hands to Vesper (`src/companion_ui/ui_vesper_cli.inc`):
 
 | Command | Reply |
 |---|---|
-| `vesper info` | `api=1 ver=<Vesper version> board=<board> n=<settings>` |
+| `vesper info` | `api=1 ver=<Vesper version> board=<board> n=<settings>`, plus ` ota=<build>` on a board that takes firmware updates over Bluetooth (`pm` or `arduino`: the app offers only its own build's) |
 | `vesper key <i>` | `<i>\|<key>\|<group>\|<label>\|<type>\|<value>\|<count>` (`<i>\|<key>\|-`: not on this board) |
 | `vesper opt <i> <from>` | `<from>\|<name>;<name>;...` as many as fit (ask again from the next) |
 | `vesper get <key>` | `<value>` |
@@ -41,9 +76,14 @@ The same commands work on the USB console (e.g. `vesper key 0`).
 Flutter 3.50 or later. Android, from Linux:
 
     flutter build apk --debug      # build/app/outputs/flutter-apk/app-debug.apk
+    flutter build apk --release --split-per-abi --target-platform android-arm64
     flutter install                # to a phone on USB (developer options, USB debugging on)
+
+(The release build is still signed with Flutter's debug key: fine for your own phone, not for
+publishing. An APK signed with another key can't update it in place.)
 
 iPhone: the same code, built on a Mac with Xcode (`flutter build ios`) and an Apple
 developer account to install it.
 
-`flutter test` runs the protocol against a fake board.
+`flutter test` runs the protocol against a fake board, the chats, the map's maths (line of sight,
+the compass, 3D) and the update packages.

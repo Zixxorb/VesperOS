@@ -376,8 +376,8 @@ Saved in `/sf32_ui` on the board.
 ## The Vesper app
 
 An Android app for Vesper boards, used next to the official MeshCore app (one app connected to
-the board at a time). Its source is in [`app/`](app) (Flutter); it isn't in a release yet, so
-build it with `flutter build apk`.
+the board at a time). Its source is in [`app/`](app) (Flutter). It isn't published yet (that's
+planned), so for now build it yourself: [app/README.md](app/README.md).
 
 | Part | What it does |
 |---|---|
