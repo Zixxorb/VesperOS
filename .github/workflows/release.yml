@@ -44,7 +44,7 @@ jobs:
       - name: Build the T-Deck
         env:
           RELEASE: 1
-          VESPER_UPDATE_KEY: ${{ secrets.VESPER_UPDATE_KEY }}  # (signs the Bluetooth update: tools/vup.py)
+          VESPER_UPDATE_KEY: ${{ secrets.RELEASE_SECRET_KEY }}  # (the repo secret RELEASE_SECRET_KEY: signs the Bluetooth update, tools/vup.py)
         run: ci/build-tdeck.sh
 
       - name: Checksums

@@ -111,7 +111,7 @@ echo "dist/$name.zip"
 package tdeck_companion tdeck
 
 # the Bluetooth update package (the Vesper app sends it: tools/vup.py), signed with the release key
-# (the VESPER_UPDATE_KEY secret). A release without it fails (RELEASE=1: release.yml): an unsigned
+# (VESPER_UPDATE_KEY: release.yml's RELEASE_SECRET_KEY secret). A release without it fails (RELEASE=1: release.yml): an unsigned
 # one would be refused by every board. Other builds skip it when the secret isn't there.
 if grep -q vesper_ble_services src/tdeck/TDeckUpdate.cpp 2>/dev/null; then
   if [ -n "${VESPER_UPDATE_KEY:-}" ]; then

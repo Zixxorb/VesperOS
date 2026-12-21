@@ -337,7 +337,8 @@ clock moves each minute.
   first minute rolls back by itself (as Wi-Fi updates do).
 - **The signing key**: made once with `tools/vup.py keygen`; the private half is
   `~/.config/vesper/update-signing.key` on the maintainer's PC (never in the repo) and the
-  `VESPER_UPDATE_KEY` secret on GitHub (the release workflow signs with it and fails without it).
+  `RELEASE_SECRET_KEY` secret on GitHub (the release workflow hands it to the build as
+  `VESPER_UPDATE_KEY`, signs with it, and fails without it).
   Losing it means every board needs one USB update to take a new key: keep a backup.
 - **Signing by hand**: `tools/vup.py pack` refuses what `tdeck/flash.sh` and `tdeck-pm/flash.sh`
   refuse (no LittleFS storage, debug tools, no freeze detector or another partition table for

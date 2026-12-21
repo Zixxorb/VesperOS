@@ -241,9 +241,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   link carried on, a refused package (another build), the rollback (a signed build that crashes),
   and the first connect after the firmware that adds the service (Android's kept list of the
   board's services: the app reads it again if the update service is missing).
-- **The GitHub secret** (the user): `VESPER_UPDATE_KEY` = the contents of
-  `~/.config/vesper/update-signing.key`, under the repo's Settings > Secrets and variables >
-  Actions. Until it's there a release fails at the T-Deck step (on purpose).
+- **The GitHub secret**: added by the user 2026-12-21 as `RELEASE_SECRET_KEY` (release.yml passes it
+  to the build as `VESPER_UPDATE_KEY`). Proven only when the first release with it runs.
 - **CI building tdeck-pm** (the battery-saving build) and its signed package: until then a pm
   board finds no update in a release and takes packages signed on this PC. Goes with the v1.6.0
   release route choice.
