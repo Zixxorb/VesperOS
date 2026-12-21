@@ -69,7 +69,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | **Extras** | Flashlight (white/red), share contact QR, auto adverts, mesh time, rotation |
 | **PC link** | MeshCore app protocol over the USB cable too: PC tools and a raw-packet **observer** |
 | **Themes** | Normal or frosted Glass style, 10 colours (including ChattaMesh) plus Rainbow, night mode, always-on display, status icons |
-| **T-Deck** | Messages on the keyboard (channels and DMs, delivery shown, history kept), GPS page, coverage log and live position in adverts (Plus), clock and time zone from Wi-Fi, remote access and updates over Wi-Fi (with rollback), fast phone sync |
+| **T-Deck** | Messages on the keyboard (channels and DMs, delivery shown, history kept), GPS page, coverage log and live position in adverts (Plus), clock and time zone from Wi-Fi, remote access and updates over Wi-Fi, firmware updates from the Vesper app over Bluetooth (signed releases; both with rollback), fast phone sync |
 
 ## Boards
 
@@ -169,7 +169,8 @@ Download `tdeck.zip` from the [Releases](../../releases) page and **read `FLASHI
 inside first** (also [here](docs/FLASHING-TDECK.md)): a first install (`tdeck-full.bin` at 0x0,
 after erasing) or an update (`tdeck-update.bin` at 0xE000, your node and pairing kept), from
 Chrome or Edge with Espressif's web flasher (nothing to install) or with esptool. Already running
-Vesper: updates can go over Wi-Fi too.
+Vesper: updates can go over Wi-Fi too, or (from 1.6.0) over Bluetooth from the Vesper app
+(Settings > About > Update firmware).
 
 ### T-Display-SF32
 

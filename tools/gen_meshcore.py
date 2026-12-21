@@ -180,6 +180,15 @@ def generate_ble(src_file, out_dir, tx_task=False):
               '    while (k > 0 && (dev_name[k] & 0xC0) == 0x80) k--;\n'
               '    dev_name[k] = 0;\n'
               '  }\n', "SerialBLEInterface.cpp name cap")
+    # the Vesper app's firmware update over Bluetooth (src/tdeck/TDeckUpdate.cpp): its own service on
+    # the server MeshCore makes (one server only: createServer makes a new one each call)
+    t = _once(t, '  pServer->getAdvertising()->addServiceUUID(SERVICE_UUID);\n}',
+              '  pServer->getAdvertising()->addServiceUUID(SERVICE_UUID);\n'
+              '  vesper_ble_services(pServer);  // (Vesper: the firmware update service, TDeckUpdate.cpp)\n}',
+              "SerialBLEInterface.cpp update service")
+    t = _once(t, '#include "SerialBLEInterface.h"',
+              '#include "SerialBLEInterface.h"\nvoid vesper_ble_services(BLEServer* server);  // (Vesper: TDeckUpdate.cpp)',
+              "SerialBLEInterface.cpp update service declared")
     if not tx_task:  # (the sender task: the debug build only until it's passed the phone test)
         t = _once(t, '#include "SerialBLEInterface.h"', '#include <helpers/esp32/SerialBLEInterface.h>', "SerialBLEInterface.cpp include")
         t = _once(t, "#define  BLE_WRITE_MIN_INTERVAL   60",

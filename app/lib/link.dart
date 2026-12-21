@@ -218,6 +218,10 @@ class VesperLink {
     _open = true;
   }
 
+  // MeshCore's notifications asked for again (after Android's list of the board's services was read
+  // afresh: update.dart, the first update after a firmware that added its service)
+  Future<void> resubscribe() => UniversalBle.subscribeNotifications(deviceId, nusService, nusTx);
+
   // The same board again after the link dropped (session.dart's reconnecting): the old
   // subscriptions go, then open() as at first. Everything listening to this link (pushes,
   // onDisconnected) carries on. Throws if the board can't be reached.

@@ -123,6 +123,13 @@ void main() {
     expect(s[1].valueLabel, '2 of 16');
   });
 
+  test('info: a board that takes Bluetooth updates says its build (ota=)', () async {
+    final v = Vesper(_OtaBoard());
+    final i = await v.info();
+    expect([i.version, i.board, i.count, i.ota], ['1.6.0', 'T-Deck', 3, 'pm']);
+    expect((await Vesper(FakeBoard()).info()).ota, isNull);
+  });
+
   test('an old board without the commands says so', () async {
     final v = Vesper(_OldBoard());
     expect(v.info(), throwsA(isA<NoVesperException>()));
@@ -135,7 +142,8 @@ void main() {
     await s.load();
     expect([s.plain, s.error, s.info], [true, null, null]);
     expect(s.settings, isEmpty);
-    expect(s.groups, meshGroups);
+    expect(s.groups, [...meshGroups, 'About']); // (About: the firmware, Update firmware)
+    expect(s.takesUpdates, false);
     s.dispose();
   });
 }
@@ -166,6 +174,12 @@ class _OldBoard extends VesperLink {
   _OldBoard() : super('old');
   @override
   Future<String> cli(String command) async => 'Unknown command';
+}
+
+class _OtaBoard extends VesperLink {
+  _OtaBoard() : super('ota');
+  @override
+  Future<String> cli(String command) async => 'api=1 ver=1.6.0 board=T-Deck n=3 ota=pm';
 }
 
 // a board with a text setting, a list, and a setting of a kind this app doesn't know

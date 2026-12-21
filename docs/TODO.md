@@ -235,6 +235,23 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **SF32: flash** with everything since 0e33e0b (menus after Back, mentions, the circle emoji,
   the contact-save timing).
 
+## Firmware updates over Bluetooth (2026-12-21: the T-Deck's built)
+
+- **First test on the T-Deck** (the user's phone): an update from a file signed here, a dropped
+  link carried on, a refused package (another build), the rollback (a signed build that crashes),
+  and the first connect after the firmware that adds the service (Android's kept list of the
+  board's services: the app reads it again if the update service is missing).
+- **The GitHub secret** (the user): `VESPER_UPDATE_KEY` = the contents of
+  `~/.config/vesper/update-signing.key`, under the repo's Settings > Secrets and variables >
+  Actions. Until it's there a release fails at the T-Deck step (on purpose).
+- **CI building tdeck-pm** (the battery-saving build) and its signed package: until then a pm
+  board finds no update in a release and takes packages signed on this PC. Goes with the v1.6.0
+  release route choice.
+- **SF32**: SiFli's DFU (example/ble/peripheral_with_ota, middleware/dfu_v2): a partition table
+  with DFU_FLASH_CODE (~384 KB) and a download region, and bootloader changes, all by USB once
+  (when its USB-C works again). Then the same package format and the app's same screen.
+- **T1000-E** (plain MeshCore now): Nordic's own DFU, when Vesper runs on it. Ask before flashing.
+
 ## SF32
 
 - **Re-check its settings** (flashed 2026-11-30 with everything to date, CR 8 set): the V28 to V29

@@ -8,6 +8,7 @@ import '../notifications.dart';
 import '../session.dart';
 import '../vesper.dart';
 import 'radio_screen.dart';
+import 'update_screen.dart';
 import 'link_banner.dart';
 
 IconData groupIcon(String g) {
@@ -34,6 +35,8 @@ IconData groupIcon(String g) {
       return Icons.auto_awesome_outlined;
     case 'System':
       return Icons.settings_outlined;
+    case 'About':
+      return Icons.info_outline;
   }
   return Icons.tune;
 }
@@ -85,6 +88,7 @@ class SettingsScreen extends StatelessWidget {
     'Radio': ['Radio', 'Send advert'],
     'Connections': ['Position'],
     'Messages': ['Adding contacts', 'Notifications'],
+    'About': ['Firmware', 'Update firmware'],
   };
 
   // a label without its explanation in brackets ("Region (empty: none)": "Region")
@@ -224,6 +228,30 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
             title: const Text('Share position in adverts'),
             value: me.advertLocPolicy != 0,
             onChanged: !on ? null : (v) => run('Share position', () => _s.setOther(sharePosition: v)),
+          ),
+        ];
+      case 'About':
+        final i = _s.info;
+        final d = _s.device;
+        return [
+          ListTile(
+            leading: const Icon(Icons.memory),
+            title: const Text('Firmware'),
+            subtitle: Text(i != null
+                ? ['Vesper ${i.version}', i.board, if (d != null && d.firmwareVersion.isNotEmpty) 'MeshCore ${d.firmwareVersion}']
+                    .join(' · ')
+                : 'MeshCore${d != null && d.firmwareVersion.isNotEmpty ? ' ${d.firmwareVersion}' : ''}'),
+          ),
+          ListTile(
+            leading: Icon(_s.updateAvailable ? Icons.system_update : Icons.system_update_alt),
+            title: const Text('Update firmware'),
+            subtitle: Text(_s.updateAvailable
+                ? 'Update available: Vesper ${_s.release!.version}'
+                : _s.takesUpdates
+                    ? 'Over Bluetooth, from the latest release or a file'
+                    : 'Not on this board yet'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UpdateScreen(session: _s))),
           ),
         ];
       case 'Messages':

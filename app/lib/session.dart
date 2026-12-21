@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chats.dart';
 import 'remote.dart';
+import 'update.dart';
 import 'link.dart';
 import 'vesper.dart';
 
@@ -16,7 +17,7 @@ import 'vesper.dart';
 // same ones, so a setting is where it is on the board. A group the board adds later goes at the end.
 const settingsGroups = [
   'Radio', 'Connections', 'Messages', 'Sound', 'Display', 'Clock', 'Modes', 'Battery', 'Safety',
-  'Extras', 'System',
+  'Extras', 'System', 'About',
 ];
 
 // The groups that hold MeshCore's own settings (the radio, position, adding contacts)
@@ -132,6 +133,7 @@ class BoardSession extends ChangeNotifier {
         await chats.start(self!, device);
       } catch (_) {}
       final i = info = await _readInfo();
+      unawaited(checkRelease());
       try {
         battery = await link.battery();
       } catch (_) {}
@@ -160,6 +162,7 @@ class BoardSession extends ChangeNotifier {
     final out = <String>[];
     final have = {for (final s in settings ?? <Setting>[]) s.group};
     if (self != null) have.addAll(meshGroups); // (MeshCore's own rows: settings_screen.dart)
+    if (self != null) have.add('About'); // (the firmware and its updates: settings_screen.dart)
     for (final g in settingsGroups) {
       if (have.contains(g)) out.add(g);
     }
@@ -210,6 +213,7 @@ class BoardSession extends ChangeNotifier {
         throw VesperException('This board\'s Vesper is newer than this app: update the app.');
       }
       info = i;
+      unawaited(checkRelease());
       try {
         battery = await link.battery();
       } catch (_) {}
@@ -228,6 +232,34 @@ class BoardSession extends ChangeNotifier {
     }
     await link.setFast(false);
     notifyListeners();
+  }
+
+  // ---- Firmware updates (update.dart): the latest release, checked once a day after connecting ----
+
+  ReleaseOffer? release; // the latest release's package for this board's build (null: none, or not checked)
+  String? releaseError; // the check failed (offline)
+  bool updateBannerClosed = false; // "Later" on the dashboard's banner (until the app's restarted)
+  bool updating = false; // an update being sent (update_screen.dart)
+
+  // A newer Vesper for this board in the latest release
+  bool get updateAvailable {
+    final r = release, i = info;
+    return r != null && i != null && compareVersions(r.version, i.version) > 0;
+  }
+
+  // Board takes Bluetooth updates (its build says ota=)
+  bool get takesUpdates => info?.ota != null && updateBoardId(info!.board) != null;
+
+  Future<void> checkRelease({bool force = false}) async {
+    final i = info;
+    if (i == null || !takesUpdates) return;
+    try {
+      release = await latestRelease(i, force: force);
+      releaseError = null;
+    } catch (e) {
+      releaseError = '$e';
+    }
+    if (!_disposed) notifyListeners();
   }
 
   // Vesper's info, or null for a board running MeshCore without Vesper ([plain]).

@@ -15,6 +15,9 @@
 // Restoring is a PC job (copy the files back with the PC tools).
 
 #include "SF32SDCard.h"
+#ifdef VESPER_TDECK
+#include "TDeckUpdate.h"  // (an update's backup: ui_update.inc)
+#endif
 #include <rthw.h>  // (rt_hw_interrupt_disable; the T-Deck: its shim)
 
 #define SD_DIR          "/vesper"
@@ -411,7 +414,7 @@ void UITask::sdLoop() {
   bool screen_on = _display && _display->isOn();
   if (screen_on) screen_off_at = 0;
   else if (!screen_off_at) screen_off_at = now | 1;
-  if (s_sd_backup.on) { if (!screen_on && now - screen_off_at >= 3000) sdBackupStep(); }
+  if (s_sd_backup.on) { if ((!screen_on && now - screen_off_at >= 3000) || tdeckUpdateState() == TDU_INSTALLED) sdBackupStep(); }  // (an update's backup: finished before its restart, ui_update.inc)
 #else
   if (s_sd_backup.on) sdBackupStep();
 #endif

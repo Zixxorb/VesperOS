@@ -353,6 +353,7 @@ private:
   vesper::UsageMeter _usage;  // battery use per part (ui_usage.inc)
   void usageLoop();
   void sdLoop();     // microSD: logs, daily backup (ui_sdcard.inc)
+  void updateLoop();  // a firmware update from the Vesper app over Bluetooth (ui_update.inc; the T-Deck: SF32 not yet)
   void buildSdMenu(MenuScreen& m);
   // About > Storage, About > Device (ui_storage.inc, both boards)
   void buildStorageMenu(MenuScreen& m);

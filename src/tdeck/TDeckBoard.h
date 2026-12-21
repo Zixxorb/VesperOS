@@ -42,7 +42,7 @@ public:
   bool cpuLow() const { return _cpu_low; }
   uint32_t cpuMHz() const { return getCpuFrequencyMhz(); }
   int chipTempC();
-  enum AwakeReason : uint8_t { AWAKE_BOOT = 1, AWAKE_SCREEN = 2, AWAKE_AUDIO = 4, AWAKE_USER = 8, AWAKE_USB = 16 };
+  enum AwakeReason : uint8_t { AWAKE_BOOT = 1, AWAKE_SCREEN = 2, AWAKE_AUDIO = 4, AWAKE_USER = 8, AWAKE_USB = 16, AWAKE_UPDATE = 32 };
   void holdAwake(uint8_t reason, bool hold) { _awake = hold ? (_awake | reason) : (_awake & ~reason); }
   uint8_t awakeMask() const { return _awake; }  // (the freeze note)
   bool railUsb() const { return _rail_usb; }    // the last USB reading, without reading again

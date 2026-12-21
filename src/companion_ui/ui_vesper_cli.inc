@@ -300,7 +300,16 @@ void UITask::vsChanged() {  // after a change from the app
 
 bool UITask::vesperCommand(const char* cmd, char* reply) {
   UICliHost host(*this);
-  return vesper::vesperCommand(host, cmd, reply, VESPER_VERSION, UI_BOARD);
+  bool r = vesper::vesperCommand(host, cmd, reply, VESPER_VERSION, UI_BOARD);
+#ifdef VESPER_TDECK
+  // "info": the firmware update over Bluetooth too (TDeckUpdate.cpp): ota=<this build> (the app
+  // offers only updates of the same build; boards without it don't say ota=)
+  if (r && strcmp(cmd, "info") == 0) {
+    size_t n = strlen(reply);
+    snprintf(reply + n, VS_REPLY_MAX - n, " ota=%s", tdeckUpdateVariant());
+  }
+#endif
+  return r;
 }
 
 // The board's CLI hook: "vesper ..." here, anything else on to the hook that was there before

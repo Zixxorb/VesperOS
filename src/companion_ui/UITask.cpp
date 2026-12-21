@@ -452,6 +452,7 @@ static uint32_t findsToday() {
 #include "ui_qr.inc"  // share contact as a QR code
 #include "ui_scan.inc"  // band scan (Radio page)
 #include "ui_sdcard.inc"  // microSD card: logs, daily backups (Settings > SD card)
+#include "ui_update.inc"  // T-Deck: a firmware update from the Vesper app over Bluetooth (TDeckUpdate.cpp)
 #include "ui_messages.inc"  // T-Deck: messaging on the keyboard (conversations, sending)
 #include "ui_gps.inc"  // T-Deck Plus: the GPS's page and menu
 #include "ui_storage.inc"  // About > Storage, About > Device (both boards)
@@ -896,6 +897,7 @@ void UITask::loop() {
   STALL_T("tidy", tidyLoop());          // T-Deck: old contact files removed, screen off (ui_tidy.inc)
   gpsLoop();           // T-Deck Plus: the GPS asleep in low power mode (ui_gps.inc)
   storageLoop();       // T-Deck: About > Storage's numbers, as they come in (ui_storage.inc)
+  updateLoop();        // T-Deck: a firmware update over Bluetooth: awake, backup, restart (ui_update.inc)
 #endif
 #ifdef TDECK_WATCH
   g_where = "event";
@@ -1054,6 +1056,9 @@ void UITask::loop() {
     bool screen_on = _display != NULL && _display->isOn();
     sound.powerSave(!screen_on);
     bool idle = !screen_on && !sound.running();
+#ifdef VESPER_TDECK
+    if (tdeckUpdateState() != TDU_IDLE) idle = false;  // (a firmware update coming in: full speed, no light sleep)
+#endif
     if (!idle) _cpu_idle_since = 0;
     else if (!_cpu_idle_since) _cpu_idle_since = millis() | 1;
 #ifdef SF32_CPU_TOGGLE_TEST

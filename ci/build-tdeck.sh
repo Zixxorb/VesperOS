@@ -109,6 +109,24 @@ echo "dist/$name.zip"
 }
 
 package tdeck_companion tdeck
+
+# the Bluetooth update package (the Vesper app sends it: tools/vup.py), signed with the release key
+# (the VESPER_UPDATE_KEY secret). A release without it fails (RELEASE=1: release.yml): an unsigned
+# one would be refused by every board. Other builds skip it when the secret isn't there.
+if grep -q vesper_ble_services src/tdeck/TDeckUpdate.cpp 2>/dev/null; then
+  if [ -n "${VESPER_UPDATE_KEY:-}" ]; then
+    v=$(sed -n 's/^#define VESPER_VERSION "\(.*\)"/\1/p' src/platform/variant.h)
+    VUP_NM="$core/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-nm" \
+      uv run --quiet --with cryptography python3 -I tools/vup.py pack --board tdeck --kind companion --variant arduino \
+      --elf tdeck/.pio/build/tdeck_companion/firmware.elf tdeck/.pio/build/tdeck_companion/firmware.bin \
+      "dist/vesper-tdeck-companion-arduino-$v.vup"
+  elif [ "${RELEASE:-}" = 1 ]; then
+    echo "no VESPER_UPDATE_KEY secret: a release needs its signed Bluetooth update" >&2
+    exit 1
+  else
+    echo "(no VESPER_UPDATE_KEY: no Bluetooth update package)"
+  fi
+fi
 # (refresh-release.yml runs this script over an older tag's code: before 1.5.0 there were no servers)
 if grep -q '^\[env:tdeck_repeater\]' tdeck/platformio.ini; then package tdeck_repeater tdeck-repeater; fi
 if grep -q '^\[env:tdeck_room_server\]' tdeck/platformio.ini; then package tdeck_room_server tdeck-room_server; fi

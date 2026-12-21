@@ -185,6 +185,8 @@ int main() {
   RUN(mentions_plain);
   RUN(text_utf8_trim);
   RUN(text_cuts_in_use);
+  RUN(update_header);
+  RUN(update_transfer);
   RUN(phone_frames_format);
   RUN(waits_received_and_shift);
   RUN(waits_dm_send);

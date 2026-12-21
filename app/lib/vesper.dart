@@ -54,7 +54,8 @@ class VesperInfo {
   final String version;
   final String board;
   final int count;
-  VesperInfo(this.api, this.version, this.board, this.count);
+  final String? ota; // the board's build, when it takes firmware updates over Bluetooth (update.dart)
+  VesperInfo(this.api, this.version, this.board, this.count, {this.ota});
 }
 
 class VesperException implements Exception {
@@ -97,7 +98,8 @@ class Vesper {
       if (eq > 0) kv[part.substring(0, eq)] = part.substring(eq + 1);
     }
     return VesperInfo(int.tryParse(kv['api'] ?? '') ?? 0, kv['ver'] ?? '?', kv['board'] ?? '?',
-        int.tryParse(kv['n'] ?? '') ?? 0);
+        int.tryParse(kv['n'] ?? '') ?? 0,
+        ota: kv['ota']);
   }
 
   // All the board's settings, in its order; [progress] gets (done, total).

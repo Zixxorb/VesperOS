@@ -15,6 +15,7 @@ import 'contacts_screen.dart';
 import 'map_screen.dart';
 import 'conversation_screen.dart';
 import 'settings_screen.dart';
+import 'update_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final VesperLink link;
@@ -104,7 +105,26 @@ class _HomeScreenState extends State<HomeScreen> {
                 else if (_s.lost)
                   _banner(context, 'Disconnected from ${_s.name}.', 'Try again', _s.reconnect)
                 else if (_s.error != null)
-                  _banner(context, _s.error!, 'Try again', _s.load),
+                  _banner(context, _s.error!, 'Try again', _s.load)
+                else if (_s.updateAvailable && !_s.updateBannerClosed)
+                  // a newer Vesper in the latest release: offered, never installed without a tap
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: MaterialBanner(
+                      leading: const Icon(Icons.system_update),
+                      content: Text('Vesper ${_s.release!.version} is available for this board.'),
+                      actions: [
+                        TextButton(
+                          onPressed: () {
+                            _s.updateBannerClosed = true;
+                            setState(() {});
+                          },
+                          child: const Text('Later'),
+                        ),
+                        TextButton(onPressed: () => _open(UpdateScreen(session: _s)), child: const Text('See update')),
+                      ],
+                    ),
+                  ),
                 _StatusCard(session: _s),
                 const SizedBox(height: 16),
                 GridView.count(

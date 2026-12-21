@@ -327,6 +327,32 @@ clock moves each minute.
   stock serial interface is always "connected", which would hide the BLE PIN); console logs
   are paused while connected, and it disconnects when USB power goes away.
 
+## Firmware updates over Bluetooth (the Vesper app; the T-Deck first)
+
+- **The package** (`.vup`, `tools/vup.py`): a 184-byte header (board, kind, build, version, size,
+  the image's SHA-256, the key's id) signed with Ed25519, then the firmware image
+  (`src/vesper/UpdatePackage.h` has the layout). The board checks what it's for, the signature
+  (MeshCore's own ed25519 code, against `src/vesper/UpdateKey.h`), the image's hash as it comes in,
+  and that it isn't a debug build, before the boot slot changes. A firmware that crashes in its
+  first minute rolls back by itself (as Wi-Fi updates do).
+- **The signing key**: made once with `tools/vup.py keygen`; the private half is
+  `~/.config/vesper/update-signing.key` on the maintainer's PC (never in the repo) and the
+  `VESPER_UPDATE_KEY` secret on GitHub (the release workflow signs with it and fails without it).
+  Losing it means every board needs one USB update to take a new key: keep a backup.
+- **Signing by hand**: `tools/vup.py pack` refuses what `tdeck/flash.sh` and `tdeck-pm/flash.sh`
+  refuse (no LittleFS storage, debug tools, no freeze detector or another partition table for
+  the battery-saving build) and a firmware without the update itself. `tools/vup.py show FILE`
+  checks one.
+- **The service** (`src/tdeck/TDeckUpdate.cpp`): its own GATT service beside MeshCore's on the
+  same server and pairing (writes need the bonded, encrypted link), added at MeshCore's Bluetooth
+  start-up (`tools/gen_meshcore.py`). Pieces carry their offsets; the board acks every 4 KB and
+  asks again for a missing piece; a dropped link carries on where it stopped. While one comes in
+  the board stays awake; once checked it finishes a microSD backup (a card in) and restarts.
+- **The SF32**: not yet. SiFli's Bluetooth update needs a new partition table, an updater region
+  and bootloader changes, which have to go on by USB first (docs/TODO.md).
+- **The build**: packages say which build they are (`pm`: tdeck-pm, `arduino`: tdeck/) and a board
+  only takes its own (`vesper info` says `ota=<build>`). CI builds and signs the `arduino` one.
+
 ## Radio
 
 LilyGo C RadioLib quirks worked around in SF32SX1262Radio.cpp:
