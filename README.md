@@ -33,7 +33,9 @@ the start screen and in About), separate from the MeshCore version it runs.
 
 The SF32 companion is a **handheld node**, not a messenger: the phone does the messaging, the
 device shows what's happening on the mesh, tests links, finds repeaters and keeps time. The
-T-Deck does all that too and, with its keyboard, messages on its own.
+T-Deck does all that too and, with its keyboard, messages on its own. The **Vesper app**
+(Android) goes with them: chats, contacts, a map with line of sight, the board's settings and
+firmware updates over Bluetooth.
 
 Vesper is free and open source. If it's useful to you, you can support its development on
 [Ko-fi](https://ko-fi.com/zixxorb).
@@ -51,6 +53,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | [Flashing without building](#flashing-without-building) | [Status and to-do](#status-and-to-do) |
 | [Building from source](#building-from-source) | [Development](#development) |
 | [Using the companion](#using-the-companion) | [License and credits](#license-and-credits) |
+| [The Vesper app](#the-vesper-app) | |
 
 </div>
 
@@ -69,6 +72,7 @@ Vesper is free and open source. If it's useful to you, you can support its devel
 | **Extras** | Flashlight (white/red), share contact QR, auto adverts, mesh time, rotation |
 | **PC link** | MeshCore app protocol over the USB cable too: PC tools and a raw-packet **observer** |
 | **Themes** | Normal or frosted Glass style, 10 colours (including ChattaMesh) plus Rainbow, night mode, always-on display, status icons |
+| **Vesper app** | Android: chats, contacts (repeater and room logins), a map with line of sight and 3D terrain, the board's settings, firmware updates over Bluetooth (T-Deck) |
 | **T-Deck** | Messages on the keyboard (channels and DMs, delivery shown, history kept), GPS page, coverage log and live position in adverts (Plus), clock and time zone from Wi-Fi, remote access and updates over Wi-Fi, firmware updates from the Vesper app over Bluetooth (signed releases; both with rollback), fast phone sync |
 
 ## Boards
@@ -148,7 +152,7 @@ messages, GPS, Wi-Fi, storage, power) are in **[tdeck/README.md](tdeck/README.md
 
 | Firmware | Use it for |
 |---|---|
-| **Companion** (both boards) | Your own node: pairs with the MeshCore phone app over Bluetooth, full touch UI |
+| **Companion** (both boards) | Your own node: pairs with the MeshCore phone app or the [Vesper app](#the-vesper-app) over Bluetooth, full touch UI |
 | **Repeater** (both boards) | Extending the mesh. Configure with [config.meshcore.io](https://config.meshcore.io) |
 | **Room server** (both boards) | A shared message board on the mesh |
 
@@ -293,7 +297,7 @@ your finger and glide after a flick.
 ### Pages
 
 <details>
-<summary><b>All 14 pages</b></summary>
+<summary><b>All 13 pages</b> (the T-Deck adds Messages, and GPS on the Plus)</summary>
 
 | Page | Shows |
 |---|---|
@@ -343,7 +347,7 @@ settings are switches: tap the row to flip it (a row that opens more settings sh
 |  | **PC link** | The app protocol over the USB cable as well, for PC tools (off by default) |
 | **Messages** | **Alerts** | Which new messages chime and wake it: all / direct / off |
 |  | **Muted** | Mute single channels (no sound, wake or unread) |
-|  | **Spam filter** | Blocked senders, words, repeats, the hidden list |
+|  | **Spam filter** | Blocked senders, words, repeats, the hidden list. An SOS, and anything in an emergency channel or the SOS channel, always gets through |
 | **Sound** | **Sound** | Volume, **Theme** (Classic / Soft / Retro / Nature: all the sounds together), **Direct** and **Channel** message chimes (the theme's, or one of 10), **Events** (advert sent, phone connected or gone, charger in or out, low battery, bot replied, a Starlit visit; quiet in do not disturb), taps (click / pop / tick / thump / bubble / chirp / type / the theme's) |
 | **Display** | **Display** | Brightness, timeout, always-on (SF32), tap to wake, rotation (SF32: Normal / Auto / Right / Flipped / Left) |
 |  | **Theme** | Style (Normal / Glass), Color (each style keeps its own), Tilt light for Glass (SF32: a glint of light on the glass that follows how you tilt the board; uses the motion sensor only while the screen is on, off in low power mode) |
@@ -368,6 +372,31 @@ A page's swipe-up menu has that page's actions, and a "... menu" row for its set
 Saved in `/sf32_ui` on the board.
 
 </details>
+
+## The Vesper app
+
+An Android app for Vesper boards, used next to the official MeshCore app (one app connected to
+the board at a time). Its source is in [`app/`](app) (Flutter); it isn't in a release yet, so
+build it with `flutter build apk`.
+
+| Part | What it does |
+|---|---|
+| **Chats** | Channels and direct messages in two tabs, newest first, with unread counts and the phone's notifications. Hold a chat to mark it read; hold a message for its details; one that failed offers **Send again**. Only the Send button sends |
+| **Contacts** | People, Repeaters, Rooms and **Heard** (nodes heard but not saved, with Add), with search. A contact's page: route, favourite, share, reset route, remove. Log in to a repeater (status, telemetry, neighbours, commands) or a room |
+| **Map** | The nodes that share a position, on a topographic, satellite or street map, and you. **Line of sight** to a node or any spot (hold the map): the ground between, the signal's zone at your radio's frequency, antenna heights. A **3D** view with real terrain, an eye-level view and a compass. **Offline areas** for places without signal. Nothing on the map is sent on the mesh |
+| **Settings** | The board's own Settings groups, changed on the board as you tap, typing included (the node's name, the region, the spam filter's lists: the SF32 has no keyboard). **About > Update firmware** |
+
+- **Firmware updates over Bluetooth** (T-Deck): Settings > About > Update firmware, or the
+  dashboard's "Update available" banner. From the latest release (checked at most once a day;
+  nothing about you or the board is sent) or a file on the phone, installed only when you tap
+  Install. The board checks that it's for this board and build, signed with Vesper's release
+  key, undamaged and not a debug build; it backs up to its microSD card (if one is in), restarts,
+  and goes back to the firmware before by itself if the new one fails in its first minute. A
+  dropped link carries on where it stopped. The SF32 needs one USB update first, so not yet.
+- It stays connected in the background (a silent notification), reconnects by itself for up to
+  5 minutes when the link drops, and sets the board's clock to the phone's.
+- Boards running plain MeshCore (a T1000-E, say) work too: chats, contacts, the map and
+  MeshCore's own settings.
 
 ## Features in detail
 
@@ -428,8 +457,9 @@ sender and the start of the text. Tap the envelope on the clock to read; swipe l
 next, right to go back. Messages count as read once the phone app downloads them, or when
 viewed on the device. **Do not disturb** (Settings > Modes > Night) keeps them silent and dark.
 
-The ~120 most used emoji show in colour (the rest as a small block); curly quotes, dashes
-and accented letters show as their plain versions.
+632 emoji show in colour, country flags included (one that isn't built in shows its letters,
+"IS"; other emoji show as a small block); curly quotes, dashes and accented letters show as
+their plain versions.
 
 **Muted channels** (Settings > Messages > Muted): a muted channel's messages make no sound,
 don't light the screen and aren't kept as unread on the device; the phone still gets them.
@@ -694,7 +724,8 @@ Off by default; hold the Bot page's icon to turn it on. It auto-replies to messa
 page's menu > Bot menu): **Auto-reply**, **To DMs**, and **Channels** (off / DM / post in
 the channel), and its limits: by default each sender gets it at most once a day (**Repeat**),
 at most one reply a minute (**Gap**) and 20 a day in all (**Daily max**); never to
-auto-replies.
+auto-replies, and never in an emergency: not to an SOS or anything that says "emergency", and
+not in a channel named for emergencies or the one Settings > Safety > SOS to sends to.
 
 Your phone app won't show the bot's replies: MeshCore only gives the app messages from other
 nodes. To show they got out, the board listens for a repeater passing each channel reply on:
@@ -821,10 +852,13 @@ src/main.cpp      runs MeshCore's setup()/loop() as the RT-Thread main thread
 src/platform/     board support: battery, radio, display, touch, BLE, USB, RTC, motion, sound
 src/arduino/      a minimal Arduino layer for MeshCore
 src/companion_ui/ the companion's screen UI (MeshCore's ui-new plus ui_*.inc)
+src/vesper/       Vesper's logic apart from the screens (messages, bot, spam filter, Starlits, updates...): plain C++, every board
 src/tdeck/        the LilyGo T-Deck port (PlatformIO: tdeck/, see tdeck/README.md)
 tdeck-pm/         the T-Deck with ESP-IDF from source, for light sleep (experimental)
 lib/              vendored libraries; MeshCore is fetched by setup.sh (its files used as they are: tools/gen_meshcore.py)
-tools/            flashing helper, screenshots, remote touch, battery counters, font/emoji/logo generators
+tools/            flashing helper, screenshots, remote touch, battery counters, font/emoji/logo generators, vup.py (update packages)
+tests/            host/: src/vesper's tests on a PC (run on every push); fuzz/: fuzzing it (by hand)
+app/              the Vesper app (Flutter)
 flasher/          stand-alone flasher for users (no SDK needed)
 ci/               build-all.sh: the clean build GitHub Actions runs on code pushes
 sdk-patches/      fixes the LilyGo SDK needs (applied by setup.sh)
