@@ -1239,7 +1239,10 @@ void UITask::loop() {
   #else
   if (ev == BUTTON_EVENT_CLICK) {
   #ifdef VESPER_TDECK
-    c = checkDisplayOn(KEY_NEXT);  // (the trackball's press)
+    c = checkDisplayOn(KEY_NEXT);  // (the trackball's press: the next page)
+    // but on the Messages page all the conversations, as its "press: all" says (2026-12-21: it only
+    // turned the page; rolling still does that)
+    if (c && curr == home && ((HomeScreen*)home)->currentPage() == HomeScreen::messagesPage()) c = KEY_ENTER;
   #else
     // SF32: any button = the clock, from anywhere (Wear OS's crown); but on the SOS screen a press
     // still cancels the countdown (or leaves it, sending), as it always did

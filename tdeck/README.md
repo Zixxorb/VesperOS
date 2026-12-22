@@ -40,7 +40,7 @@ through `remote.py`); `flash.sh` refuses a normal build that contains the debug 
 ## Messages (a page, after Status)
 
 Messaging without the phone, on the keyboard. The **Messages** page shows the four latest
-conversations (unread counts in colour); tap one to open it, press the trackball for all of them.
+conversations (unread counts in colour); tap one to open it; press the trackball, or tap the "+N more" line, for all of them.
 Swipe up there for **New message** (a channel, a favourite (*) or a recently heard contact) and
 **All conversations**. (Hidden in Settings > Display > Pages, it's still in every page's swipe-up menu.) In a conversation the keys type straight into the line at the bottom, **Enter** sends,
 **Backspace** deletes (on an empty line: back to the list), the trackball scrolls back through

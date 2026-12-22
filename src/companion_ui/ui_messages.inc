@@ -514,7 +514,13 @@ int UITask::renderMsgPage(DisplayDriver& display) {
 
 bool UITask::msgPageTap(int x, int y) {
   int row = (y - 27) / 24;
-  if (y < 27 || row >= _page_convs) return false;
+  if (y < 27) return false;
+  if (row >= _page_convs) {  // under the rows: the "+N more" line (if there is one): all of them
+    int all[CONV_MAX];
+    if (msg_store.newest(all, CONV_MAX) <= _page_convs) return false;
+    openMessages();
+    return true;
+  }
   openConversation(_page_conv[row], true);
   return true;
 }
