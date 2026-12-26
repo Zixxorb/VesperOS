@@ -183,6 +183,7 @@ def ota(sess, binpath):
         sess.send(img[off:off + 4096])
         print(f"\r{off * 100 // len(img)}%", end="", flush=True)
     print("\r100%")
+    sess.s.settimeout(90)  # (through a relay some of it is still on its way: 10 s could miss the answer)
     print(sess.text())
 
 

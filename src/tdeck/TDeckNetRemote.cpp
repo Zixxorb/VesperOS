@@ -56,6 +56,7 @@ namespace tdeck_remote {
 
 #define IDLE_OFF_MS   (60UL * 60 * 1000)  // unused this long: off
 #define AUTH_MS       5000UL              // a new connection proves the key this soon
+#define OTA_STALL_MS  60000UL             // an update with nothing coming in this long: given up
 #define MAX_FAILS     5
 #define FRAME_MAX     4096
 #define KEY_CHARS     "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  // (no 0/O, 1/I/L)
@@ -79,7 +80,7 @@ static size_t s_rx_n = 0;
 static uint32_t s_touch_q[32];
 static uint8_t s_touch_head = 0, s_touch_n = 0;
 // a firmware update in progress
-static struct { bool on; uint32_t left, size; uint8_t sha[32]; SHA256 hash; char tail[32]; bool debug; } s_ota;
+static struct { bool on; unsigned long at; uint32_t left, size; uint8_t sha[32]; SHA256 hash; char tail[32]; bool debug; } s_ota;
 
 bool on() { return s_on; }
 bool clientConnected() { return s_on && s_authed && s_client.connected(); }
@@ -101,6 +102,12 @@ static void dropClient() {
   s_client.stop();
   s_authed = false;
   s_rx_n = 0;
+}
+
+// A client that has gone leaves its session (an update half in: the next client's commands would be
+// taken for its image). WiFiClient's bool is connected(), so "is there one" can't be asked of it.
+static void dropGone() {
+  if (s_authed || s_ota.on || s_rx_n) dropClient();
 }
 
 void setOn(bool on) {
@@ -222,6 +229,7 @@ bool safePath(const char* in, char* out, size_t n) {
 // ---- a firmware update ----
 static void otaData(const uint8_t* d, size_t n) {
   ALIVE();
+  s_ota.at = millis();
   if (n > s_ota.left) n = s_ota.left;
   if (Update.write((uint8_t*)d, n) != n) { Update.abort(); s_ota.on = false; sendText("ERR write"); return; }
   s_ota.hash.update(d, n);
@@ -337,6 +345,7 @@ static void command(const char* in) {
     if (!size || !hex || !hexBytes(hex + 1, s_ota.sha, 32)) { sendText("ERR ota SIZE SHA256"); return; }
     if (!Update.begin(size, U_FLASH)) { sendText("ERR no room"); return; }
     s_ota.on = true;
+    s_ota.at = millis();
     s_ota.left = s_ota.size = size;
     s_ota.hash.reset();
     s_ota.tail[0] = 0;
@@ -450,7 +459,7 @@ void loop() {
     s_touch_n--;
   }
   if (!tdeck_wifi::connected()) {
-    if (s_client) dropClient();
+    dropGone();
     if (s_listening) { s_server.end(); s_listening = false; }
     return;
   }
@@ -462,7 +471,7 @@ void loop() {
   }
   CRUMB("remote: connected?");
   if (!s_client || !s_client.connected()) {
-    if (s_client) dropClient();
+    dropGone();
     CRUMB("remote: available");
     WiFiClient c = s_server.available();
     if (!c) return;
@@ -488,6 +497,11 @@ void loop() {
 #else
     (void)hw;
 #endif
+    return;
+  }
+  if (s_ota.on && now - s_ota.at > OTA_STALL_MS) {  // (the other end gone without a word)
+    board.logEvent("Firmware update over Wi-Fi: stopped, nothing came in");
+    dropClient();
     return;
   }
   CRUMB("remote: auth wait");

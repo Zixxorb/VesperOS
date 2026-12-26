@@ -83,6 +83,12 @@ static void otaConfirmLoop(TDeckBoard& b) {  // after the trial: an update on tr
 RTC_DATA_ATTR static bool s_off_empty = false;  // powered off on an empty battery (kept while off)
 extern "C" void sf32_before_poweroff(int reason);  // the companion UI (ui_power.inc)
 
+#if defined(VESPER_PM) && defined(TDECK_WATCH)
+static void rtc_wdt_stop();  // (the freeze detector's timer, below)
+#else
+static void rtc_wdt_stop() {}
+#endif
+
 // Woken from "off" by the trackball: on only if it's held down a second (a knock in a pocket
 // goes back to sleep at once)
 static void checkPowerOnHold() {
@@ -96,6 +102,7 @@ static void checkPowerOnHold() {
       rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);
       rtc_gpio_pullup_en((gpio_num_t)PIN_USER_BTN);
       esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_USER_BTN, 0);
+      rtc_wdt_stop();
       esp_deep_sleep_start();
     }
   }
@@ -355,7 +362,8 @@ void TDeckBoard::checkBattery(bool at_start) {
   if (isExternalPowered() || mv == 0 || mv >= limit) { _low_batt_count = 0; return; }
   // a normal start: the first 45 s sag (Wi-Fi joining; 2026-12-10 ~110 mV): not counted, so a
   // ~40 % cell can't be taken for empty (after an empty power-off or a power dip: counted at once)
-  if (!after_empty && esp_reset_reason() != ESP_RST_BROWNOUT && millis() < 45000UL) { _low_batt_count = 0; return; }
+  // (under 3.2 V no sag explains it: empty)
+  if (!after_empty && esp_reset_reason() != ESP_RST_BROWNOUT && millis() < 45000UL && mv >= 3200) { _low_batt_count = 0; return; }
   if (at_start && esp_reset_reason() == ESP_RST_BROWNOUT) _low_batt_count = LOW_BATT_CHECKS;  // (it just browned out)
   else if (++_low_batt_count < LOW_BATT_CHECKS) return;
   char extra[24];
@@ -439,6 +447,9 @@ void TDeckBoard::powerOff() {
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   rtc_gpio_pullup_en((gpio_num_t)PIN_USER_BTN);  // the trackball click: pressed = low
   esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_USER_BTN, 0);
+  // the freeze detector's timer counts asleep too: left on, it started the board again 32 s after
+  // every power-off (2026-12-25: an empty one about 115 times in 3 h, down to 2.5 V)
+  rtc_wdt_stop();
   esp_deep_sleep_start();
 }
 
@@ -718,6 +729,10 @@ static void rtc_wdt_start() {
   rwdt_ll_set_pause_in_sleep_en(&RTCCNTL, false);  // (counting in light sleep too)
   wdt_hal_enable(&w);
   wdt_hal_write_protect_enable(&w);
+}
+static void rtc_wdt_stop() {  // (a power-off: nothing to watch)
+  wdt_hal_context_t w = {}; w.inst = WDT_RWDT; w.rwdt_dev = &RTCCNTL;
+  wdt_hal_deinit(&w);
 }
 static void rtc_wdt_feed_now() {
   wdt_hal_context_t w = {}; w.inst = WDT_RWDT; w.rwdt_dev = &RTCCNTL;
