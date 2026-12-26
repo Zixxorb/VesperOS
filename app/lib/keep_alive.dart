@@ -13,7 +13,9 @@ import 'dart:async';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
+import 'package:universal_ble/universal_ble.dart';
 
 import 'notifications.dart';
 import 'notify_rules.dart';
@@ -169,6 +171,53 @@ class BoardKeepAlive {
   Future<void> _stopService() async {
     if (!_running) return;
     _running = false;
+    try {
+      await FlutterForegroundTask.stopService();
+    } catch (_) {}
+  }
+}
+
+// The same service while a T-Deck is being read or updated over Wi-Fi (wifi_screen.dart), and the
+// screen kept on: with it off the phone may sleep and the transfer stop. With a board connected
+// over Bluetooth its service is already running: left alone, both ways.
+class WifiKeepAlive {
+  static bool busy = false; // (home_screen.dart: a tapped notification waits)
+  static bool _mine = false;
+  static const _system = MethodChannel('vesper/system');
+
+  static Future<void> start() async {
+    busy = true;
+    if (!BoardKeepAlive._android) return;
+    try {
+      await _system.invokeMethod<void>('keepScreenOn', true);
+    } catch (_) {}
+    try {
+      if (await FlutterForegroundTask.isRunningService) return;
+      // (Android 14+ refuses this kind of service without the Bluetooth permission, and may close the
+      // app over it: then only the screen is kept on)
+      if (!await UniversalBle.hasPermissions()) return;
+      BoardKeepAlive._init();
+      final r = await FlutterForegroundTask.startService(
+        serviceId: notifyKeepAliveId,
+        serviceTypes: [ForegroundServiceTypes.connectedDevice],
+        notificationTitle: 'Connected to a T-Deck over Wi-Fi',
+        notificationText: 'Keep the hotspot on and the app open',
+        notificationIcon: BoardKeepAlive._icon,
+      );
+      _mine = r is ServiceRequestSuccess;
+    } catch (_) {
+      // (refused: it still works while on screen)
+    }
+  }
+
+  static Future<void> stop() async {
+    busy = false;
+    if (!BoardKeepAlive._android) return;
+    try {
+      await _system.invokeMethod<void>('keepScreenOn', false);
+    } catch (_) {}
+    if (!_mine) return;
+    _mine = false;
     try {
       await FlutterForegroundTask.stopService();
     } catch (_) {}

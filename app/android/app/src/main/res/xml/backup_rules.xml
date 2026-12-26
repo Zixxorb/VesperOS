@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: back up everything but the remembered node passwords (they stay on this phone) -->
+<!-- Android 11 and older: back up everything but the remembered node passwords and what was read
+     from a T-Deck over Wi-Fi (its backups hold channel keys): they stay on this phone -->
 <full-backup-content>
     <exclude domain="file" path="node_passwords.json" />
     <exclude domain="file" path="node_passwords.json.tmp" />
     <!-- saved map areas: big, and downloaded again easily -->
     <exclude domain="file" path="map_offline/" />
+    <exclude domain="file" path="tdeck_backups/" />
+    <exclude domain="file" path="tdeck_logs/" />
 </full-backup-content>

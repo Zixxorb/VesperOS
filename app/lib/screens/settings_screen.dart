@@ -9,6 +9,7 @@ import '../session.dart';
 import '../vesper.dart';
 import 'radio_screen.dart';
 import 'update_screen.dart';
+import 'wifi_screen.dart';
 import 'link_banner.dart';
 
 IconData groupIcon(String g) {
@@ -253,6 +254,14 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UpdateScreen(session: _s))),
           ),
+          if (i?.board == 'T-Deck')
+            ListTile(
+              leading: const Icon(Icons.wifi),
+              title: const Text('T-Deck over Wi-Fi'),
+              subtitle: const Text('Read its logs, or update it from a file'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WifiScreen())),
+            ),
         ];
       case 'Messages':
         return [

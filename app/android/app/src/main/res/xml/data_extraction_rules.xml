@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: cloud backup and device-to-device transfer skip the remembered node passwords -->
+<!-- Android 12+: cloud backup and device-to-device transfer skip the remembered node passwords
+     and what was read from a T-Deck over Wi-Fi (its backups hold channel keys) -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="node_passwords.json" />
         <exclude domain="file" path="node_passwords.json.tmp" />
         <exclude domain="file" path="map_offline/" />
+        <exclude domain="file" path="tdeck_backups/" />
+        <exclude domain="file" path="tdeck_logs/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="node_passwords.json" />
         <exclude domain="file" path="node_passwords.json.tmp" />
         <exclude domain="file" path="map_offline/" />
+        <exclude domain="file" path="tdeck_backups/" />
+        <exclude domain="file" path="tdeck_logs/" />
     </device-transfer>
 </data-extraction-rules>

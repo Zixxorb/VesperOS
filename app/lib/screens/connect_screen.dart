@@ -11,6 +11,7 @@ import 'package:universal_ble/universal_ble.dart';
 import '../link.dart';
 import '../notifications.dart';
 import 'home_screen.dart';
+import 'wifi_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({super.key});
@@ -43,16 +44,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
     _lastId = p.getString(_kId);
     _lastName = p.getString(_kName);
     if (mounted) setState(() {});
-    if (_lastId != null && (p.getBool(_kAuto) ?? false)) {
+    if (_lastId != null && (p.getBool(_kAuto) ?? false) && !_wifiOpen) {
       try {
         await UniversalBle.requestPermissions();
         await Notifications.instance.askPermission();
-        if (await UniversalBle.getBluetoothAvailabilityState() != AvailabilityState.poweredOff) {
+        if (await UniversalBle.getBluetoothAvailabilityState() != AvailabilityState.poweredOff && !_wifiOpen) {
           if (await _connectTo(_lastId!, _lastName ?? 'Board', auto: true)) return;
         }
       } catch (_) {}
     }
-    if (mounted) await _scan();
+    if (mounted && !_wifiOpen) await _scan();
   }
 
   static Future<void> _remember(String id, String name, bool auto) async {
@@ -162,6 +163,29 @@ class _ConnectScreenState extends State<ConnectScreen> {
     await _link?.close();
   }
 
+  // A T-Deck over Wi-Fi: no Bluetooth needed. A board being connected is given up first (it would
+  // open its dashboard on top), without changing that it's tried again the next time the app opens.
+  bool _wifiOpen = false;
+
+  Future<void> _openWifi() async {
+    if (_wifiOpen) return;
+    _wifiOpen = true;
+    try {
+      if (_connecting != null) {
+        _cancelled = true;
+        await _link?.close();
+        for (var i = 0; i < 100 && mounted && _connecting != null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      await _stop();
+      if (!mounted || _connecting != null || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WifiScreen()));
+    } finally {
+      _wifiOpen = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final devices = _found.values.toList()
@@ -205,6 +229,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   : const Icon(Icons.chevron_right),
               onTap: _connecting == null ? () => _connectTo(_lastId!, _lastName ?? 'Board') : null,
             ),
+          ListTile(
+            leading: const Icon(Icons.wifi),
+            title: const Text('T-Deck over Wi-Fi'),
+            subtitle: const Text('Read its logs or update it, without Bluetooth'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openWifi,
+          ),
           if (_scanning) const LinearProgressIndicator(),
           Expanded(
             child: devices.isEmpty

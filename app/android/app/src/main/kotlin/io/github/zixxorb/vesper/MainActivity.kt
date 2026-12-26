@@ -11,6 +11,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -27,6 +28,10 @@ class MainActivity : FlutterActivity() {
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(i)
+                result.success(true)
+            } else if (call.method == "keepScreenOn") {  // (a T-Deck updating over Wi-Fi: keep_alive.dart)
+                val f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                if (call.arguments == true) window.addFlags(f) else window.clearFlags(f)
                 result.success(true)
             } else {
                 result.notImplemented()

@@ -62,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onTap(String payload) {
     final chats = _s.chats;
     if (!mounted || !chats.ready || chats.openId == payload) return;
+    if (WifiKeepAlive.busy) return; // (a T-Deck being updated over Wi-Fi: that screen stays)
     final conv = chats.store!.conversations[payload];
     if (payload != tapChats && conv == null) return;
     final here = ModalRoute.of(context);
