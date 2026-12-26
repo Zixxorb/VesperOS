@@ -3,8 +3,14 @@
 
 // ---- SF32: menus ----
 
-enum MenuAction : uint8_t {
-  ACT_CLOSE, ACT_SCREEN_OFF, ACT_REBOOT, ACT_POWER_OFF, ACT_SETTINGS,
+// What a row does (MenuScreen's rows, UITask::menuAction). 16 bits since 2026-12-26: one byte was
+// full, and lists shared codes. Every function that takes one takes a MenuAct, never a number: a
+// uint8_t or an int doesn't turn back into one without a cast (ActRows::row is the only one). The
+// real codes start at 0x100, so a code cut to 8 bits is none of them (Power off, Reboot and SOS are
+// in here).
+enum MenuAct : uint16_t {
+  ACT_NONE = 0,  // no row (and no second tap waited for: _confirm_act)
+  ACT_CLOSE = 0x100, ACT_SCREEN_OFF, ACT_REBOOT, ACT_POWER_OFF, ACT_SETTINGS,
   ACT_READ_MSGS, ACT_GOTO_TZ, ACT_PAGE_PRIMARY, ACT_BT_FORGET, ACT_DISC_NAMES,
   ACT_MSG_CLEAR, ACT_ADVERT,
   ACT_SET_BRIGHTNESS, ACT_SET_TIMEOUT, ACT_SET_RESUME, ACT_SET_CLOCK, ACT_SET_TZ, ACT_SET_BT,
@@ -17,18 +23,40 @@ enum MenuAction : uint8_t {
   ACT_EV_FREQ, ACT_EV_JOURNAL, ACT_EV_SEASONS, ACT_EV_FREE,
   ACT_NODES_CHECK, ACT_BOT_LIMITS,
   ACT_SPAM_MENU, ACT_SPAM_HIDE, ACT_FACE_MOTION, ACT_BT_NAME, ACT_FACE_PICK, ACT_SETTINGS_ROW,
-  ACT_NODE_NAME, ACT_DEVICE_MENU, ACT_CREDITS, ACT_WALL_MENU, ACT_WALL_ON, ACT_WALL_MATCH,  // (151: the last before ACT_CHAN_MUTE, 152. The spam menus' own rows: ui_spam_menu.inc)
-  ACT_CHAN_MUTE = 152,    // + row: Settings > Messages > Muted (UITask::_mute_rows: the channel)
-  ACT_ORDER_ROW = 176,    // + row: Settings > Pages > Order
-  ACT_PAGE_TOGGLE = 200,  // + page index: Settings > Pages
-  ACT_WIFI_SAVED = 220,   // + saved network: Settings > Wi-Fi > Networks (T-Deck)
-  ACT_WIFI_FOUND = 226,   // + scan row: Settings > Wi-Fi > Add network (T-Deck)
-  ACT_REGION_USE = 242,   // + known region: Settings > Radio > Region (ui_regions.inc, REGION_MAX 12)
+  ACT_NODE_NAME, ACT_DEVICE_MENU, ACT_CREDITS, ACT_WALL_MENU, ACT_WALL_ON, ACT_WALL_MATCH,
+  ACT_SPAM_TOGGLE, ACT_SPAM_REPEATS, ACT_SPAM_BLOCKS, ACT_SPAM_WORDS, ACT_SPAM_HIDDEN, ACT_SPAM_ADD_NAME, ACT_SPAM_ADD_WORD,  // the spam menus' own rows (ui_spam_menu.inc)
+  ACT_END  // keep as last: the lists' rows (below) come after it
 };
 
-static_assert(ACT_WALL_MATCH < ACT_CHAN_MUTE && ACT_CREDITS < ACT_CHAN_MUTE && ACT_BOT_LIMITS < ACT_CHAN_MUTE && ACT_NODES_CHECK < ACT_CHAN_MUTE && ACT_EV_FREE < ACT_CHAN_MUTE && ACT_EV_JOURNAL < ACT_CHAN_MUTE && ACT_REGION_FORGET < ACT_CHAN_MUTE && ACT_WIFI_FOUND + 16 <= ACT_REGION_USE && ACT_REGION_USE + 12 <= 256, "menu action ranges overlap");
-static_assert(ACT_STORAGE_CLEAN < ACT_CHAN_MUTE && ACT_CHAN_MUTE + 24 <= ACT_ORDER_ROW && ACT_ORDER_ROW + 24 <= ACT_PAGE_TOGGLE && ACT_PAGE_TOGGLE + 20 <= ACT_WIFI_SAVED && ACT_WIFI_SAVED + 6 <= ACT_WIFI_FOUND && ACT_WIFI_FOUND + 16 <= 256, "menu action ranges overlap");
+// A list's rows: a code per row, from `first`, room for `room` of them. Each list has its own range.
+struct ActRows {
+  uint16_t first, room;
+  constexpr bool has(MenuAct a) const { return a >= first && a < first + room; }
+  constexpr int index(MenuAct a) const { return a - first; }  // (has(a) first)
+  constexpr MenuAct row(int i) const { return i >= 0 && i < room ? (MenuAct)(first + i) : ACT_NONE; }  // (past its room: a row that does nothing)
+};
+constexpr ActRows ROWS_MUTED{1000, 24};       // Settings > Messages > Muted (UITask::_mute_rows: the channel)
+constexpr ActRows ROWS_ORDER{1100, 32};       // Settings > Pages > Order: by position, from the page after the clock
+constexpr ActRows ROWS_PAGES{1200, 32};       // Settings > Pages: by page index
+constexpr ActRows ROWS_WIFI_SAVED{1300, 8};   // Settings > Wi-Fi > Networks (T-Deck)
+constexpr ActRows ROWS_WIFI_FOUND{1400, 16};  // Settings > Wi-Fi > Add network: the scan's rows (T-Deck)
+constexpr ActRows ROWS_REGIONS{1500, 16};     // Settings > Radio > Region: the known ones (ui_regions.inc)
+constexpr ActRows ROWS_SPAM_NAMES{1600, 24};  // Settings > Spam filter > Blocked (ui_spam_menu.inc)
+constexpr ActRows ROWS_SPAM_WORDS{1700, 24};  // Settings > Spam filter > Words
+// (a new list: added here too. That each list fits its room is checked where its size is known.)
+constexpr ActRows ALL_ROWS[] = {ROWS_MUTED, ROWS_ORDER, ROWS_PAGES, ROWS_WIFI_SAVED, ROWS_WIFI_FOUND, ROWS_REGIONS, ROWS_SPAM_NAMES, ROWS_SPAM_WORDS};
+constexpr bool actRowsApart() {  // in order, none over the next, all after the single codes
+  int from = ACT_END;
+  for (const ActRows& r : ALL_ROWS) {
+    if (r.first < from || r.first + r.room > 0xFFFF) return false;
+    from = r.first + r.room;
+  }
+  return true;
+}
+static_assert(actRowsApart(), "menu action ranges overlap");
+static_assert(ACT_CLOSE > 0xFF, "a menu action cut to 8 bits must not be another one");
 #define WIFI_FOUND_ROWS 16
+static_assert(WIFI_FOUND_ROWS <= ROWS_WIFI_FOUND.room, "more Wi-Fi rows than codes");
 
 #define NUM_CLOCK_FACES 9  // (new ones at the end: the saved face is the index)
 // Settings > Display > Wallpaper > Picture, by stored value (glass_bg; 3 was "None": the switch now)
@@ -71,9 +99,11 @@ public:
   struct Item {
     char label[28];
     char value[16];
-    uint8_t action;
-    uint8_t sw;  // a switch instead of a value: 0 none, 1 off, 2 on (addSwitch)
+    MenuAct action;
+    uint16_t sw;  // a switch instead of a value: 0 none, 1 off, 2 on (addSwitch). (16 bits: no padding, the rows are compared with memcmp)
   };
+  static const int MAX_ITEMS = 24;  // Settings has 20 with Close; 24 rows (576 px) fit the 2600-row layer
+  static_assert(sizeof(Item) == sizeof(Item::label) + sizeof(Item::value) + sizeof(MenuAct) + sizeof(uint16_t), "padding in a menu row (memcmp)");
 
   MenuScreen(UITask* task) : _task(task) {}
 
@@ -86,7 +116,7 @@ public:
   }
   // keep the scroll position when the same menu is rebuilt (a setting changed)
   void resetScroll() { _ds = DragScroll(); }
-  void add(const char* label, uint8_t action, const char* value = "") {
+  void add(const char* label, MenuAct action, const char* value = "") {
     if (_n >= MAX_ITEMS) return;
     strncpy(_items[_n].label, label, sizeof(_items[_n].label) - 1);
     _items[_n].label[sizeof(_items[_n].label) - 1] = 0;
@@ -98,7 +128,7 @@ public:
   }
   // an on / off row whose tap flips it: drawn as a switch (as Wear OS's), not "On" / "Off".
   // (A row that opens a submenu keeps its "On" / "Off" as text: a switch means a tap flips it.)
-  void addSwitch(const char* label, uint8_t action, bool on) {
+  void addSwitch(const char* label, MenuAct action, bool on) {
     add(label, action);
     if (_n > 0 && _items[_n - 1].action == action) _items[_n - 1].sw = on ? 2 : 1;
   }
@@ -118,7 +148,7 @@ public:
   // where it was, so following it made the rows jump under the finger (the Wi-Fi menu rebuilds
   // itself every 30 s while remote access is on: a tap landed on the row below).
   void keepScrollOnce() { _keep_scroll = true; }
-  uint8_t items_action(int i) const { return _items[i].action; }
+  MenuAct items_action(int i) const { return _items[i].action; }
   int selected() const { return _sel; }
   const char* title() const { return _title; }
 
@@ -395,7 +425,6 @@ private:
   }
 
 private:
-  static const int MAX_ITEMS = 24;  // Settings has 20 with Close; 24 rows (576 px) fit the 2600-row layer
   UITask* _task;
   bool _keep_scroll = false;
   char _title[16] = "";

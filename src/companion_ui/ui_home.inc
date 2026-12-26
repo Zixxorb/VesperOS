@@ -4,11 +4,13 @@
 
 // SF32: the order the pages come in (Settings > Pages > Order), kept in /sf32_order. The clock
 // is always first. Pages by their HomePage index; a page this build has that the file doesn't
-// (a new one) goes at the end, in its usual place among the rest.
+// (a new one) goes at the end, in its usual place among the rest. Room for UI_PAGES_MAX pages
+// (24 until 2026-12-26: the file is 8 bytes longer, the rest of it the same, so either firmware
+// reads the other's while there are no more than 24).
 #define PAGE_ORDER_FILE  "/sf32_order"
 #define PAGE_ORDER_MAGIC 0x4F504653  // "SFPO"
 struct PageOrder {
-  uint8_t o[24];
+  uint8_t o[UI_PAGES_MAX];
   int n = 0;
   int built_for = -1;  // the page count it was built for (n is less when pages are retired)
   uint32_t retired = 0;  // pages no longer in the rotation (bit per HomePage: their menus moved to Settings)
@@ -19,16 +21,16 @@ struct PageOrder {
   void ensure(int count) {
     if (built_for == count) return;  // (once: it reads a file)
     built_for = count;
-    struct { uint32_t magic; uint8_t n; uint8_t o[24]; } f = {};
+    struct { uint32_t magic; uint8_t n; uint8_t o[UI_PAGES_MAX]; } f = {};
     File file = InternalFS.open(PAGE_ORDER_FILE, "r");
-    bool ok = file && file.read((uint8_t*)&f, sizeof(f)) > 5 && f.magic == PAGE_ORDER_MAGIC && f.n <= 24;
-    bool have[24] = {};
+    bool ok = file && file.read((uint8_t*)&f, sizeof(f)) > 5 && f.magic == PAGE_ORDER_MAGIC && f.n <= UI_PAGES_MAX;
+    bool have[UI_PAGES_MAX] = {};
     n = 0;
     o[n++] = 0;  // the clock
     have[0] = true;
     for (int p = 0; p < count; p++) if (retired & (1u << p)) have[p] = true;  // (never listed)
     if (ok) for (int i = 0; i < f.n; i++) if (f.o[i] < count && !have[f.o[i]]) { have[f.o[i]] = true; o[n++] = f.o[i]; }
-    for (int p = 0; p < count && n < 24; p++) if (!have[p]) o[n++] = p;
+    for (int p = 0; p < count && n < UI_PAGES_MAX; p++) if (!have[p]) o[n++] = p;
 #ifdef VESPER_TDECK
     auto place = [&](int page, int after) {  // a page the saved order doesn't have: just after `after`
       if (page <= 0 || page >= count || after < 0) return;
@@ -45,7 +47,7 @@ struct PageOrder {
 #endif
   }
   void save() {
-    struct { uint32_t magic; uint8_t n; uint8_t o[24]; } f = {};
+    struct { uint32_t magic; uint8_t n; uint8_t o[UI_PAGES_MAX]; } f = {};
     f.magic = PAGE_ORDER_MAGIC;
     f.n = n;
     memcpy(f.o, o, n);
@@ -94,11 +96,13 @@ class HomeScreen : public UIScreen {
 #ifdef VESPER_TDECK
     MESSAGES,  // T-Deck: conversations (ui_messages.inc). Last, so the older pages keep their hide bits
                // and saved places; PageOrder puts it after Status
-    GPS_PAGE,  // T-Deck Plus: the GPS (ui_gps.inc; shown only with one). Index 15: the last bit of
-               // UIPrefs.hidden_pages (uint16_t): a page after it needs that widened (and the SF32's too)
+    GPS_PAGE,  // T-Deck Plus: the GPS (ui_gps.inc; shown only with one)
 #endif
     Count    // keep as last
   };
+  static_assert(HomePage::Count <= UI_PAGES_MAX && UI_PAGES_MAX <= ROWS_PAGES.room && UI_PAGES_MAX <= ROWS_ORDER.room, "more home pages than settings bits or menu codes");
+  // Settings > Pages: Order, the pages but the clock, Back; its Order: the pages, Reset order, Back
+  static_assert(HomePage::Count + 1 <= MenuScreen::MAX_ITEMS, "more home pages than the Pages menus' rows (MenuScreen::MAX_ITEMS)");
 
   UITask* _task;
   mesh::RTCClock* _rtc;
@@ -500,7 +504,7 @@ class HomeScreen : public UIScreen {
 #ifdef VESPER_TDECK
     if (p == HomePage::GPS_PAGE && !sensors.isGPSDetected()) return false;  // (the original T-Deck: none)
 #endif
-    return p == HomePage::CLOCK || !(_task->uiPrefs().hidden_pages & (1u << p));
+    return p == HomePage::CLOCK || !pageHidden(_task->uiPrefs(), p);
   }
   // the next shown page that way, in the chosen order (Settings > Pages > Order). As a Galaxy
   // watch's tiles: no wrapping round (the clock first; the last page ends it). False: none that way.

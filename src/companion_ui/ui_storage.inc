@@ -166,14 +166,14 @@ void UITask::storageLoop() {
   if (curr == menu && _menu_kind == MENU_STORAGE) openMenu(MENU_STORAGE);
 }
 
-bool UITask::storageAction(uint8_t act) {
+bool UITask::storageAction(MenuAct act) {
   switch (act) {
     case ACT_STORAGE_MENU:
       openMenu(MENU_STORAGE);
       return true;
     case ACT_STORAGE_CLEAN:  // a second tap within 3 s: the earlier firmware's files go
       if (_confirm_act == ACT_STORAGE_CLEAN && millis() - _confirm_at < 3000) {
-        _confirm_act = 0;
+        _confirm_act = ACT_NONE;
         int ok = 0, n = 0;
         if (s_stats_busy) { showAlert("Still counting: a moment", 1500); return true; }  // (not while it walks the files)
         for (const char* p : OLD_FILES) { if (fsSize(p) >= 0) { n++; if (fsRemoveTree(p)) ok++; } }
@@ -190,6 +190,7 @@ bool UITask::storageAction(uint8_t act) {
         showAlert("Tap again to remove them", 2500);
       }
       return true;
+    default: break;
   }
   return false;
 }
@@ -208,7 +209,7 @@ void UITask::buildStorageMenu(MenuScreen& m) {
   m.add("Messages", ACT_STORAGE_MENU, v);  // (the history: ui_messages.inc)
   addSdRows(m);
 }
-bool UITask::storageAction(uint8_t act) {
+bool UITask::storageAction(MenuAct act) {
   if (act == ACT_STORAGE_MENU) { openMenu(MENU_STORAGE); return true; }
   return false;
 }

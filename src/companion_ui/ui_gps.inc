@@ -182,7 +182,7 @@ void UITask::buildGpsMenu(MenuScreen& m) {
   m.add("Coverage log", ACT_GPS_COVER, v);  // packets heard where, on the SD card
 }
 
-bool UITask::gpsAction(uint8_t act) {
+bool UITask::gpsAction(MenuAct act) {
   switch (act) {
     case ACT_GPS_MENU:
       openMenu(MENU_GPS);
@@ -209,6 +209,7 @@ bool UITask::gpsAction(uint8_t act) {
       }
       openMenu(MENU_GPS);
       return true;
+    default: break;
   }
   return false;
 }

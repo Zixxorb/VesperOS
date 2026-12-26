@@ -163,7 +163,7 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
   } else if (kind == MENU_WIFI_NETS) {
     m.begin("Networks");
     for (int i = 0; i < tdeck_wifi::count(); i++)
-      m.add(tdeck_wifi::ssid(i), ACT_WIFI_SAVED + i, _wifi_forget == i ? "Forget?" : "");
+      m.add(tdeck_wifi::ssid(i), ROWS_WIFI_SAVED.row(i), _wifi_forget == i ? "Forget?" : "");
     if (tdeck_wifi::count() < tdeck_wifi::MAX_NETS) m.add("Add network", ACT_WIFI_ADD);
     else m.add("Full: forget one", ACT_INFO);
   } else {  // MENU_WIFI_SCAN
@@ -175,7 +175,7 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
       if (n > WIFI_FOUND_ROWS) n = WIFI_FOUND_ROWS;
       for (int i = 0; i < n; i++) {
         sprintf(tmp, "%s%d", tdeck_wifi::scanOpen(i) ? "open " : "", tdeck_wifi::scanRssi(i));
-        m.add(tdeck_wifi::scanSsid(i), ACT_WIFI_FOUND + i, tmp);
+        m.add(tdeck_wifi::scanSsid(i), ROWS_WIFI_FOUND.row(i), tmp);
       }
       if (n == 0) m.add("None found", ACT_WIFI_ADD, "Again");
     }
@@ -185,16 +185,17 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
 }
 
 // a Wi-Fi row; true if handled
-bool UITask::wifiAction(uint8_t act) {
-  if (act >= ACT_WIFI_SAVED && act < ACT_WIFI_SAVED + tdeck_wifi::MAX_NETS) {  // tap: "Forget?", tap again: gone
-    int i = act - ACT_WIFI_SAVED;
+bool UITask::wifiAction(MenuAct act) {
+  static_assert(tdeck_wifi::MAX_NETS <= ROWS_WIFI_SAVED.room, "more saved networks than menu codes");
+  if (ROWS_WIFI_SAVED.has(act)) {  // tap: "Forget?", tap again: gone
+    int i = ROWS_WIFI_SAVED.index(act);
     if (_wifi_forget == i) { tdeck_wifi::forget(i); _wifi_forget = -1; showAlert("Forgotten", 1000); }
     else _wifi_forget = i;
     openMenu(MENU_WIFI_NETS);
     return true;
   }
-  if (act >= ACT_WIFI_FOUND && act < ACT_WIFI_FOUND + WIFI_FOUND_ROWS) {
-    int i = act - ACT_WIFI_FOUND;
+  if (ROWS_WIFI_FOUND.has(act)) {
+    int i = ROWS_WIFI_FOUND.index(act);
     snprintf(_wifi_ssid, sizeof(_wifi_ssid), "%s", tdeck_wifi::scanSsid(i));
     if (tdeck_wifi::scanOpen(i)) {  // no password
       tdeck_wifi::add(_wifi_ssid, "");
@@ -220,6 +221,7 @@ bool UITask::wifiAction(uint8_t act) {
     case ACT_WIFI_NETS: _wifi_forget = -1; openMenu(MENU_WIFI_NETS); return true;
     case ACT_WIFI_ADD: tdeck_wifi::startScan(); openMenu(MENU_WIFI_SCAN); return true;
     case ACT_WIFI_OTHER: openText(TEXT_WIFI_SSID, "Network", "its name (as written)", 32); return true;
+    default: break;
   }
   return false;
 }

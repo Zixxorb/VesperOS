@@ -59,6 +59,8 @@ struct DiscoveredNode {
 // the UI settings (/sf32_ui): src/vesper/UiPrefs
 using vesper::SF32UIPrefs;
 
+enum MenuAct : uint16_t;  // what a menu row does (ui_menu.inc)
+
 class UITask : public AbstractUITask {
   DisplayDriver* _display;
   SensorManager* _sensors;
@@ -177,7 +179,7 @@ class UITask : public AbstractUITask {
   bool _was_face_down = false;
   unsigned long _seen_auto_off = 0, _last_activity = 0;
   unsigned long _user_at = 0;
-  uint8_t _confirm_act = 0;  // SF32: a row that needs a second tap (Forget phones, Reset Starlit)
+  MenuAct _confirm_act = (MenuAct)0;  // SF32: a row that needs a second tap (Forget phones, Reset Starlit)
   unsigned long _confirm_at = 0;  // SF32: the last touch, button press or lift (not a message waking it)
 
   // Bot (ui_bot.inc): replies are queued from the receive callbacks and sent from loop()
@@ -225,7 +227,7 @@ public:
                   MENU_ABOUT, MENU_DEVICE, MENU_WALLPAPER };  // System > About: name, device, storage, credits
   void openMenu(MenuKind kind);
   void closeMenu();
-  void menuAction(uint8_t action);
+  void menuAction(MenuAct action);
   const SF32UIPrefs& uiPrefs() const { return _ui_prefs; }
   // Low power mode (ui_power.inc): what the settings come to while it's on. The saved settings
   // are never changed, so turning it off puts everything back.
@@ -358,11 +360,11 @@ private:
   // About > Storage, About > Device (ui_storage.inc, both boards)
   void buildStorageMenu(MenuScreen& m);
   void buildDeviceMenu(MenuScreen& m);
-  bool storageAction(uint8_t act);
+  bool storageAction(MenuAct act);
 public:
   void buildBtMenu(MenuScreen& m);  // Settings > Bluetooth, and the Bluetooth page's swipe-up
 private:
-  bool sdAction(uint8_t act);
+  bool sdAction(MenuAct act);
 #ifdef VESPER_TDECK  // Wi-Fi and typing (ui_wifi.inc)
 public:
   void textDone(bool ok);
@@ -373,7 +375,7 @@ private:
   int8_t _wifi_forget = -1;
   void openText(uint8_t purpose, const char* title, const char* prompt, uint8_t max, const char* start = "");
   void buildWifiMenu(MenuScreen& m, int kind);
-  bool wifiAction(uint8_t act);
+  bool wifiAction(MenuAct act);
   void wifiLoop();
   void applyWifiZone();
   void tidyLoop();   // the data partition: old contact files removed (ui_tidy.inc)
@@ -395,7 +397,7 @@ public:
   bool gpsSosLocation(double& lat, double& lon);
   int renderGpsPage(DisplayDriver& display);
   void buildGpsMenu(MenuScreen& m);
-  bool gpsAction(uint8_t act);
+  bool gpsAction(MenuAct act);
 private:
 #endif
   // the message history, both boards (ui_messages.inc): the SF32 shows it, the T-Deck sends too
@@ -412,12 +414,55 @@ public:
   void msgsLoop();
   void msgsMarkAllRead();
   void buildMsgMenu(MenuScreen& m, int kind);
-  bool msgAction(uint8_t act);
+  bool msgAction(MenuAct act);
   void onACKRecv(uint32_t ack_crc) override;
   long msgStoreBytes();      // the message store's size (About > Storage)
   void msgPhoneFrame(const uint8_t* f, size_t len, bool from_phone);  // what the phone sends: kept too
 private:
   void buildUsageMenu(MenuScreen& m);
+  // the menus (ui_navigation.inc): each one's rows, then what the rows do
+  void buildMenu(MenuScreen& m, MenuKind kind, bool same);
+  void buildStarlitMenu(MenuScreen& m);
+  void buildJournalMenu(MenuScreen& m);
+  void buildPowerOffMenu(MenuScreen& m);
+  void buildBotMenu(MenuScreen& m);
+  void buildBotLimitsMenu(MenuScreen& m);
+  void buildSettingsMenu(MenuScreen& m);
+  void buildRadioMenu(MenuScreen& m);
+  void buildConnectionsMenu(MenuScreen& m);
+  void buildAlertsMenu(MenuScreen& m);
+  void buildModesMenu(MenuScreen& m);
+  void buildSafetyMenu(MenuScreen& m);
+  void buildExtrasMenu(MenuScreen& m);
+  void buildSystemMenu(MenuScreen& m);
+  void buildWallpaperMenu(MenuScreen& m);
+  void buildThemeMenu(MenuScreen& m);
+  void buildBatteryMenu(MenuScreen& m);
+  void buildDisplayMenu(MenuScreen& m);
+  void buildPagesMenu(MenuScreen& m);
+  void buildAdvertsMenu(MenuScreen& m);
+  void buildMotionMenu(MenuScreen& m);
+  void buildNightMenu(MenuScreen& m);
+  void buildSoundMenu(MenuScreen& m);
+  void buildPageOrderMenu(MenuScreen& m, bool same);
+  void buildAboutMenu(MenuScreen& m);
+  void buildMuteMenu(MenuScreen& m);
+  void buildFacesMenu(MenuScreen& m);
+  void buildClockMenu(MenuScreen& m);
+  void buildPageMenu(MenuScreen& m);
+  bool menuChild(const UIScreen* s) const;
+  bool listAction(MenuAct action);
+  bool openAction(MenuAct action);
+  bool leaveAction(MenuAct action);
+  bool pageAction(MenuAct action);
+  bool radioAction(MenuAct action);
+  bool connectionAction(MenuAct action);
+  bool soundAction(MenuAct action);
+  bool displayAction(MenuAct action);
+  bool clockAction(MenuAct action);
+  bool modesAction(MenuAct action);
+  bool batteryAction(MenuAct action);
+  bool extrasAction(MenuAct action);
   MenuKind _left_kind = MENU_PAGE;      // the menu a screen (Logs, Color, pickers) was opened from
   int _left_sel = 0;                    //   and its row, to come back to
   int _menu_open_dir = 0;  // SF32Display::Transition the open menu came in with
@@ -446,7 +491,7 @@ public:
   // Settings > Radio > Region (ui_regions.inc): MeshCore's flood scopes
   void buildRegionMenu(MenuScreen& m);
   void buildSpamMenu(MenuScreen& m, uint8_t kind);  // Settings > Spam filter (ui_spam_menu.inc)
-  bool spamAction(uint8_t act);
+  bool spamAction(MenuAct act);
   void spamTyped(uint8_t purpose, const char* s);
   // Typed text, checked and saved the same way from the T-Deck's keyboard and the Vesper app (any
   // board): each returns NULL when done, else why not (ui_vesper_cli.inc)
@@ -456,7 +501,7 @@ public:
   const char* regionSet(const char* s);  // "": none; a name: added to the list and used
   void spamHideSender();
   void openHidden();  // Spam filter > Hidden: the Logs screen, listing what was hidden
-  bool regionAction(uint8_t act);
+  bool regionAction(MenuAct act);
   void regionLoop();
 #ifdef VESPER_TDECK
   void regionTyped(const char* s);

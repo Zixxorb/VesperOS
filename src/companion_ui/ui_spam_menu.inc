@@ -3,79 +3,74 @@
 // handlers use it).
 
 // ---- Settings > Spam filter: the menus ----
-// Inside these menus, rows use codes the other menus' lists use elsewhere (a menu action is one
-// byte and the ranges are full): ACT_ORDER_ROW + SPAMC_* for the fixed rows, ACT_CHAN_MUTE + i
-// for a list's rows. spamAction() runs first, and only while one of these menus is open.
-enum { SPAMC_TOGGLE, SPAMC_REPEATS, SPAMC_BLOCKS, SPAMC_WORDS, SPAMC_HIDDEN, SPAMC_ADD_NAME, SPAMC_ADD_WORD };
-#define SPAMC(x) ((uint8_t)(ACT_ORDER_ROW + (x)))
-
-static bool spamMenuKind(uint8_t k) { return k == UITask::MENU_SPAM || k == UITask::MENU_SPAM_BLOCKS || k == UITask::MENU_SPAM_WORDS; }
+static_assert(SPAM_BLOCKS <= ROWS_SPAM_NAMES.room && SPAM_WORDS <= ROWS_SPAM_WORDS.room, "more spam rules than menu codes");
 
 void UITask::buildSpamMenu(MenuScreen& m, uint8_t kind) {
   char v[16];
   if (kind == MENU_SPAM) {
     m.begin("Spam filter");
-    m.addSwitch("Filter", SPAMC(SPAMC_TOGGLE), spam_filter.on());
-    m.add("Repeats", SPAMC(SPAMC_REPEATS), spam_filter.repeats() ? "Hide" : "Show");  // the same text again on a channel
+    m.addSwitch("Filter", ACT_SPAM_TOGGLE, spam_filter.on());
+    m.add("Repeats", ACT_SPAM_REPEATS, spam_filter.repeats() ? "Hide" : "Show");  // the same text again on a channel
     snprintf(v, sizeof(v), "%d", spam_filter.blockCount());
-    m.add("Blocked", SPAMC(SPAMC_BLOCKS), v);  // senders
+    m.add("Blocked", ACT_SPAM_BLOCKS, v);  // senders
 #ifndef VESPER_TDECK
     if (spam_filter.wordCount())  // (typed on the T-Deck: the SF32 has no keyboard)
 #endif
     {
       snprintf(v, sizeof(v), "%d", spam_filter.wordCount());
-      m.add("Words", SPAMC(SPAMC_WORDS), v);
+      m.add("Words", ACT_SPAM_WORDS, v);
     }
     snprintf(v, sizeof(v), "%lu", (unsigned long)spam_filter.total());
-    m.add("Hidden", SPAMC(SPAMC_HIDDEN), v);  // since start; the last 20 listed
+    m.add("Hidden", ACT_SPAM_HIDDEN, v);  // since start; the last 20 listed
   } else if (kind == MENU_SPAM_BLOCKS) {
     m.begin("Blocked");
 #ifdef VESPER_TDECK
-    if (spam_filter.blockCount() < SPAM_BLOCKS) m.add("Add name", SPAMC(SPAMC_ADD_NAME));  // '*': any characters
+    if (spam_filter.blockCount() < SPAM_BLOCKS) m.add("Add name", ACT_SPAM_ADD_NAME);  // '*': any characters
 #endif
     for (int i = 0; i < spam_filter.blockCount(); i++) {
       const SpamFilter::Block& b = spam_filter.block(i);
-      m.add(b.name[0] ? b.name : "?", ACT_CHAN_MUTE + i, b.is_key ? "key" : "");  // (key: a DM sender, by key)
+      m.add(b.name[0] ? b.name : "?", ROWS_SPAM_NAMES.row(i), b.is_key ? "key" : "");  // (key: a DM sender, by key)
     }
     if (spam_filter.blockCount() == 0) m.add("None yet", ACT_INFO);
   } else {
     m.begin("Words");
 #ifdef VESPER_TDECK
-    if (spam_filter.wordCount() < SPAM_WORDS) m.add("Add word", SPAMC(SPAMC_ADD_WORD));
+    if (spam_filter.wordCount() < SPAM_WORDS) m.add("Add word", ACT_SPAM_ADD_WORD);
 #endif
-    for (int i = 0; i < spam_filter.wordCount(); i++) m.add(spam_filter.word(i), ACT_CHAN_MUTE + i);
+    for (int i = 0; i < spam_filter.wordCount(); i++) m.add(spam_filter.word(i), ROWS_SPAM_WORDS.row(i));
     if (spam_filter.wordCount() == 0) m.add("None yet", ACT_INFO);
   }
   m.add("Back", ACT_MENU_BACK);
 }
 
 // a list row: a second tap within 3 s removes it
-bool UITask::spamAction(uint8_t act) {
-  if (!spamMenuKind(_menu_kind)) return false;
-  if (act >= ACT_CHAN_MUTE && act < ACT_CHAN_MUTE + 24) {
-    int i = act - ACT_CHAN_MUTE;
+bool UITask::spamAction(MenuAct act) {
+  if (ROWS_SPAM_NAMES.has(act) || ROWS_SPAM_WORDS.has(act)) {
+    bool names = ROWS_SPAM_NAMES.has(act);
+    int i = names ? ROWS_SPAM_NAMES.index(act) : ROWS_SPAM_WORDS.index(act);
     if (_confirm_act == act && millis() - _confirm_at < 3000) {
-      _confirm_act = 0;
-      if (_menu_kind == MENU_SPAM_BLOCKS) { spam_filter.unblock(i); showAlert("Unblocked", 1000); }
+      _confirm_act = ACT_NONE;
+      if (names) { spam_filter.unblock(i); showAlert("Unblocked", 1000); }
       else { spam_filter.removeWord(i); showAlert("Removed", 1000); }
     } else {
       _confirm_act = act;
       _confirm_at = millis();
-      showAlert(_menu_kind == MENU_SPAM_BLOCKS ? "Tap again to unblock" : "Tap again to remove", 2500);
+      showAlert(names ? "Tap again to unblock" : "Tap again to remove", 2500);
     }
     openMenu(_menu_kind);
     return true;
   }
   switch (act) {
-    case SPAMC(SPAMC_TOGGLE): spam_filter.setOn(!spam_filter.on()); openMenu(MENU_SPAM); return true;
-    case SPAMC(SPAMC_REPEATS): spam_filter.setRepeats(!spam_filter.repeats()); openMenu(MENU_SPAM); return true;
-    case SPAMC(SPAMC_BLOCKS): openMenu(MENU_SPAM_BLOCKS); return true;
-    case SPAMC(SPAMC_WORDS): openMenu(MENU_SPAM_WORDS); return true;
-    case SPAMC(SPAMC_HIDDEN): openHidden(); return true;
+    case ACT_SPAM_TOGGLE: spam_filter.setOn(!spam_filter.on()); openMenu(MENU_SPAM); return true;
+    case ACT_SPAM_REPEATS: spam_filter.setRepeats(!spam_filter.repeats()); openMenu(MENU_SPAM); return true;
+    case ACT_SPAM_BLOCKS: openMenu(MENU_SPAM_BLOCKS); return true;
+    case ACT_SPAM_WORDS: openMenu(MENU_SPAM_WORDS); return true;
+    case ACT_SPAM_HIDDEN: openHidden(); return true;
 #ifdef VESPER_TDECK
-    case SPAMC(SPAMC_ADD_NAME): openText(TEXT_SPAM_NAME, "Block", "a sender's name (* = anything)", SPAM_LEN - 1); return true;
-    case SPAMC(SPAMC_ADD_WORD): openText(TEXT_SPAM_WORD, "Hide", "a word or phrase", SPAM_LEN - 1); return true;
+    case ACT_SPAM_ADD_NAME: openText(TEXT_SPAM_NAME, "Block", "a sender's name (* = anything)", SPAM_LEN - 1); return true;
+    case ACT_SPAM_ADD_WORD: openText(TEXT_SPAM_WORD, "Hide", "a word or phrase", SPAM_LEN - 1); return true;
 #endif
+    default: break;
   }
   return false;
 }

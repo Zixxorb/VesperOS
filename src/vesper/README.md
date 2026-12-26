@@ -35,7 +35,7 @@ add new files there).
 | `SunMoon` | sunrise, sunset, the moon's place and phase (the board gives the location and the local date) |
 | `Activity` | packets per hour for 24 hours, how busy the channel is (the board gives the radio's totals) |
 | `TodayFinds` | today's finds (the Starlit page's line) and their saved record's format (the board reads and writes the file, and gives the local day) |
-| `UiPrefs` | the UI settings (SF32UIPrefs) and their file's format (/sf32_ui, 60 bytes): every older version (31) read as it was, then each setting checked; the brightness, screen-off and resume choices (the board keeps the file, applies the settings, turns off those it lacks) |
+| `UiPrefs` | the UI settings (SF32UIPrefs) and their file's format (/sf32_ui, 64 bytes; 60 until 2026-12-26, which firmware from before still reads): every older version (31) read as it was, then each setting checked; the brightness, screen-off and resume choices (the board keeps the file, applies the settings, turns off those it lacks) |
 | `Usage` | the battery-use estimate: the counting, the reset after a charge, the list's order and shares (each board's currents and its state each pass stay: board; the list: screen) |
 | `VesperCli` | the Vesper app's commands ("vesper ..." on MeshCore's CLI): the settings' list (its order is the protocol), the commands, their replies and checks, typed text's trimming (the board answers for each setting through VesperCliHost: whether it has it, its options, value and change) |
 | `Battery` | the charge from the voltage (the plain curve, each board's own), the charge shown (each board's charging estimate), the charge limits, the battery history and its saved file's format (the board reads the voltage, the charger, the temperature and the clock) |

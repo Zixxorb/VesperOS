@@ -28,13 +28,14 @@
 
 #define REGION_FILE        "/sf32_regions"
 #define REGION_MAGIC       0x31474552  // "REG1"
-#define REGION_MAX         12          // (ACT_REGION_USE + i: 242..253)
+#define REGION_MAX         12          // (a menu row each: ROWS_REGIONS)
 #define REGION_NAME_LEN    31          // NodePrefs default_scope_name
 #define REGION_ASK_MAX     8           // repeaters asked in one search
 #define REGION_DISC_MS     7000UL      // answers to the discovery (they wait a random while to reply)
 #define REGION_ASK_GAP_MS  2500UL      // between the questions (repeaters rate-limit them)
 #define REGION_ASK_WAIT_MS 8000UL      // after the last question
 #define ANON_REQ_TYPE_REGIONS_V 0x01   // (simple_repeater's ANON_REQ_TYPE_REGIONS)
+static_assert(REGION_MAX <= ROWS_REGIONS.room, "more regions than menu codes");
 
 static struct RegionStore {
   uint32_t magic;
@@ -236,7 +237,7 @@ void UITask::buildRegionMenu(MenuScreen& m) {
   const char* use = regionInUse();
   m.add("In use", ACT_REGION_NONE_INFO, use[0] ? use : "None");
   m.add("None", ACT_REGION_NONE, use[0] ? "" : "in use");  // unscoped: every repeater that passes floods
-  for (int i = 0; i < s_regions.n; i++) m.add(s_regions.names[i], ACT_REGION_USE + i, strcmp(s_regions.names[i], use) == 0 ? "in use" : "");
+  for (int i = 0; i < s_regions.n; i++) m.add(s_regions.names[i], ROWS_REGIONS.row(i), strcmp(s_regions.names[i], use) == 0 ? "in use" : "");
   regionScanText(v, sizeof(v));
   m.add("Find nearby", ACT_REGION_FIND, v);  // asks the repeaters within range
   if (s_rscan.state == 3 && s_rscan.answered) {  // what the search found out about them
@@ -256,10 +257,10 @@ void UITask::regionLoop() {
   if (regionScanLoop() && curr == menu && _menu_kind == MENU_REGION) openMenu(MENU_REGION);
 }
 
-bool UITask::regionAction(uint8_t act) {
+bool UITask::regionAction(MenuAct act) {
   regionsLoad();
-  if (act >= ACT_REGION_USE && act < ACT_REGION_USE + REGION_MAX) {
-    int i = act - ACT_REGION_USE;
+  if (ROWS_REGIONS.has(act)) {
+    int i = ROWS_REGIONS.index(act);
     if (i >= s_regions.n) return true;
     regionUse(s_regions.names[i]);
     board.logEvent("Region set", s_regions.names[i]);
@@ -286,7 +287,7 @@ bool UITask::regionAction(uint8_t act) {
 #endif
     case ACT_REGION_FORGET:
       if (_confirm_act == ACT_REGION_FORGET && millis() - _confirm_at < 3000) {
-        _confirm_act = 0;
+        _confirm_act = ACT_NONE;
         s_regions.n = 0;
         regionsSave();
         showAlert("List cleared", 1200);
@@ -297,6 +298,7 @@ bool UITask::regionAction(uint8_t act) {
         showAlert("Tap again to clear the list", 2500);
       }
       return true;
+    default: break;
   }
   return false;
 }

@@ -4,17 +4,57 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Soon: both boards
 
-- **The logic out of the screen code (2026-12-19/20, steps 1-13: d878cc7 .. 0b8b0fa): built, not
-  yet on a board.** Every feature's rules now live in src/vesper (tests/host: 10925 checks; each step
-  checked old vs new side by side on the PC). What no PC test covers is the board code reading the
-  real saved files, so on the first flash with it (the T-Deck first), check that what was saved
-  before comes back the same: the settings (/sf32_ui: theme, brightness, the bot's and SOS's
-  choices), the sounds (/sf32_snd), the spam filter (on/off, Blocked and Words counts), muted
-  channels, the battery graph (/sf32_batt), today's finds, the Starlit (its look, needs and
-  journal), the path-hash sizes, and the message history (the list's order, a long conversation
-  opening and scrolling up, an unread count). Then that a DM from the T-Deck still shows Sent /
-  Delivered, a channel message its repeats heard, and the bot's page its count (bot off unless
-  testing it).
+- **The logic out of the screen code (2026-12-19/20, steps 1-13: d878cc7 .. 0b8b0fa): on the T-Deck
+  since 2026-12-20 (0fc9a56, then cbde38a; its screens checked), not yet on the SF32 (its USB socket
+  is broken).** Which of the checks below were done isn't noted. Every feature's rules now live in
+  src/vesper (tests/host: 10925 checks; each step checked old vs new side by side on the PC). What
+  no PC test covers is the board code reading the real saved files, so on the first flash with it
+  (the T-Deck first), check that what was saved before comes back the same: the settings (/sf32_ui:
+  theme, brightness, the bot's and SOS's choices), the sounds (/sf32_snd), the spam filter (on/off,
+  Blocked and Words counts), muted channels, the battery graph (/sf32_batt), today's finds, the
+  Starlit (its look, needs and journal), the path-hash sizes, and the message history (the list's
+  order, a long conversation opening and scrolling up, an unread count). Then that a DM from the
+  T-Deck still shows Sent / Delivered, a channel message its repeats heard, and the bot's page its
+  count (bot off unless testing it).
+
+- **The menus' code tidied (2026-12-26): on the T-Deck since 2026-12-26 17:06 (tdeck_pm, over Wi-Fi),
+  not on the SF32.** Checked there by screenshots: every settings menu but Safety opens with its
+  rows, Back returns to its row, a page hidden and shown again, every settings file the same as
+  before. Not yet: moving a page, spam names and words, a region picked, Wi-Fi's
+  lists. What a menu row does is a 16-bit code now, each list with its own range (they shared one full byte); `openMenu` and
+  `menuAction` are a function per menu; the hidden pages have room for 32 (the settings file is 64
+  bytes, the same "SFUO": the firmware before reads its first 60 and keeps every setting).
+  Compared old and new on the PC, every row and action, both boards. On the first flash, check:
+  - the settings come back the same (/sf32_ui: theme, brightness, the bot's and SOS's choices),
+    with the same pages hidden and the same page order
+  - each settings menu has its rows, and Back returns to the row it came from
+  - hiding and showing a page, moving one (Pages > Order), Reset order
+  - Muted: a channel off and on again; the spam filter: a name and a word added, removed (a second
+    tap); Region: one picked, None again; Wi-Fi: the saved networks, Add network's list
+  A 24th page (the T-Deck has 16) needs more rows in the Pages menus first: a menu holds 24 (the
+  build stops and says so).
+- **The tdeck-pm power-off that didn't stay off: fixed 2026-12-26, tried on the T-Deck.** The
+  freeze detector's RTC timer (counts asleep too) was left on by powerOff(): 32 s later it started
+  the board again, logged as "Froze: whole chip (RTC watchdog)". Found in the logs of the unplugged
+  runs: empty at 3.39 V on 12-25 05:41, then on and off about every 103 s for 3 h, down to 2.48 V.
+  Power off from the menu goes the same way. tdeck-pm only (the normal build has no such timer:
+  v1.5.0 isn't affected). Power off from the menu, then on again by hand: no watchdog start in the
+  log. Not tried: a knock on the trackball while off. Also: a start under 3.2 V counts as empty at once.
+- **The freeze, the runs since cbde38a (2026-12-20):** none in 4.5 days up without a restart
+  (392516 s), two whole discharges among them: 12-21 13:50 to 12-23 03:56 (38 h, to 3 %) and 12-23
+  13:43 to 12-25 05:41 (40 h, to empty), light sleep, nightly backups and Wi-Fi syncs included.
+  (The 24.5 h run to 40 % pointed to ~42 h: the same pace.) The earlier freezes' cause was never
+  proven.
+- **Wi-Fi update cut off partway (T-Deck, 2026-12-26): fixed, on the T-Deck, not yet tried.** A client
+  that went away mid-`ota` left the update open: the next one logged in, but its commands were taken
+  for the image until Remote access was switched off and on. Now dropped when the client goes, and
+  after 60 s with nothing coming in. To try: stop an update halfway, connect again, read the logs.
+- **The Vesper app's T-Deck over Wi-Fi (app 1.1.0, 2026-12-26): reading the logs works (the phone's hotspot).**
+  Logs and signed updates straight from the phone (app/README.md). An update from the app: tried against a stand-in only.
+- **SF32: Region and Spam filter opened the wrong menu: fixed 2026-12-26, built, not yet on a
+  board.** In Settings, Radio > Region (in v1.5.0 too) and Messages > Spam filter showed the page's
+  swipe-up menu: their builders were inside a T-Deck-only `#ifdef`. On the SF32's first flash, look
+  at both on its screen (their rows were never seen there); Find nearby sends: ask first.
 
 - **MeshCore 1.19.0 (released 2026-12-03): built 2026-12-09 (all six + CI's repeater / room server),
   not yet on a board.** `lib/MeshCore` -> `../../MeshCore-1.19.0` (a git clone at companion-v1.19.0);

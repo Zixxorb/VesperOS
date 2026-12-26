@@ -727,7 +727,7 @@ void UITask::buildMsgMenu(MenuScreen& m, int kind) {
 #endif
 }
 
-bool UITask::msgAction(uint8_t act) {
+bool UITask::msgAction(MenuAct act) {
   MenuScreen* m = (MenuScreen*)menu;
   switch (act) {
     case ACT_MSGS: openMessages(); return true;
@@ -763,6 +763,7 @@ bool UITask::msgAction(uint8_t act) {
       return true;
     }
 #endif
+    default: break;
   }
   return false;
 }

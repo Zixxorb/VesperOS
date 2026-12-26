@@ -7,7 +7,7 @@
 namespace vesper {
 
 void uiPrefsLoad(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimits& lim) {
-  if (n == (int)sizeof(p) && p.magic == SF32_UI_PREFS_MAGIC) {
+  if (n >= SF32_UI_PREFS_SIZE_60 && p.magic == SF32_UI_PREFS_MAGIC) {  // (60 bytes or 64: the last 4 below)
     ui = p;
   } else if (n >= 56 && p.magic == SF32_UI_PREFS_MAGIC_V30) {  // up to sos_press (resume: its default)
     ui = p;
@@ -139,6 +139,8 @@ void uiPrefsLoad(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimi
     ui.dst_rule = p.dst_rule;
     ui.theme = p.theme;
   }
+  // pages 16 and up: only in a whole file of the current size
+  if (n > 0 && (p.magic != SF32_UI_PREFS_MAGIC || n < (int)sizeof(p))) ui.hidden_pages_hi = SF32UIPrefs().hidden_pages_hi;
   // older files: SOS went to the first channel (usually Public) unless chosen: now #emergency
   if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V22 && ui.sos_chan == 0)
     ui.sos_chan = 0xFF;

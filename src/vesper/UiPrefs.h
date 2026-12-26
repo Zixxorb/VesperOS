@@ -37,7 +37,7 @@ struct SF32UIPrefs {
   uint8_t mesh_time = 1;       // set the clock from mesh adverts while it isn't known
   uint8_t night_dnd = 0;       // do not disturb during the night hours (no alert chime / wake)
   uint8_t clock_face = 0;      // 0 digital, 1 analog, 2 big, 3 info
-  uint16_t hidden_pages = 0;   // bit per home page (HomeScreen's order) not shown; the clock always is
+  uint16_t hidden_pages = 0;   // bit per home page (HomeScreen's order) not shown, pages 0-15 (pageHidden); the clock always is
   uint8_t power_save = 1;      // let the chip sleep while the screen is off (Settings > Sleep)
   uint8_t adv_nearby = 0;      // auto advert, zero hop: ADV_NEARBY_HOURS index (0 off)
   uint8_t adv_mesh = 0;        // auto advert, flood: ADV_MESH_HOURS index (0 off)
@@ -65,9 +65,12 @@ struct SF32UIPrefs {
   uint8_t resume_idx = 3;      // Settings > Display > Resume: RESUME_SECS index (5 min)
   uint8_t wall_on = 0;         // Settings > Display > Wallpaper: the picture (glass_bg) behind the UI, either style
   uint8_t wall_match = 1;      //   Match theme: picking Sakura / Magic picks Petals / Arcane
+  // (byte 59: padding. The 60 bytes above are the file until 2026-12-26: see SF32_UI_PREFS_MAGIC)
+  uint16_t hidden_pages_hi = 0;  // hidden_pages for pages 16-31
+  uint16_t spare = 0;            // (room for a later setting; 0 until then)
 };
 // the settings file's older version (SFUK) is read by size: these must stay where they were
-static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && offsetof(SF32UIPrefs, wall_match) == 58 && sizeof(SF32UIPrefs) == 60, "SF32UIPrefs layout (older files: 56 bytes)");
+static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && offsetof(SF32UIPrefs, wall_match) == 58 && offsetof(SF32UIPrefs, hidden_pages_hi) == 60 && sizeof(SF32UIPrefs) == 64, "SF32UIPrefs layout (older files: 56, 60 bytes)");
 
 
 // the file's versions (each added settings; read by its size, see uiPrefsLoad)
@@ -105,6 +108,24 @@ constexpr uint32_t SF32_UI_PREFS_MAGIC_V29 = 0x5346554D;  // "SFUM": + the T-Dec
 // fixed with V30.)
 constexpr uint32_t SF32_UI_PREFS_MAGIC_V30 = 0x5346554E;  // "SFUN": that byte now: triple press = SOS (on; the keyboard light's value dropped)
 constexpr uint32_t SF32_UI_PREFS_MAGIC = 0x5346554F;  // "SFUO": + screen resume (Settings > Display > Resume), wallpaper on / match theme
+// "SFUO" has two sizes: 60 bytes, and 64 since 2026-12-26 (+ hidden_pages_hi). The same magic on
+// purpose: the firmware before reads the first 60 bytes of either and keeps every setting when an
+// update rolls back (a new magic it doesn't know would give it the defaults). So the size says
+// whether the last 4 are there. Do the same for a setting that only adds bytes at the end; a new
+// version is for bytes that change meaning.
+constexpr int SF32_UI_PREFS_SIZE_60 = 60;
+
+// Home pages hidden (Settings > Pages): room for this many (also PageOrder, ui_home.inc)
+constexpr int UI_PAGES_MAX = 32;
+inline bool pageHidden(const SF32UIPrefs& ui, int page) {
+  if (page < 0 || page >= UI_PAGES_MAX) return false;
+  return ((page < 16 ? ui.hidden_pages : ui.hidden_pages_hi) >> (page % 16)) & 1;
+}
+inline void togglePageHidden(SF32UIPrefs& ui, int page) {
+  if (page < 0 || page >= UI_PAGES_MAX) return;
+  uint16_t& bits = page < 16 ? ui.hidden_pages : ui.hidden_pages_hi;
+  bits ^= (uint16_t)(1u << (page % 16));
+}
 
 
 // Settings > Display > Brightness: 0-3 one of the steps; 10-100 a percentage (the quick settings

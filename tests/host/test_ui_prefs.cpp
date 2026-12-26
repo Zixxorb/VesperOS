@@ -27,11 +27,12 @@ static int fileOf(uint8_t* out, uint32_t magic, const SF32UIPrefs& from, int len
 }
 
 TEST(ui_prefs_layout) {
-  CHECK_EQ((int)sizeof(SF32UIPrefs), 60);
+  CHECK_EQ((int)sizeof(SF32UIPrefs), 64);  // (60 until 2026-12-26: the firmware before reads the first 60)
   CHECK_EQ((int)offsetof(SF32UIPrefs, hidden_pages), 30);  // (byte 29: padding)
   CHECK_EQ((int)offsetof(SF32UIPrefs, pet_sound), 53);
   CHECK_EQ((int)offsetof(SF32UIPrefs, sos_press), 55);
   CHECK_EQ((int)offsetof(SF32UIPrefs, wall_match), 58);
+  CHECK_EQ((int)offsetof(SF32UIPrefs, hidden_pages_hi), 60);
   CHECK_EQ(SF32_UI_PREFS_MAGIC, 0x5346554Fu);  // "SFUO"
   CHECK_EQ(SF32_UI_PREFS_MAGIC_V1, 0x53465531u);
   CHECK_EQ(SF32_UI_PREFS_MAGIC_V30, 0x5346554Eu);
@@ -58,7 +59,7 @@ TEST(ui_prefs_current) {
   s.batt_warn = 1;
   s.low_power = 2;
   s.lp_auto = 3;
-  uint8_t f[60];
+  uint8_t f[sizeof(SF32UIPrefs)];
   int n = fileOf(f, SF32_UI_PREFS_MAGIC, s, 60);
   SF32UIPrefs ui;
   readFile(ui, f, n);
@@ -86,6 +87,80 @@ TEST(ui_prefs_current) {
   CHECK_EQ(bad.theme, 0);
 }
 
+// a file as the firmware before the second hidden-pages field wrote it (2026-12-10 .. 12-26): 60
+// bytes, "SFUO". Every byte of it comes back
+TEST(ui_prefs_60_bytes) {
+  uint8_t f[60];
+  for (int i = 0; i < 60; i++) f[i] = 1;  // (1: in range for every setting)
+  const uint32_t magic = 0x5346554F;
+  memcpy(f, &magic, 4);
+  f[4] = 45;                // brightness: a percentage
+  f[30] = 0x34;             // hidden_pages: all 16 bits
+  f[31] = 0xD2;
+  SF32UIPrefs ui;
+  readFile(ui, f, 60);
+  uint8_t b[60];
+  memcpy(b, &ui, 60);
+  for (int i = 0; i < 59; i++) CHECK_EQ(b[i], f[i]);  // (59: padding)
+  CHECK_EQ(ui.hidden_pages, 0xD234);
+}
+
+// pages 16 and up (hidden_pages_hi): hidden one by one, saved, read back
+TEST(ui_prefs_pages) {
+  CHECK_EQ(UI_PAGES_MAX, 32);
+  SF32UIPrefs s;
+  for (int p = 0; p < UI_PAGES_MAX; p++) CHECK(!pageHidden(s, p));
+  for (int p = 0; p < UI_PAGES_MAX; p++) {
+    SF32UIPrefs one;
+    togglePageHidden(one, p);
+    for (int q = 0; q < UI_PAGES_MAX; q++) CHECK_EQ(pageHidden(one, q), q == p);
+    CHECK_EQ(one.hidden_pages, p < 16 ? 1u << p : 0);  // (the first 16: where they always were)
+    uint8_t f[sizeof(SF32UIPrefs)];
+    SF32UIPrefs ui;
+    readFile(ui, f, fileOf(f, SF32_UI_PREFS_MAGIC, one, sizeof(one)));
+    for (int q = 0; q < UI_PAGES_MAX; q++) CHECK_EQ(pageHidden(ui, q), q == p);
+    togglePageHidden(ui, p);  // and shown again
+    CHECK_EQ(ui.hidden_pages, 0);
+    CHECK_EQ(ui.hidden_pages_hi, 0);
+  }
+  // no such page: not hidden, nothing changed
+  s.hidden_pages = s.hidden_pages_hi = 0xFFFF;
+  CHECK(!pageHidden(s, -1));
+  CHECK(!pageHidden(s, UI_PAGES_MAX));
+  togglePageHidden(s, -1);
+  togglePageHidden(s, UI_PAGES_MAX);
+  CHECK_EQ(s.hidden_pages, 0xFFFF);
+  CHECK_EQ(s.hidden_pages_hi, 0xFFFF);
+  // the firmware before reads 60 bytes and knows "SFUO": the same settings, up to page 15
+  uint8_t f[sizeof(SF32UIPrefs)];
+  s.theme = 5;
+  fileOf(f, SF32_UI_PREFS_MAGIC, s, sizeof(s));
+  SF32UIPrefs ui;
+  readFile(ui, f, 60);
+  CHECK_EQ(ui.theme, 5);
+  CHECK_EQ(ui.hidden_pages, 0xFFFF);
+  CHECK_EQ(ui.hidden_pages_hi, 0);
+  // cut short after byte 60: as 60 bytes; before it: not read
+  for (int n = 57; n < (int)sizeof(SF32UIPrefs); n++) {
+    SF32UIPrefs c;
+    readFile(c, f, n);
+    CHECK_EQ(c.theme, n >= 60 ? 5 : 0);
+    CHECK_EQ(c.hidden_pages_hi, 0);
+  }
+  // an older version never has them, whatever is there
+  for (uint32_t m = SF32_UI_PREFS_MAGIC_V1; m < SF32_UI_PREFS_MAGIC; m++) {
+    SF32UIPrefs o;
+    readFile(o, f, fileOf(f, m, s, sizeof(s)));
+    CHECK_EQ(o.theme, 5);
+    CHECK_EQ(o.hidden_pages_hi, 0);
+  }
+  // no file: as they were
+  SF32UIPrefs kept;
+  togglePageHidden(kept, 20);
+  readFile(kept, f, 0);
+  CHECK(pageHidden(kept, 20));
+}
+
 TEST(ui_prefs_older) {
   SF32UIPrefs s;
   s.theme = 3;
@@ -99,7 +174,7 @@ TEST(ui_prefs_older) {
   s.tap_wake = 1;
   s.low_power = 1;
   s.bot_max = 3;
-  uint8_t f[60];
+  uint8_t f[sizeof(SF32UIPrefs)];
   // V30: all but the resume time (its default)
   SF32UIPrefs a;
   readFile(a, f, fileOf(f, SF32_UI_PREFS_MAGIC_V30, s, 56));
@@ -201,7 +276,7 @@ TEST(ui_prefs_checks) {
   s.sos_chan = 40;
   s.dst_rule = DST_RULES;
   s.rotation = 5;
-  uint8_t f[60];
+  uint8_t f[sizeof(SF32UIPrefs)];
   SF32UIPrefs ui, mid;
   readFile(ui, f, fileOf(f, SF32_UI_PREFS_MAGIC, s, 60), &mid);
   CHECK_EQ(ui.theme, 0);
@@ -651,7 +726,7 @@ static uint32_t fnv(const SF32UIPrefs& s) {
 TEST(ui_prefs_every_version) {
   for (const PrefsCase& c : PREFS_CASES) {
     uint32_t magic = c.v < 30 ? 0x53465531u + c.v : SF32_UI_PREFS_MAGIC;
-    uint8_t f[60];
+    uint8_t f[sizeof(SF32UIPrefs)];
     for (int i = 0; i < c.len; i++) f[i] = c.img ? (uint8_t)(i * 37 + c.v * 11 + 5) : (uint8_t)((i * 7 + c.v) % 4);
     for (int i = 0; i < 4 && i < c.len; i++) f[i] = (magic >> (8 * i)) & 0xFF;
     SF32UIPrefs ui;

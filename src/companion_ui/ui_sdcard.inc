@@ -457,7 +457,7 @@ void UITask::buildSdMenu(MenuScreen& m) {
 }
 
 // a row of Settings > SD card; true if the menu should be rebuilt
-bool UITask::sdAction(uint8_t act) {
+bool UITask::sdAction(MenuAct act) {
   switch (act) {
     case ACT_SD_RETRY:
       showAlert(sdMountNow() ? "SD card found" : "No SD card (FAT/exFAT)", 1500);
@@ -476,6 +476,7 @@ bool UITask::sdAction(uint8_t act) {
       sdStartBackup();
       showAlert("Backing up...", 1200);
       return true;
+    default: break;
   }
   return false;
 }
