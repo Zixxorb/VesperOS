@@ -274,6 +274,9 @@ uses LE Secure Connections with bonding, so later connections need no PIN.
 
 ### Gestures
 
+A new board starts with a short tutorial that has you try these (Skip leaves it). It's in Settings >
+System > About > **Tutorial** any time.
+
 | Gesture | Does |
 |---|---|
 | **Swipe left / right** | Next / previous page. The clock is first and the pages don't wrap round (as a Galaxy watch's tiles); **swipe right on the clock**: your conversations, newest first, unread ones marked (the SF32 shows them to read: what came in and what your phone sent through it; replies stay on the phone). Swipe left there to go back to the clock |
@@ -531,6 +534,8 @@ and its build: about 345,000 different Starlits.
   pass it on, and other firmware ignores it. With the screen off, the visit waits for the page.
 - **Tap a need's bar** (or the line under them) for what it means: how it goes up and down,
   where it is now and today's gain; tap again to go back.
+- **Tutorial**: four short steps the first time you open its page (Skip leaves it); again from its
+  settings > Tutorial.
 - **Care**: stroke it to pet it (hearts), tap it to boop it, hold it to play (a star-ball). It
   breathes, blinks, looks at your finger, and does little things on its own.
 - **It reflects the device**: it holds an envelope when you have unread messages (tap it to read

@@ -139,8 +139,12 @@ void uiPrefsLoad(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimi
     ui.dst_rule = p.dst_rule;
     ui.theme = p.theme;
   }
-  // pages 16 and up: only in a whole file of the current size
-  if (n > 0 && (p.magic != SF32_UI_PREFS_MAGIC || n < (int)sizeof(p))) ui.hidden_pages_hi = SF32UIPrefs().hidden_pages_hi;
+  // pages 16 and up, the tutorial seen: only in a whole file of the current size
+  if (n > 0 && (p.magic != SF32_UI_PREFS_MAGIC || n < (int)sizeof(p))) {
+    ui.hidden_pages_hi = SF32UIPrefs().hidden_pages_hi;
+    ui.starlit_seen = SF32UIPrefs().starlit_seen;
+    ui.tour_due = SF32UIPrefs().tour_due;
+  }
   // older files: SOS went to the first channel (usually Public) unless chosen: now #emergency
   if (n > 0 && p.magic != SF32_UI_PREFS_MAGIC && p.magic != SF32_UI_PREFS_MAGIC_V30 && p.magic != SF32_UI_PREFS_MAGIC_V29 && p.magic != SF32_UI_PREFS_MAGIC_V28 && p.magic != SF32_UI_PREFS_MAGIC_V27 && p.magic != SF32_UI_PREFS_MAGIC_V24 && p.magic != SF32_UI_PREFS_MAGIC_V25 && p.magic != SF32_UI_PREFS_MAGIC_V26 && p.magic != SF32_UI_PREFS_MAGIC_V23 && p.magic != SF32_UI_PREFS_MAGIC_V22 && ui.sos_chan == 0)
     ui.sos_chan = 0xFF;
@@ -179,6 +183,8 @@ void uiPrefsLoad(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimi
     if (ui.hidden_pages & power_bit) ui.hidden_pages = (ui.hidden_pages & ~power_bit) | (power_bit << 1);
   }
   ui.pet_sound = ui.pet_sound ? 1 : 0;
+  ui.starlit_seen = ui.starlit_seen ? 1 : 0;
+  ui.tour_due = ui.tour_due ? 1 : 0;
   if (ui.resend >= lim.resend) ui.resend = 0;
   if (ui.batt_graph >= lim.batt_graph) ui.batt_graph = SF32UIPrefs().batt_graph;
   if (ui.batt_warn >= NUM_BATT_WARN) ui.batt_warn = SF32UIPrefs().batt_warn;
@@ -194,6 +200,7 @@ void uiPrefsNewBoard(SF32UIPrefs& ui, int theme, uint32_t hide) {
   hide &= ~1u;  // (the clock is always there)
   ui.hidden_pages = (uint16_t)hide;
   ui.hidden_pages_hi = (uint16_t)(hide >> 16);
+  ui.tour_due = 1;
 }
 
 void uiPrefsFinish(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimits& lim) {

@@ -6,7 +6,7 @@ MeshCore v1.19 is underneath now (was v1.18). Everything below is since v1.5.0. 
 this tag.
 
 **The Vesper app (Android), for the first time**
-- **`vesper-app-1.5.0.apk`:** the board's settings, messages and a map from your phone, and firmware
+- **`vesper-app-1.6.0.apk`:** the board's settings, messages and a map from your phone, and firmware
   updates over Bluetooth or Wi-Fi (Settings > About > Update firmware, with the `.vup` file below).
   For 64-bit phones. Android asks to allow installing from your browser. It's one app at a time:
   disconnect the MeshCore app first. What it stores and sends: `app/PRIVACY.md`.
@@ -30,9 +30,12 @@ this tag.
 - **PC link:** the MeshCore app protocol over USB.
 - **Half-hour time zones,** a Bluetooth name of your own, and a more accurate clock from GPS or
   Wi-Fi.
-- **Starlit:** a 3D die, random events and seasons.
+- **A tutorial** on a new board: pages, menus, holding, going back, Mesh SOS and first setup, each gesture tried
+  as you go. On a board already in use: Settings > System > About > Tutorial.
+- **Starlit:** a short tutorial the first time you open it, a 3D die, random events and seasons.
 
 **Fixed**
+- T-Deck: the SOS screen wrote a few bytes outside the screen's memory each time it was drawn.
 - "+N more (press: all)" on the Messages page opens all your conversations.
 - A Wi-Fi update that's cut off partway is dropped, so you can just try again.
 - Faster drawing, and phone sync that doesn't hold up the screen.

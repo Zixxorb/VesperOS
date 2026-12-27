@@ -123,6 +123,19 @@ class UITask : public AbstractUITask {
   UIScreen* _lora_return = NULL;  // LoRa networks: where it goes back to
   UIScreen* lora_screen = NULL;  // Radio > LoRa networks (ui_lora.inc)
   UIScreen* friends_screen = NULL;  // Starlit > Friends (ui_pet.inc)
+  UIScreen* tutorial_screen = NULL;  // the Starlit's tutorial (ui_tutorial.inc)
+  void tutorialLoop();
+  void tutorialTouch();
+  UIScreen* tour_screen = NULL;  // the tutorial for Vesper itself (ui_tour.inc)
+  void tourLoop();
+  void tourTouch();
+  void tourSwipe(bool fwd, bool from_edge);
+  void tourVertical(bool up);
+  void tourBack(bool key);
+  bool tourHome();
+  bool tourTriplePress();
+  bool tourSlowPress();
+  bool _text_tour = false;  // (T-Deck: the name typed from its last step: back there)
   UIScreen* _scan_return = NULL;
   UIScreen* _qr_return = NULL;
   bool _qr_bright = false;  // brightness raised for the QR code
@@ -282,6 +295,15 @@ public:
   void openScan();   // band scan (ui_scan.inc)
   void closeScan();
   void openFriends();  // the Starlits of the nodes heard (ui_pet.inc)
+  bool onTour() const;  // Vesper's tutorial is up (ui_tour.inc)
+  void openTour(bool from_menu);
+  void closeTour();
+  void tourSetup(int row);
+  void tourValue(int row, char* v, int size);
+  bool sosPressOn() const { return _ui_prefs.sos_press; }
+  void openTutorial(bool from_menu);  // the Starlit's (ui_tutorial.inc)
+  void closeTutorial();
+  void tutorialSlide(bool back);  // the next step comes in from that side
   void openNodeCard(const ContactInfo& c);  // one node's card (ui_pet.inc)
   void openNodeCardFrom(const ContactInfo& c, UIScreen* back_to);  // the same, Back returning to back_to (a conversation)
   UIScreen* _card_return = NULL;  // (openNodeCardFrom: where the card's Back goes)

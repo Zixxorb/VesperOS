@@ -161,6 +161,64 @@ TEST(ui_prefs_pages) {
   CHECK(pageHidden(kept, 20));
 }
 
+// the Starlit's tutorial seen (byte 62): kept by a whole file, 0 (shown once) from any file before it
+TEST(ui_prefs_starlit_seen) {
+  CHECK_EQ((int)offsetof(SF32UIPrefs, starlit_seen), 62);
+  uint8_t f[sizeof(SF32UIPrefs)];
+  for (int v = 0; v < 256; v++) {
+    SF32UIPrefs s, ui;
+    s.theme = 5;
+    s.starlit_seen = v;
+    readFile(ui, f, fileOf(f, SF32_UI_PREFS_MAGIC, s, sizeof(s)));
+    CHECK_EQ(ui.starlit_seen, v ? 1 : 0);
+    CHECK_EQ(ui.theme, 5);
+    for (int n = 60; n < 64; n++) {  // cut short, and beta 2's 60 bytes
+      SF32UIPrefs c;
+      readFile(c, f, n);
+      CHECK_EQ(c.starlit_seen, 0);
+      CHECK_EQ(c.theme, 5);
+    }
+    for (uint32_t m = SF32_UI_PREFS_MAGIC_V1; m < SF32_UI_PREFS_MAGIC; m++) {
+      SF32UIPrefs o;
+      readFile(o, f, fileOf(f, m, s, sizeof(s)));
+      CHECK_EQ(o.starlit_seen, 0);
+    }
+  }
+  SF32UIPrefs fresh;
+  uiPrefsNewBoard(fresh, 5, 0);
+  CHECK_EQ(fresh.starlit_seen, 0);
+}
+
+// Vesper's tutorial due (byte 63): only on a new board, and until it's been seen; never from an older file
+TEST(ui_prefs_tour_due) {
+  CHECK_EQ((int)offsetof(SF32UIPrefs, tour_due), 63);
+  uint8_t f[sizeof(SF32UIPrefs)];
+  for (int v = 0; v < 256; v++) {
+    SF32UIPrefs s, ui;
+    s.starlit_seen = 1;
+    s.tour_due = v;
+    readFile(ui, f, fileOf(f, SF32_UI_PREFS_MAGIC, s, sizeof(s)));
+    CHECK_EQ(ui.tour_due, v ? 1 : 0);
+    CHECK_EQ(ui.starlit_seen, 1);
+    for (int n = 60; n < 64; n++) {
+      SF32UIPrefs c;
+      readFile(c, f, n);
+      CHECK_EQ(c.tour_due, 0);
+    }
+    for (uint32_t m = SF32_UI_PREFS_MAGIC_V1; m < SF32_UI_PREFS_MAGIC; m++) {
+      SF32UIPrefs o;
+      readFile(o, f, fileOf(f, m, s, sizeof(s)));
+      CHECK_EQ(o.tour_due, 0);
+    }
+  }
+  SF32UIPrefs d, n, back;
+  CHECK_EQ(d.tour_due, 0);  // (a board in use whose file can't be read: not new)
+  uiPrefsNewBoard(n, 5, 0);
+  CHECK_EQ(n.tour_due, 1);
+  readFile(back, f, fileOf(f, SF32_UI_PREFS_MAGIC, n, sizeof(n)));  // (switched off half way: still due)
+  CHECK_EQ(back.tour_due, 1);
+}
+
 // a new board's own look: only what it sets differs from the defaults, and it comes back
 TEST(ui_prefs_new_board) {
   SF32UIPrefs n, d;

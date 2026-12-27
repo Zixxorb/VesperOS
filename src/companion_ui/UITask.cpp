@@ -474,6 +474,8 @@ static uint32_t findsToday() {
 #include "ui_prefs.inc"  // time zone offset, screen resume, the UI settings file (/sf32_ui)
 #include "ui_quick.inc"  // quick settings: the swipe-down panel (both boards)
 
+#include "ui_tutorial.inc"  // the Starlit's tutorial: the first time on its page, and from its settings
+#include "ui_tour.inc"  // the tutorial for Vesper itself: on a new board, and from About
 #include "ui_sounds.inc"  // sound theme, message chime choices, event sounds (Settings > Sound)
 #include "ui_usage.inc"  // battery use since unplugged (Settings > Battery > Usage): an estimate per part
 
@@ -893,6 +895,8 @@ void UITask::loop() {
   if (sf32_pet_roll == -3) { starlit_events.forceMimic(); sf32_pet_roll = -1; }         // (debug: evmimic)
 #endif
   STALL_T("touchmenus", handleTouchMenus());  // SF32
+  tourLoop();          // Vesper's tutorial, on a new board (ui_tour.inc)
+  tutorialLoop();      // the Starlit's tutorial, the first time on its page (ui_tutorial.inc)
   STALL_T("powercare", powerCare());         // SF32
   botLoop();           // SF32
   if (_alert_expiry && !popupUp(_alert_expiry)) _alert_expiry = 0;     // SF32: (popupUp)
@@ -1184,7 +1188,7 @@ void UITask::loop() {
                    abs(sdx) > abs(sdy);
     // a swipe right begun away from the left edge on a screen with Back does nothing (the user's
     // edge-only back, 2026-12-10): no swish either (it sounded as if it should have gone back)
-    if (touch == 2 && !_back_snd && sdx > 0 && sdx > abs(sdy) && backScreen() && !touch_input.backEdgeStart()) no_page = true;
+    if (touch == 2 && !_back_snd && sdx > 0 && sdx > abs(sdy) && backScreen() && !onTour() && !touch_input.backEdgeStart()) no_page = true;
     const bool back_snd = _back_snd;
     _back_snd = false;
     if (tapSnd() && !_aod && !_tap_preview_at && !no_page) {  // (a preview is coming: it's the sound)
@@ -1245,12 +1249,14 @@ void UITask::loop() {
     c = handleTripleClick(KEY_SELECT);
   }
   #else
-  if (ev == BUTTON_EVENT_CLICK) {
+  if ((ev == BUTTON_EVENT_CLICK || ev == BUTTON_EVENT_DOUBLE_CLICK) && tourSlowPress()) {
+    // (three presses tried on the tutorial's SOS step, too slowly: still there, to try again)
+  } else if (ev == BUTTON_EVENT_CLICK) {
   #ifdef VESPER_TDECK
     c = checkDisplayOn(KEY_NEXT);  // (the trackball's press: the next page)
     // but on the Messages page all the conversations, as its "press: all" says (2026-12-21: it only
     // turned the page; rolling still does that)
-    if (c && curr == home && ((HomeScreen*)home)->currentPage() == HomeScreen::messagesPage()) c = KEY_ENTER;
+    if (c && (onTour() || (curr == home && ((HomeScreen*)home)->currentPage() == HomeScreen::messagesPage()))) c = KEY_ENTER;  // (the tutorial: Next)
   #else
     // SF32: any button = the clock, from anywhere (Wear OS's crown); but on the SOS screen a press
     // still cancels the countdown (or leaves it, sending), as it always did
@@ -1267,7 +1273,8 @@ void UITask::loop() {
     else if (handleDoubleClick(KEY_PREV)) goHome();  // SF32: a double press as well
   #endif
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
-    if (_ui_prefs.sos_press) openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first;
+    if (tourTriplePress()) {}  // (the tutorial: to try, nothing starts)
+    else if (_ui_prefs.sos_press) openSos();  // SF32: triple press of button A = Mesh SOS (5 s countdown first;
     c = 0;                               // Settings > Safety > "3 presses: SOS" turns it off)
   }
   #endif  
@@ -1278,6 +1285,16 @@ void UITask::loop() {
     _auto_off = millis() + autoOffMillis();  // SF32: any swipe counts as activity
   }
   bool sub_screen = backScreen();
+  // Vesper's tutorial: its own swipes (one from the edge there too: Back)
+  if (onTour() && (rotaryEv == RotaryInputEvent::Next || rotaryEv == RotaryInputEvent::Prev)) {
+    if (_display != NULL && _display->isOn()) tourSwipe(rotaryEv == RotaryInputEvent::Next, touch_input.backEdgeStart());
+    rotaryEv = RotaryInputEvent::None;
+  }
+  // the Starlit's tutorial: a swipe left or right (not from the edge: that's back) is on or back a step
+  if (tutorial_screen && curr == tutorial_screen && _display != NULL && _display->isOn()) {
+    if (rotaryEv == RotaryInputEvent::Next) c = KEY_NEXT;
+    else if (rotaryEv == RotaryInputEvent::Prev && !touch_input.backEdgeStart()) c = KEY_PREV;
+  }
   if (rotaryEv == RotaryInputEvent::Prev && sub_screen) {
     // back: a swipe right from the left edge (backDrag follows the finger; this is a swipe too quick
     // for it to have seen). Begun anywhere else, it's the screen's own: nothing.
@@ -1347,12 +1364,14 @@ void UITask::loop() {
     if (k == TDECK_KEY_ACTIVITY) {  // a key that does nothing here: still the user (screen on)
       checkDisplayOn(k);
     } else if (k == KEY_CANCEL) {  // Backspace: back a screen
-      if (checkDisplayOn(k) && curr != home) goBack();
+      if (checkDisplayOn(k) && curr != home) { if (onTour()) tourBack(true); else goBack(); }
       tdeckBackDone();  // (the second press's half second starts now)
     } else if (k == TDECK_KEY_HOME) {  // Backspace twice: the Home clock, from anywhere
       if (checkDisplayOn(k)) goHome();
     } else if ((k == KEY_UP || k == KEY_DOWN) && curr == home) {  // rolled up / down: as a swipe there
       if (checkDisplayOn(k) && !_aod) openMenu(k == KEY_UP ? MENU_PAGE : MENU_POWER);
+    } else if ((k == KEY_UP || k == KEY_DOWN) && onTour()) {  // (its menus step: as a swipe)
+      if (checkDisplayOn(k)) tourVertical(k == KEY_UP);
     } else if (k == KEY_UP || k == KEY_DOWN) {
       // menus move their selection; elsewhere (lists, values) up/down are previous/next
       c = checkDisplayOn(curr == menu ? k : k == KEY_UP ? KEY_PREV : KEY_NEXT);

@@ -23,6 +23,7 @@ import '../map/map_nodes.dart';
 import '../map/my_location.dart';
 import '../map/store_tile_provider.dart';
 import '../map/tiles.dart';
+import '../mesh.dart';
 import '../session.dart';
 import '../units.dart';
 import 'contacts_screen.dart' show ContactScreen, agoText, typeName;
@@ -53,7 +54,8 @@ String kindPlural(NodeKind k) => switch (k) {
 
 class MapScreen extends StatefulWidget {
   final BoardSession session;
-  const MapScreen({super.key, required this.session});
+  final Contact? at; // opened on this node (its page's Position)
+  const MapScreen({super.key, required this.session, this.at});
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -67,7 +69,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   TileSource _style = topoSource;
   StoreTileProvider? _tiles; // (one per style)
   final Set<NodeKind> _shown = {...NodeKind.values};
-  bool _moved = false; // the user moved the map (don't jump to "you" any more)
+  late bool _moved = widget.at != null; // the user moved the map (don't jump to "you" any more)
+  // the node it was opened on: shown whatever kinds are hidden (not saved as a choice)
+  bool _showing(MapNode n) => _shown.contains(n.kind) || n.keyHex == widget.at?.keyHex;
   // Repeaters' antenna tops above sea level for their labels (the user's choice 2026-12-13):
   // ground from the elevation data plus the antenna height. Keyed by node and position.
   final Map<String, double> _top = {};
@@ -178,6 +182,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // Where the map opens: the board's own position, else the nodes, else the whole country
   (LatLng, double) _start(List<MapNode> nodes) {
+    final at = widget.at;
+    if (at != null) return (LatLng(at.latE6 / 1e6, at.lonE6 / 1e6), 13);
     final me = _s.self;
     if (me != null && (me.latE6 != 0 || me.lonE6 != 0)) return (LatLng(me.latE6 / 1e6, me.lonE6 / 1e6), 11);
     final reps = nodes.where((n) => n.kind == NodeKind.repeater).toList();
@@ -345,7 +351,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (c == null) return;
     c.setNodes([
       for (final n in nodes)
-        if (_shown.contains(n.kind))
+        if (_showing(n))
           node3d(
             key: n.keyHex,
             name: n.name,
@@ -686,7 +692,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             _in3d ? () => _startLos3d(n.position, n.name, n.keyHex, AntennaHeights.defaultFor(n.kind)) : null,
         onContact: n.saved
             ? () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => ContactScreen(session: _s, contact: n.contact),
+                  builder: (_) => ContactScreen(session: _s, contact: n.contact, fromMap: true),
                 ))
             : null,
       ),
@@ -719,7 +725,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   List<Marker> _markers(List<MapNode> nodes) => [
         for (final n in nodes)
-          if (_shown.contains(n.kind))
+          if (_showing(n))
             Marker(
               point: n.position,
               width: 170,

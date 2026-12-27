@@ -67,10 +67,11 @@ struct SF32UIPrefs {
   uint8_t wall_match = 1;      //   Match theme: picking Sakura / Magic picks Petals / Arcane
   // (byte 59: padding. The 60 bytes above are the file until 2026-12-26: see SF32_UI_PREFS_MAGIC)
   uint16_t hidden_pages_hi = 0;  // hidden_pages for pages 16-31
-  uint16_t spare = 0;            // (room for a later setting; 0 until then)
+  uint8_t starlit_seen = 0;      // the Starlit's tutorial was shown (0 in every file before it: shown once)
+  uint8_t tour_due = 0;          // Vesper's tutorial still to show: set only on a new board (uiPrefsNewBoard)
 };
 // the settings file's older version (SFUK) is read by size: these must stay where they were
-static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && offsetof(SF32UIPrefs, wall_match) == 58 && offsetof(SF32UIPrefs, hidden_pages_hi) == 60 && sizeof(SF32UIPrefs) == 64, "SF32UIPrefs layout (older files: 56, 60 bytes)");
+static_assert(offsetof(SF32UIPrefs, pet_sound) == 53 && offsetof(SF32UIPrefs, resend) == 54 && offsetof(SF32UIPrefs, resume_idx) == 56 && offsetof(SF32UIPrefs, wall_match) == 58 && offsetof(SF32UIPrefs, hidden_pages_hi) == 60 && offsetof(SF32UIPrefs, starlit_seen) == 62 && offsetof(SF32UIPrefs, tour_due) == 63 && sizeof(SF32UIPrefs) == 64, "SF32UIPrefs layout (older files: 56, 60 bytes)");
 
 
 // the file's versions (each added settings; read by its size, see uiPrefsLoad)
@@ -128,8 +129,8 @@ inline void togglePageHidden(SF32UIPrefs& ui, int page) {
 }
 
 
-// A board Vesper never ran on: its own first look (theme, for both styles) and fewer pages (`hide`:
-// a bit per page; Settings > Pages shows them). Apart from the defaults above on purpose: older
+// A board Vesper never ran on: its own first look (theme, for both styles), fewer pages (`hide`:
+// a bit per page; Settings > Pages shows them) and the tutorial. Apart from the defaults above on purpose: older
 // files fall back on those, and a board in use must look as it did after an update.
 void uiPrefsNewBoard(SF32UIPrefs& ui, int theme, uint32_t hide);
 

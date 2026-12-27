@@ -35,6 +35,8 @@ def start(board):
     s = Sim(board)
     for line in START:
         s.do(line)
+    if title(s.texts()) == "Pages":  # a new board's tutorial (its steps: Settings > System > About > Tutorial)
+        s.tap_on("Skip")
     s.drag(s.w // 2, s.h * 5 // 6, s.w // 2, s.h // 4)
     return s
 

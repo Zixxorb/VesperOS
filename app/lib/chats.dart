@@ -176,9 +176,10 @@ class ChatsController extends ChangeNotifier {
       c.isChannel ? maxTextBytes - (utf8.encode(self?.name ?? '').length + 2) : maxTextBytes;
 
   // On screen: read now, and what comes in while it stays open.
+  // (Told a moment later: a screen opens it while it's being built, and the list behind it listens.)
   void open(Conversation c) {
     openId = c.id;
-    markRead(c);
+    markRead(c, later: true);
     events?.opened(c); // (its notification cleared)
   }
 
@@ -192,11 +193,11 @@ class ChatsController extends ChangeNotifier {
     events?.opened(c);
   }
 
-  void markRead(Conversation c) {
+  void markRead(Conversation c, {bool later = false}) {
     c.lastRead = _nowMs;
     if (c.unread != 0) {
       c.unread = 0;
-      _notify();
+      later ? scheduleMicrotask(_notify) : _notify();
     }
     store?.stateChanged();
   }

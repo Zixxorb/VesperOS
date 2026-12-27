@@ -352,11 +352,13 @@ extern "C" void sf32_before_poweroff(int reason) {
 void UITask::goHome() {
   // the radio editor with changes not saved: its Save / Discard question, not lost on the way
   if (isRadioScreen() && radioHasChanges()) { if (curr != radio_review) leaveRadioEditor(); return; }
+  if (onTour() && tourHome()) return;  // (the thing to try there)
   UIScreen* seen[12];
   int n = 0;
   for (int i = 0; i < 12 && curr != home; i++) {
     seen[n++] = curr;
     if (curr == menu) { _menu_depth = 0; closeMenu(); }  // (a menu: out at once, not up level by level)
+    else if (onTour()) closeTour();  // (Back is a step back there)
     else goBack();
     bool again = false;  // a screen it has been on already (one that stays, or two that lead to each other)
     for (int k = 0; k < n; k++) if (seen[k] == curr) again = true;
@@ -383,6 +385,8 @@ void UITask::goBack() {
   else if (curr == text_screen) textDone(false);  // (typing: cancelled)
 #endif
   else if (curr == friends_screen) { if (!((FriendsScreen*)friends_screen)->back()) closeFriends(); }
+  else if (onTour()) tourBack(false);
+  else if (tutorial_screen && curr == tutorial_screen) closeTutorial();
   else if (curr == about_screen) closeAbout();
   else if (curr == logs_screen) { if (((LogScreen*)logs_screen)->inDetail()) ((LogScreen*)logs_screen)->closeDetail(); else closeLogs(); }  // an entry: back to the list
   else if (curr == theme_screen) closeTheme();

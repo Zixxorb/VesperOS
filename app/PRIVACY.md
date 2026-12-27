@@ -1,6 +1,6 @@
 # Vesper app: privacy
 
-This page is about the Vesper app for Android, version 1.5.0.
+This page is about the Vesper app for Android, version 1.6.0.
 
 The short version: there are no accounts, no ads, no analytics and no crash reports. The app has no
 server of its own. Your messages stay on your phone and your board, except for Android's own backup

@@ -1,9 +1,9 @@
-# Vesper app 1.5.0 for Android
+# Vesper app 1.6.0 for Android
 
 The first public release of the Vesper app. It's a companion for boards running Vesper (the LilyGo
 T-Deck, T-Deck Plus and T-Display-SF32). It talks to your board over Bluetooth.
 
-File: `vesper-app-1.5.0.apk`
+File: `vesper-app-1.6.0.apk`
 
 ## What it does
 
@@ -18,6 +18,7 @@ File: `vesper-app-1.5.0.apk`
 - **Firmware updates:** over Bluetooth for the T-Deck, or over Wi-Fi for a board with Remote access on.
   Nothing is installed until you tap Install.
 - **App colors:** Night, Dusk, Afterglow or Classic.
+- **Theme colors shown as colors,** and a contact's position opens the map on it.
 - **Your board's own Starlit** on the home screen, moving: tap it, tap again, or hold it.
 - **Feet and miles, or meters:** in Settings.
 - **Board logs:** read them over Wi-Fi and save them as a text file.
@@ -35,7 +36,7 @@ Messages and requests to other nodes go out only when you tap a button.
 
 ## How to install it
 
-1. Download `vesper-app-1.5.0.apk` from this release on your phone.
+1. Download `vesper-app-1.6.0.apk` from this release on your phone.
 2. Open it. Android asks you to allow installs from your browser or file app. Allow it, then go back.
 3. Tap Install.
 4. If the MeshCore app is connected to your board, disconnect it first. A board talks to one app at a

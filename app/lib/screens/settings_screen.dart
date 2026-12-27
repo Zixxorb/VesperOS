@@ -10,6 +10,7 @@ import '../session.dart';
 import '../units.dart';
 import '../version.dart';
 import '../vesper.dart';
+import '../board_themes.dart';
 import 'look_picker.dart';
 import 'radio_screen.dart';
 import 'update_screen.dart';
@@ -470,7 +471,10 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
           subtitle: Text(s.valueLabel),
           trailing: busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(s.type == SettingType.text ? Icons.edit : Icons.chevron_right),
+              : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                  if (s.key == 'color') ?themeDot(s.valueLabel),
+                  Icon(s.type == SettingType.text ? Icons.edit : Icons.chevron_right),
+                ]),
           onTap: !enabled
               ? null
               : s.type == SettingType.text
@@ -538,7 +542,11 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
                   shrinkWrap: true,
                   children: [
                     for (var k = 0; k < s.options.length; k++)
-                      RadioListTile<int>(value: k, title: Text(s.options[k])),
+                      RadioListTile<int>(
+                        value: k,
+                        title: Text(s.options[k]),
+                        secondary: s.key == 'color' ? themeDot(s.options[k]) : null,
+                      ),
                   ],
                 ),
               ),

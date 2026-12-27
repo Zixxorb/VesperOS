@@ -49,10 +49,11 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   that went away mid-`ota` left the update open: the next one logged in, but its commands were taken
   for the image until Remote access was switched off and on. Now dropped when the client goes, and
   after 60 s with nothing coming in. To try: stop an update halfway, connect again, read the logs.
-- **v1.6.0-beta.2, for the T-Deck only: prepared 2026-12-26 on this PC, not pushed or tagged.** Before
-  the tag: this version on the user's T-Deck for 3 or 4 days with one whole run on battery, and one
-  Bluetooth update from the app. Then: push, CI green (it builds tdeck-pm for the first time), the
-  notes read once more, the tag. The release workflow itself is only proven by that first tag. The
+- **The next release: 1.6.0-beta.3, for the T-Deck only, on MeshCore 1.19 (v1.5.0 went out on 1.18).** Beta 2 is on
+  the user's T-Deck since 2026-12-26 (a battery run to empty, its Bluetooth update done), never tagged. Its
+  code and beta 3's looks are on GitHub (420e533, d4088b2: CI green, tdeck-pm built there too). Then: the
+  run's logs read; VESPER_VERSION to beta.3; that on the T-Deck for 3 or 4 days; push, CI green, the notes
+  read once more, the tag. The release workflow itself is only proven by that first tag. The
   SF32 joins at 1.6.0 (or the next beta) when it can be flashed. On the T-Deck, look at the longer
   version text: the start screen, About > Device and Credits. (beta.1 was only ever a file sent to the user.)
 - **One T-Deck companion build (the user, 2026-12-26): tdeck-pm's, in beta.2.** `tdeck.zip` and the one
@@ -146,8 +147,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   of ours (meet: raw packets; node battery: requests; the bot: plain text).
   3. Later, on its own: RadioLib 7.8.1 (upstream's pin; ours already has what 1.19 calls).
      TDeckRadio's light sleep leans on RadioLib internals: an unplugged run before and after.
-  4. v1.5.0 ships on 1.19 (the user's decision), after it's tested on the T-Deck: the draft notes
-     (../release-notes-1.5.0-draft.md) have the 1.19 items.
+  4. v1.6.0 ships on 1.19. (v1.5.0 was to, but went out on 1.18, 2026-12-03; the repo moved to 1.19 on
+     2026-12-09. ../release-notes-1.5.0-draft.md had 1.19 items: old.)
 
 - **Swipe down opening quick settings: fixed 2026-12-09 (shared code, both boards).** Found: a
   conversation (T-Deck; opened from the Messages page's swipe-up menu) had no up/down swipe
@@ -328,13 +329,10 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   Ultra's size):
   - Done in 1.2.4: the "Repeaters" tab's name fits; one time for a message, in the list and the chat
     (ChatMessage.shownMs); Copy text on a long press; the app's version in both Abouts.
-  - Theme colours are a list of names; the board shows swatches.
-  - Heights and distances always metric; the board shows feet.
-  - Battery in volts on the dashboard; the board shows %.
-  - A contact's position ("Shared") doesn't open the map. Its page says its name twice.
-  - Wording: "Not known: messages flood", "Region (empty: none)", "Advert icon hold", "Resume where it was for".
-  - Dashboard cards are a neutral grey on a blue page (Card's own colour, not vesperSurface).
-  - Opening a chat notifies listeners during a build (ChatsController.open from initState; debug builds complain).
+  - Done in 1.4.0: feet or meters, the battery in % (from beta 3), the wording, the cards' colours.
+  - Done in 1.6.0 (2026-12-27): a dot in each theme's colour (lib/board_themes.dart, held to the board's THEMES by a
+    test), a contact's Position opens the map on it, opening a chat no longer notifies during a build.
+  - Left: a contact's page says its name twice.
 - **The T-Deck's screens, the same day**: messages are the smallest text on the screen, menus the biggest: a
   text size setting for Messages. The conversation list's previews end mid-word with no "...". Labels to
   clear up: Wi-Fi > "Clock  Off" (its status), Modes > "Auto at" (low power's), Bot > "Channels  DM".
@@ -528,7 +526,7 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   tdeck_pm_crashtest (rolled back). Found on the way: the detector killed a Wi-Fi backup (its
   "ls" of 376 files holds the loop 70 s): frames sent/received now count as progress
   (tdeck_alive). **Next:** a day unplugged on the normal tdeck_pm build (crossing a daily sync and
-  a backup); if clean, make it the default for v1.5.0: CI (ci/build-tdeck.sh) to build tdeck-pm,
+  a backup); if clean, make it the default (done: the one companion build from 1.6.0-beta.2): CI (ci/build-tdeck.sh) to build tdeck-pm,
   with the normal build's bootloader and partition table in tdeck-full.bin, and its licence
   notices (ESP-IDF built from source). (2026-12-04: missing VESPER_FS_REDIRECT reformatted the data partition; restored from the
   backup; an #error guards it now.)
@@ -675,15 +673,23 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   history's "N new". After a restart Status says 0 while Messages shows 22 new. Make Status count
   from the history (the user's call how it should read).
 
-- **A Starlit introduction (asked 2026-12-20; its name is the user's call: intro, guide, ...).**
-  A few short pages the first time the Starlit is opened, and again from its menu later: what a
-  Starlit is (a small creature living on the node, its look made from the node's key, so every
-  node's is its own); its four needs and what fills them (fed: the mesh traffic the radio hears
-  anyway; curious: adverts and new nodes; rested: the screen off; happy: petting and play); the
-  daily caps on what the mesh gives (starting over at local midnight); that time away is caught up
-  when it's next looked at, and that low moods just recover (no death, no nagging); meeting other
-  Starlits nearby. Both boards (sized for the SF32's screen and the T-Deck's); the "seen it" flag
-  kept with the settings, so an update doesn't show it again.
+- **Vesper's own tutorial (asked 2026-12-27): built 2026-12-27 for beta 3, tried in the simulator on both
+  boards, not on a board.** ui_tour.inc: Pages, Menus, Hold, Going back, Mesh SOS, Set up (time zone, name,
+  pairing with its PIN). By itself only on a board Vesper never ran on (tour_due, the settings file's last spare
+  byte: the next setting needs more room); About > Tutorial on any. Nothing in it sends or opens a menu, and
+  three presses start no SOS while it's up, and slower ones on its SOS step stay there (on the clock a second try would be a real one). Left alone until the screen goes off, it's still due. On the board:
+  the edge swipe and the trackball under real fingers, three presses on its SOS step (safe there), pairing
+  from its last step with a phone.
+- **SOS screen, fixed 2026-12-27 (found by the simulator's memory check):** on the T-Deck its red bars, in the
+  top and bottom rows, wrote 20 bytes before and after the frame buffer, in 1.4.0 and 1.5.0 too. Drawing is now
+  kept inside the panel (CLIP_X0 / CLIP_X1, SF32Display.cpp).
+
+- **The Starlit's tutorial (asked 2026-12-20): built 2026-12-27 for beta 3, tried in the simulator on both
+  boards, not on a board.** ui_tutorial.inc: four steps the first time its page stays up a moment, and from its settings
+  > Tutorial: yours (from the node's key); tap, stroke and hold, on the real one; its needs and what fills
+  them, the mesh's daily limit, that low moods recover; visits and Friends. Seen is a byte in the settings
+  file (starlit_seen, was spare): a board that has one from before shows it once. On the board: the stroke
+  and the hold under a real finger, the trackball through the steps, and that it doesn't come back.
 
 - **More ways to make it yours (asked 2026-12-20, open: the user picks what's in).** Ideas to choose
   from: seasonal looks (winter snow, autumn leaves, spring, New Year), each a theme + wallpaper,

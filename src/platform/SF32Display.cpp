@@ -92,8 +92,12 @@ static inline int px_x(int x) { return OFFSET_X + (int)lroundf(x * SF32Display::
 static inline int px_y(int y) { return OFFSET_Y + (int)lroundf(y * SF32Display::SCALE); }
 
 #define BLEED         10  // full-width bars extend this far past the text margin
-#define CLIP_X0       (OFFSET_X - BLEED)
-#define CLIP_X1       (OFFSET_X + AREA_W + BLEED)
+// (never past the panel: the T-Deck's layout is as wide as its panel, and the SF32's can be shifted. Until
+// 2026-12-27 a full-width bar in the top or bottom row, the SOS screen's, wrote 10 pixels outside the buffer.)
+static inline int clipX0() { int x = OFFSET_X - BLEED; return x < 0 ? 0 : x; }
+static inline int clipX1() { int x = OFFSET_X + AREA_W + BLEED; return x > PANEL_W ? PANEL_W : x; }
+#define CLIP_X0       clipX0()
+#define CLIP_X1       clipX1()
 #define LINE_PX       2   // drawRect line width
 #define PANEL_RADIUS  9   // corner radius for large filled rects (title bar, popups)
 

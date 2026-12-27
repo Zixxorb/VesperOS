@@ -90,7 +90,7 @@ void UITask::openText(uint8_t purpose, const char* title, const char* prompt, ui
   if (!text_screen) text_screen = new TextEntryScreen(this);
   ((TextEntryScreen*)text_screen)->begin(purpose, title, prompt, max, start, purpose == TEXT_WIFI_PASS);
   _auto_off = millis() + (autoOffMillis() > 60000UL ? autoOffMillis() : 60000UL);  // (a minute to start typing)
-  if (curr != text_screen) _text_return_kind = (MenuKind)_menu_kind;
+  if (curr != text_screen) { _text_return_kind = (MenuKind)_menu_kind; _text_tour = onTour(); }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_LEFT);
   setCurrScreen(text_screen);
 }
@@ -126,6 +126,7 @@ void UITask::textDone(bool ok) {
     if (changed && !bt) showAlert("Saved: sent in your next advert", 2500);  // (the Bluetooth name: from the next start)
   }
   ((SF32Display*)_display)->setTransition(SF32Display::TRANSITION_RIGHT);
+  if (_text_tour) { setCurrScreen(tour_screen); return; }  // (from the tutorial's last step)
   openMenu(_text_return_kind);
 }
 

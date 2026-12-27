@@ -40,6 +40,7 @@ void UITask::buildStarlitMenu(MenuScreen& m) {
   m.addSwitch("Seasons", ACT_EV_SEASONS, starlit_events.seasons());  // snow, petals, motes, leaves
   m.add("Journal", ACT_EV_JOURNAL);  // what has turned up (ui_events.inc)
   m.addSwitch("Sounds", ACT_PET_SOUND, _ui_prefs.pet_sound);  // the pet's chirps
+  m.add("Tutorial", ACT_PET_TUTORIAL);  // (by itself the first time on its page: ui_tutorial.inc)
   m.add("Reset Starlit", ACT_PET_RESET);  // fresh needs, the same look (asks for a second tap)
   m.add("Back", ACT_MENU_BACK);
 }
@@ -315,6 +316,7 @@ void UITask::buildAboutMenu(MenuScreen& m) {  // Settings > System > About (and 
   }
   m.add("Device", ACT_DEVICE_MENU);    // board, chip, screen, radio, versions, RAM, up time
   m.add("Storage", ACT_STORAGE_MENU);  // used / left (ui_storage.inc)
+  m.add("Tutorial", ACT_TOUR);  // (by itself on a new board: ui_tour.inc)
   m.add("Credits", ACT_CREDITS);
   m.add("Back", ACT_MENU_BACK);
 }
@@ -615,6 +617,8 @@ bool UITask::openAction(MenuAct action) {  // rows that only open a menu or a sc
     case ACT_LP_MENU: openMenu(MENU_G_MODES); break;  // (low power's rows: Settings > Modes)
     case ACT_GAMES_MENU: openMenu(MENU_GAMES); break;
     case ACT_PET_FRIENDS: openFriends(); break;
+    case ACT_PET_TUTORIAL: openTutorial(true); break;
+    case ACT_TOUR: openTour(true); break;
     default: return false;
   }
   return true;
@@ -1183,9 +1187,10 @@ bool MenuScreen::handleInput(char c) {
 // Taken over at once, so the stroke doesn't also open a menu or count as a tap.
 void UITask::petStroke() {
   HomeScreen* h = (HomeScreen*)home;
+  TutorialScreen* tut = tutorial_screen && curr == tutorial_screen ? (TutorialScreen*)tutorial_screen : NULL;  // (there too)
   static int lx = -1, ly = -1, moved = 0;
   static unsigned long t0 = 0;
-  if (!h->gamesPage() || !touch_input.fingerDown()) {
+  if (!(tut || h->gamesPage()) || !touch_input.fingerDown()) {
     // lifted: a quick, clearly vertical flick that began on the pet was a swipe, not a stroke
     // (the stroke took the touch, so the usual menu swipes never saw it): up = page menu, down = power
     if (lx >= 0 && h->gamesPage() && curr == home && millis() - t0 < 350) {
@@ -1202,7 +1207,7 @@ void UITask::petStroke() {
   }
   int x0, y0;
   SF32Display::panelToLogical(touch_input.fingerX0(), touch_input.fingerY0(), x0, y0);
-  if (!h->iconHit(x0, y0)) return;  // not started on the pet
+  if (!(tut ? tut->petHit(x0, y0) : h->iconHit(x0, y0))) return;  // not started on the pet
   int px = touch_input.fingerX(), py = touch_input.fingerY();
   if (lx < 0) { lx = px; ly = py; moved = 0; t0 = millis(); return; }
   int step = abs(px - lx) + abs(py - ly);
@@ -1217,6 +1222,7 @@ void UITask::petStroke() {
   if (moved >= 70) {
     moved = 0;
     if (pet.pet()) petSound(1);
+    if (tut) tut->did(1);
     _next_refresh = 0;
   }
 }
@@ -1315,7 +1321,7 @@ bool UITask::backScreen() {
   bool b = curr == menu || curr == theme_screen || curr == about_screen || curr == logs_screen ||
            curr == tz_screen || curr == hour_screen || curr == sos_screen || curr == qr_screen || curr == scan_screen ||
            curr == lora_screen || curr == friends_screen || curr == msg_preview || isRadioScreen() ||
-           (quick_screen && curr == quick_screen) || (conv_screen && curr == conv_screen);  // (a conversation: swipe right, back)
+           onTour() || (tutorial_screen && curr == tutorial_screen) || (quick_screen && curr == quick_screen) || (conv_screen && curr == conv_screen);  // (a conversation: swipe right, back)
 #ifdef VESPER_TDECK
   b = b || (text_screen && curr == text_screen);  // (swipe right: cancel typing)
 #endif
@@ -1380,6 +1386,7 @@ void UITask::handleTouchMenus() {
                 curr == tz_screen || curr == hour_screen || curr == sos_screen ||
                 curr == qr_screen || curr == scan_screen || curr == lora_screen || curr == friends_screen || curr == msg_preview ||
                 (quick_screen && curr == quick_screen);
+  editor = editor || onTour() || (tutorial_screen && curr == tutorial_screen);
   editor = editor || (conv_screen && curr == conv_screen);  // (a conversation: a tap is a tap (a sender's card), never a click)
   touch_input.setDirectTaps(curr == menu || editor || page_taps);
   if (_drag_on && (curr != home || _display == NULL || !_display->isOn())) {
@@ -1437,8 +1444,10 @@ void UITask::handleTouchMenus() {
       _next_refresh = 0;
     }
   }
+  if (tutorial_screen && curr == tutorial_screen && !_aod) tutorialTouch();
+  if (onTour() && !_aod) tourTouch();
   if (curr == home && !_aod) pageDrag();
-  else if (!_aod && (backScreen() || _back_on)) backDrag();
+  else if (!_aod && !onTour() && (backScreen() || _back_on)) backDrag();  // (the tutorial: its swipes are to try, tourSwipe)
   // Up or down on a page: the menu opens as soon as it's clearly that, not when the finger lifts.
   if (curr == home && !_aod && !_drag_on && _hold_frac == 0 && !_hold_done && touch_input.fingerDown() && !touch_input.touchConsumed()) {
     int mdx = touch_input.fingerX() - touch_input.fingerX0(), mdy = touch_input.fingerY() - touch_input.fingerY0();
@@ -1508,15 +1517,17 @@ void UITask::handleTouchMenus() {
     // back the way they came; a swipe up does nothing there. (The user's rule, 2026-12-09: lists
     // and conversations scroll, views close down, menus close back the way they came, swipe right
     // is back everywhere.) (Before: any up or down swipe closed them.)
+    else if (onTour()) tourVertical(g == SF32TouchInput::Gesture::SwipeUp);
     else if (curr == sos_screen) leaveSos();  // sending: away from it (it carries on); counting down: stays (unchanged)
     else if (g != SF32TouchInput::Gesture::SwipeDown && (curr == logs_screen || curr == qr_screen || curr == scan_screen ||
              curr == lora_screen || curr == friends_screen || curr == theme_screen || curr == about_screen || curr == tz_screen ||
-             curr == hour_screen || isRadioScreen())) {}
+             curr == hour_screen || (tutorial_screen && curr == tutorial_screen) || isRadioScreen())) {}
     else if (curr == logs_screen) ((LogScreen*)logs_screen)->closeDetail();  // an entry's details: back to the list
     else if (curr == qr_screen) closeQr();
     else if (curr == scan_screen) closeScan();
     else if (curr == lora_screen) closeLora();
     else if (curr == friends_screen) { if (!((FriendsScreen*)friends_screen)->back()) closeFriends(); }
+    else if (tutorial_screen && curr == tutorial_screen) closeTutorial();
     else if (curr == menu) {
       // a panel goes back the way it came. The power menu came down from
       // the top: swipe up; menus that came up from the bottom: swipe down.
@@ -1655,6 +1666,12 @@ void UITask::handleTouchMenus() {
     _next_refresh = 0;
   } else if (curr == friends_screen) {
     if (!((FriendsScreen*)friends_screen)->handleTap(x, y)) closeFriends();  // a friend: its card; a card: Battery, or back
+    _next_refresh = 0;
+  } else if (onTour()) {
+    ((TourScreen*)tour_screen)->handleTap(x, y);
+    _next_refresh = 0;
+  } else if (tutorial_screen && curr == tutorial_screen) {
+    ((TutorialScreen*)tutorial_screen)->handleTap(x, y);
     _next_refresh = 0;
   } else if (curr == lora_screen || curr == scan_screen) {
     showAlert("Hold to clear", 1200);  // (a tap cleared them: lost a scan to a "tap to leave")

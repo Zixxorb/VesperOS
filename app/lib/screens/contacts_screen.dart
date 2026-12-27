@@ -11,6 +11,7 @@ import '../mesh.dart';
 import '../remote.dart';
 import '../session.dart';
 import 'conversation_screen.dart';
+import 'map_screen.dart';
 import 'remote_screens.dart';
 import 'link_banner.dart';
 
@@ -219,7 +220,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
 class ContactScreen extends StatefulWidget {
   final BoardSession session;
   final Contact contact;
-  const ContactScreen({super.key, required this.session, required this.contact});
+  final bool fromMap; // (opened from the map: Position goes back to it)
+  const ContactScreen({super.key, required this.session, required this.contact, this.fromMap = false});
 
   @override
   State<ContactScreen> createState() => _ContactScreenState();
@@ -352,7 +354,21 @@ class _ContactScreenState extends State<ContactScreen> {
                 child: Text('Via ${hops.join(' › ')}',
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               ),
-            row('Position', c.hasPosition ? 'Shared' : 'Not shared'),
+            if (c.hasPosition)
+              ListTile(
+                dense: true,
+                title: const Text('Position'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                  Text('Show on the map', style: TextStyle(color: theme.colorScheme.primary)),
+                  Icon(Icons.map_outlined, size: 20, color: theme.colorScheme.primary),
+                ]),
+                onTap: () => widget.fromMap
+                    ? Navigator.of(context).pop()
+                    : Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => MapScreen(session: _s, at: c))),
+              )
+            else
+              row('Position', 'Not shared'),
             row('Key', '${c.keyHex.substring(0, 12)}…'),
             const Divider(),
             if (c.canChat)
