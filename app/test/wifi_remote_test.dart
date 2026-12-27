@@ -1,6 +1,6 @@
-// A T-Deck over Wi-Fi (wifi_remote.dart, wifi_files.dart): the exchange and the frames against
+// A board over Wi-Fi (wifi_remote.dart, wifi_files.dart): the exchange and the frames against
 // vectors made with Python's cryptography (what tdeck/wremote.py uses), and whole jobs against a
-// small T-Deck written here from src/tdeck/TDeckNetRemote.cpp, on this computer only.
+// small board written here from src/tdeck/TDeckNetRemote.cpp, on this computer only.
 
 import 'dart:convert';
 import 'dart:io';
@@ -16,11 +16,19 @@ String hex(List<int> b) => b.map((v) => v.toRadixString(16).padLeft(2, '0')).joi
 
 const goodKey = 'ABCD-EFGH-JKMN';
 
-// The T-Deck's end: one connection at a time, as the firmware
-class FakeTDeck {
+// (as tests/host/test_board_info.cpp has it)
+const tdeckInfo = 'INFO 1\nid=tdeck\nname=T-Deck\nkind=companion\nbuild=pm\nver=1.6.0-beta.1\nslot=6553600\nchip=esp32s3';
+// a board nobody has made yet: nothing in the app knows it
+const futureInfo = 'INFO 1\nid=pocketmesh\nname=PocketMesh 2\nkind=companion\nbuild=std\nver=2.0.0\nslot=1000000\nchip=nrf54\ncolour=red';
+
+// The board's end: one connection at a time, as the firmware
+class FakeBoard {
   final Map<String, List<int>> files, card;
   final ServerSocket server;
   final commands = <String>[];
+  String greeting = 'OK Vesper T-Deck', info = tdeckInfo; // ('ERR unknown': firmware from before "info")
+  bool oldLs = false; // firmware from before "ls data"
+  bool bare = false; // no logs and no card slot: it doesn't know those commands
   int wrongKeys = 0;
   List<int>? image; // the last whole update
   int dropAfter = 0; // an update: the link goes after this many bytes
@@ -28,11 +36,11 @@ class FakeTDeck {
   String? missing; // "ls" has it, "cat" can't open it
   int missingTimes = 99;
 
-  FakeTDeck._(this.server, this.files, this.card) {
+  FakeBoard._(this.server, this.files, this.card) {
     server.listen((s) => _serve(s).catchError((_) {}));
   }
-  static Future<FakeTDeck> start({Map<String, List<int>> files = const {}, Map<String, List<int>> card = const {}}) async =>
-      FakeTDeck._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), files, card);
+  static Future<FakeBoard> start({Map<String, List<int>> files = const {}, Map<String, List<int>> card = const {}}) async =>
+      FakeBoard._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), files, card);
   Future<void> stop() => server.close();
 
   Future<WifiRemote> connect({String key = goodKey}) => WifiRemote.connect('127.0.0.1', key,
@@ -84,7 +92,7 @@ class FakeTDeck {
               keyPair: mine, remotePublicKey: SimplePublicKey(cp, type: KeyPairType.x25519));
           sess = SecretKey(await WifiHandshake.sessionKey(k, sn, cn, await shared.extractBytes()));
           authed = true;
-          await text('OK Vesper T-Deck');
+          await text(greeting);
           continue;
         }
         if (buf.length < 2 || buf.length < 2 + (buf[0] | buf[1] << 8)) break;
@@ -112,9 +120,18 @@ class FakeTDeck {
           return;
         }
         final c = utf8.decode(d);
+        if (c == 'info') {
+          await text(info);
+          continue;
+        }
         commands.add(c);
-        if (c == 'ls') {
+        if (bare && (c.startsWith('sd') || c.startsWith('cat /sf32_'))) {
+          await text('ERR unknown');
+        } else if (c == 'ls data' && oldLs) {
+          await text('ERR unknown');
+        } else if (c == 'ls' || c == 'ls data') {
           for (final f in files.entries) {
+            if (c == 'ls data' && f.key.startsWith('/bl/')) continue;
             await text('${f.key} ${f.value.length}');
           }
           await text('END');
@@ -210,7 +227,7 @@ void main() {
   });
 
   group('jobs', () {
-    late FakeTDeck t;
+    late FakeBoard t;
     final files = {
       '/sf32_log': utf8.encode('0|Started\x1f3,3900,-1,-1,30,1,1,80\n'
           '1798300000|Froze: whole chip (RTC watchdog)\x1f4,3870,-1,-1,34,1,1,80,at: sd; t=1798299990 sl=1\n'
@@ -220,17 +237,18 @@ void main() {
       '/endlike': [...List.filled(4096, 1), ...utf8.encode('END')],
       '/big': List.generate(300000, (i) => i * 7 & 0xFF),
       '/channels2': utf8.encode('SECRET'),
-      '/bl/a b': [1, 2, 3],
+      '/bl/0313801F25D554B2': [1, 2, 3],
+      '/vm/a b': [1, 2, 3],
       '/sf32_wifi': utf8.encode('PASSWORD'),
       '/identity/_main.id': utf8.encode('PRIVATE'),
     };
     final card = {'/vesper/events.log': utf8.encode('2026-12-26 10:00:00 | Remote access: connected (192.168.43.77) | \n')};
-    setUp(() async => t = await FakeTDeck.start(files: files, card: card));
+    setUp(() async => t = await FakeBoard.start(files: files, card: card));
     tearDown(() => t.stop());
 
     test('files: big, empty, one ending in "END", none, refused, cut short', () async {
       final r = await t.connect();
-      for (final f in ['/big', '/empty', '/endlike', '/bl/a b']) {
+      for (final f in ['/big', '/empty', '/endlike', '/vm/a b']) {
         expect((await r.file('cat $f')).data, files[f], reason: f);
       }
       final none = await r.file('cat /nope');
@@ -248,7 +266,7 @@ void main() {
       expect(t.wrongKeys, 1);
     });
 
-    test('nothing there, not a T-Deck, one that says nothing', () async {
+    test('nothing there, not a Vesper board, one that says nothing', () async {
       final port = t.server.port;
       await t.stop();
       await expectLater(WifiRemote.connect('127.0.0.1', goodKey, allowLoopback: true, port: port), fails(WifiRemoteError.unreachable));
@@ -266,9 +284,60 @@ void main() {
       await other.close();
     });
 
+    test('what the board is: told, worked out, or not known', () async {
+      var r = await t.connect();
+      expect([r.board.id, r.board.name, r.board.kind, r.board.build, r.board.version, r.board.slot, r.board.chip],
+          ['tdeck', 'T-Deck', 'companion', 'pm', '1.6.0-beta.1', 6553600, 'esp32s3']);
+      await r.close();
+      t.info = futureInfo;
+      t.greeting = 'OK Vesper PocketMesh 2';
+      r = await t.connect();
+      expect([r.board.id, r.board.name, r.board.build, r.board.slot], ['pocketmesh', 'PocketMesh 2', 'std', 1000000]);
+      await r.close();
+      t.info = 'ERR unknown';
+      r = await t.connect();
+      expect([r.board.id, r.board.slot], [null, 0]);
+      await r.close();
+      t.greeting = 'OK Vesper T-Deck';
+      r = await t.connect();
+      expect(r.board, same(WifiBoard.oldTDeck));
+      await r.close();
+    });
+
+    test('what a board says ends up in file names: only plain names taken', () {
+      final b = WifiBoard.parse('INFO 1\nid=../../x\nname=<b>\nbuild=\nslot=lots\nver=1.0.0');
+      expect([b.id, b.name, b.build, b.slot, b.version, b.folder], [null, 'board', null, 0, '1.0.0', 'board']);
+      expect(WifiBoard.parse('INFO 1').id, isNull);
+    });
+
+    test('a board without logs or a card slot: read, and backed up in a folder of its own', () async {
+      final root = await Directory.systemTemp.createTemp('vesper-test');
+      addTearDown(() => root.delete(recursive: true));
+      // the T-Deck's, as app 1.1.0 left them: found again
+      await Directory('${root.path}/tdeck_logs').create();
+      await File('${root.path}/tdeck_logs/tdeck-logs-2026-12-26_100000.txt').writeAsString('old');
+      await moveOldFolders(root);
+      expect((await newestKeptLogs(root))!.path, '${root.path}/wifi_logs/tdeck/tdeck-logs-2026-12-26_100000.txt');
+      await t.stop();
+      t = await FakeBoard.start(files: {'/contacts3': [1, 2, 3]});
+      t.info = futureInfo;
+      t.bare = true;
+      final r = await t.connect();
+      final logs = await BoardLogs.read(r);
+      expect([logs.log, logs.freeze, logs.cardProblem, logs.hasCard], [null, null, null, false]);
+      expect(logs.report(), startsWith('PocketMesh 2 logs'));
+      await logs.keep(logsFolder(root, logs.board));
+      expect((await newestKeptLogs(root))!.path, startsWith('${root.path}/wifi_logs/pocketmesh/pocketmesh-logs-'));
+      final b = await BoardBackup.make(r, backupsFolder(root, r.board));
+      expect(b.dir.path, startsWith('${root.path}/wifi_backups/pocketmesh/'));
+      expect(b.saved, 1);
+      expect(await File('${root.path}/wifi_logs/tdeck/tdeck-logs-2026-12-26_100000.txt').exists(), isTrue);
+      await r.close();
+    });
+
     test('the logs: read, readable, and only the logs', () async {
       final r = await t.connect();
-      final logs = await TDeckLogs.read(r);
+      final logs = await BoardLogs.read(r);
       await r.close();
       expect(t.commands, ['cat /sf32_froze', 'cat /sf32_log', 'cat /sf32_batt', 'sdls /vesper', 'sdcat /vesper/events.log', 'bye']);
       final e = logs.events; // (the newest first)
@@ -293,8 +362,8 @@ void main() {
         t.shortCard = !drop;
         t.dropCard = drop;
         final r = await t.connect();
-        TDeckLogs? first;
-        final logs = await TDeckLogs.read(r, flash: (l) async => first = l);
+        BoardLogs? first;
+        final logs = await BoardLogs.read(r, flash: (l) async => first = l);
         expect(first!.freeze, contains('sleep on')); // (had before the card was tried)
         expect(logs.freeze, contains('sleep on'));
         expect(logs.cardProblem, contains(drop ? 'lost' : 'cut short'));
@@ -309,9 +378,9 @@ void main() {
       final r = await t.connect();
       t.missing = '/channels2';
       t.missingTimes = 1; // (once: tried again)
-      expect((await TDeckBackup.make(r, root)).saved, 7);
+      expect((await BoardBackup.make(r, root)).saved, 7);
       t.missingTimes = 99;
-      await expectLater(TDeckBackup.make(r, root), fails(WifiRemoteError.badData));
+      await expectLater(BoardBackup.make(r, root), fails(WifiRemoteError.badData));
       expect(await root.list().length, 1);
       await r.close();
     });
@@ -320,13 +389,22 @@ void main() {
       final root = await Directory.systemTemp.createTemp('vesper-test');
       addTearDown(() => root.delete(recursive: true));
       var r = await t.connect();
-      final b = await TDeckBackup.make(r, root);
+      final b = await BoardBackup.make(r, root);
       expect([b.saved, b.refused], [7, 2]);
-      expect(await File('${b.dir.path}/bl/a b').readAsBytes(), [1, 2, 3]);
+      expect(await File('${b.dir.path}/vm/a b').readAsBytes(), [1, 2, 3]);
+      // not the saved adverts: hundreds of files that come back by themselves
+      expect(await Directory('${b.dir.path}/bl').exists(), isFalse);
+      expect(t.commands, isNot(contains('ls')));
+      final old = await Directory.systemTemp.createTemp('vesper-test');
+      addTearDown(() => old.delete(recursive: true));
+      t.oldLs = true;
+      expect((await BoardBackup.make(r, old)).saved, 7);
+      expect(t.commands, contains('ls'));
+      expect(t.commands.any((c) => c.startsWith('cat /bl/')), isFalse);
       expect(await File('${b.dir.path}/big').readAsBytes(), files['/big']);
       expect(await File('${b.dir.path}/sf32_wifi').exists(), isFalse);
       t.shortFiles = true;
-      await expectLater(TDeckBackup.make(r, root), fails(WifiRemoteError.badData));
+      await expectLater(BoardBackup.make(r, root), fails(WifiRemoteError.badData));
       expect(await root.list().length, 1); // (the first one only)
       await r.close(polite: false);
     });
@@ -354,7 +432,7 @@ void main() {
       r = await t.connect();
       final sha = (await Sha256().hash(image)).bytes;
       await expectLater(r.update(image, sha), fails(WifiRemoteError.dropped));
-      expect(r.updateOpen, isTrue); // (the T-Deck may still be waiting for the rest)
+      expect(r.updateOpen, isTrue); // (the board may still be waiting for the rest)
       await r.close();
       expect(t.commands.where((c) => c == 'bye').length, 1); // (none into a half-sent update)
       t.dropAfter = 0;

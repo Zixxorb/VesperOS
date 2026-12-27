@@ -254,10 +254,10 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UpdateScreen(session: _s))),
           ),
-          if (i?.board == 'T-Deck')
+          if (i?.wifi ?? false)
             ListTile(
               leading: const Icon(Icons.wifi),
-              title: const Text('T-Deck over Wi-Fi'),
+              title: Text('${i!.board} over Wi-Fi'),
               subtitle: const Text('Read its logs, or update it from a file'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WifiScreen())),

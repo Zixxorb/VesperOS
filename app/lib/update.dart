@@ -1,4 +1,4 @@
-// Firmware updates over Bluetooth (2026-12-21, the T-Deck first): a Vesper update package (.vup,
+// Firmware updates over Bluetooth (2026-12-21; any board that says it takes them): a Vesper update package (.vup,
 // made and signed by tools/vup.py) from the latest GitHub release or a file on the phone, sent to
 // the board's update service (firmware: src/tdeck/TDeckUpdate.h has the protocol). The board checks
 // everything that matters (what it's for, Vesper's signature, the image's hash) before it installs;
@@ -23,25 +23,43 @@ const vupData = '7b3c0003-5e1a-4f3b-9c2d-56e59e5f7a10';
 const releaseRepo = 'Zixxorb/VesperOS';
 const _headerLen = 184;
 
-// The board's name in "vesper info" (board=) as packages name it
-String? updateBoardId(String board) {
-  switch (board) {
-    case 'T-Deck':
-      return 'tdeck';
-  }
-  return null;
-}
+// The board as packages name it: what it says itself ("vesper info", id=). The T-Deck's firmware
+// from before that (2026-12-26) only gives the name people read.
+String? updateBoardId(VesperInfo i) => i.id ?? (i.board == 'T-Deck' ? 'tdeck' : null);
 
-// "1.6.0" > "1.5.10"? (numbers compared in turn; anything after a '-' ignored)
+// A build, in words (the package's, or the board's)
+String buildName(String? variant) => switch (variant) {
+      'pm' => 'battery-saving build',
+      'arduino' => 'standard build',
+      null => 'unknown build',
+      _ => 'build "$variant"',
+    };
+
+// "1.6.0" > "1.5.10"? Numbers compared in turn; a beta comes before its release, and betas in
+// their order: 1.6.0-beta.2 < 1.6.0-beta.10 < 1.6.0
 int compareVersions(String a, String b) {
-  List<int> parts(String v) =>
-      v.split('-').first.split('.').map((p) => int.tryParse(p.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0).toList();
-  final x = parts(a), y = parts(b);
+  (List<int>, List<String>) parts(String v) {
+    final dash = v.indexOf('-');
+    final nums = (dash < 0 ? v : v.substring(0, dash)).split('.');
+    return (
+      [for (final p in nums) int.tryParse(p.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0],
+      dash < 0 ? const [] : v.substring(dash + 1).split('.')
+    );
+  }
+
+  final (x, xb) = parts(a);
+  final (y, yb) = parts(b);
   for (var i = 0; i < x.length || i < y.length; i++) {
     final d = (i < x.length ? x[i] : 0) - (i < y.length ? y[i] : 0);
     if (d != 0) return d.sign;
   }
-  return 0;
+  if (xb.isEmpty || yb.isEmpty) return yb.length.sign - xb.length.sign;
+  for (var i = 0; i < xb.length && i < yb.length; i++) {
+    final m = int.tryParse(xb[i]), n = int.tryParse(yb[i]);
+    final d = m != null && n != null ? m.compareTo(n) : xb[i].compareTo(yb[i]);
+    if (d != 0) return d.sign;
+  }
+  return (xb.length - yb.length).sign;
 }
 
 class UpdatePackage {
@@ -71,7 +89,7 @@ class UpdatePackage {
 
   // Why it isn't for this board (null: it is)
   String? mismatch(VesperInfo info) {
-    if (board != updateBoardId(info.board)) return 'This update is for another board.';
+    if (board != updateBoardId(info)) return 'This update is for another board.';
     if (kind != 'companion') return 'This update is for another kind of firmware.';
     if (variant != info.ota) return 'This update is for another build of this board.';
     return null;
@@ -89,7 +107,7 @@ class ReleaseOffer {
 // Asks GitHub for the latest release, at most once a day (the answer is kept); [force]: now.
 // Sends nothing about the user or the board: a plain request for the public release list.
 Future<ReleaseOffer?> latestRelease(VesperInfo info, {bool force = false}) async {
-  final board = updateBoardId(info.board), variant = info.ota;
+  final board = updateBoardId(info), variant = info.ota;
   if (board == null || variant == null) return null;
   final prefs = await SharedPreferences.getInstance();
   final now = DateTime.now().millisecondsSinceEpoch;

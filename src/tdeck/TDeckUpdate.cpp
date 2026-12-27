@@ -67,9 +67,14 @@ static bool verifySig(const uint8_t sig[UPD_SIG_LEN], const uint8_t* msg, size_t
   return ed25519_verify(sig, msg, len, pub) == 1;
 }
 
-static UpdateTarget target() {
+vesper::BoardInfo tdeckBoardInfo() {
   const esp_partition_t* p = esp_ota_get_next_update_partition(NULL);
-  return UpdateTarget{"tdeck", "companion", VUP_VARIANT, p ? (uint32_t)p->size : 0, UPDATE_PUBLIC_KEY, verifySig};
+  return vesper::BoardInfo{"tdeck", "T-Deck", "companion", VUP_VARIANT, VESPER_VERSION, p ? (uint32_t)p->size : 0, "esp32s3"};
+}
+
+static UpdateTarget target() {
+  vesper::BoardInfo b = tdeckBoardInfo();
+  return UpdateTarget{b.id, b.kind, b.build, b.slot, UPDATE_PUBLIC_KEY, verifySig};
 }
 
 static void notify(uint8_t op, const uint8_t* b, size_t n) {

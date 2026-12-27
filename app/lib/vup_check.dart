@@ -1,13 +1,15 @@
-// Is a .vup safe to send to a T-Deck over Wi-Fi? Over Bluetooth the board checks the package
-// itself; over Wi-Fi it gets the bare image and only checks its hash, so the app has to check
-// what the board's updateCheckHeader does (src/vesper/UpdatePackage.cpp): what it's for, Vesper's
-// signature, and the image against the signed hash. All before anything is sent.
+// Is a .vup safe to send to a board over Wi-Fi? Over Bluetooth the board checks the package itself;
+// over Wi-Fi it gets the bare image and only checks its hash, so the app has to check what the
+// board's updateCheckHeader does (src/vesper/UpdatePackage.cpp). In two parts, for any board:
+// [checkUpdate], the file alone (whole, Vesper's signature, the image against the signed hash), when
+// it's chosen; and [whyNotFor], against what the connected board says it is, before anything is sent.
 
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
 import 'update.dart';
+import 'wifi_remote.dart' show WifiBoard;
 
 // Vesper's release key, the public half (src/vesper/UpdateKey.h: the same bytes, tested)
 const vesperUpdateKey = [
@@ -15,7 +17,7 @@ const vesperUpdateKey = [
   0x82, 0x48, 0x0b, 0xc5, 0x5b, 0xf6, 0x38, 0x4c, 0xc3, 0x35, 0xa5, 0x20, 0x68, 0xba, 0xfe, 0x31,
 ];
 
-const tdeckSlotSize = 0x640000; // (its program slot: tools/vup.py)
+const updateFileMax = 64 * 1024 * 1024; // (bigger than any board's: not looked into)
 const _signedLen = 120;
 
 class CheckedUpdate {
@@ -26,12 +28,10 @@ class CheckedUpdate {
   const CheckedUpdate.bad(String why) : this._(null, const [], why);
 }
 
-Future<CheckedUpdate> checkTDeckUpdate(Uint8List file, {List<int> publicKey = vesperUpdateKey}) async {
+Future<CheckedUpdate> checkUpdate(Uint8List file, {List<int> publicKey = vesperUpdateKey}) async {
+  if (file.length > updateFileMax) return const CheckedUpdate.bad('That\'s too big to be a Vesper update.');
   final p = UpdatePackage.parse(file);
-  if (p == null) return const CheckedUpdate.bad('That isn\'t a whole Vesper update file (.vup).');
-  if (p.board != 'tdeck') return const CheckedUpdate.bad('This update is for another board, not the T-Deck.');
-  if (p.kind != 'companion') return const CheckedUpdate.bad('This update is for another kind of firmware.');
-  if (p.size == 0 || p.size > tdeckSlotSize) return const CheckedUpdate.bad('This update is the wrong size for a T-Deck.');
+  if (p == null || p.size == 0) return const CheckedUpdate.bad('That isn\'t a whole Vesper update file (.vup).');
   bool same(List<int> a, List<int> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
@@ -51,13 +51,17 @@ Future<CheckedUpdate> checkTDeckUpdate(Uint8List file, {List<int> publicKey = ve
   if (!same(sha, h.sublist(80, 112))) {
     return const CheckedUpdate.bad('This update file is damaged. Get it again.');
   }
-  if (p.image[0] != 0xE9) return const CheckedUpdate.bad('What\'s in this update isn\'t T-Deck firmware.');
   return CheckedUpdate._(p, sha, null);
 }
 
-// The build, in words (the package's: the T-Deck can't say over Wi-Fi which one it runs)
-String buildName(String variant) => switch (variant) {
-      'pm' => 'battery-saving build',
-      'arduino' => 'standard build',
-      _ => 'build "$variant"',
-    };
+// Why a genuine package can't go on this board (null: it can). Another build of the same firmware
+// may: over Wi-Fi that's allowed, and the screen says so.
+String? whyNotFor(UpdatePackage p, WifiBoard b) {
+  if (b.id == null) return 'This board doesn\'t say what it is, so the app won\'t send it an update.';
+  if (p.board != b.id) return 'This update is for another board (${p.board}), not the ${b.name}.';
+  if (p.kind != b.kind) return 'This update is for another kind of firmware (${p.kind}).';
+  if (b.slot <= 0) return 'The ${b.name} doesn\'t take updates over Wi-Fi.';
+  if (p.size > b.slot) return 'This update is too big for the ${b.name}.';
+  if ((b.chip ?? '').startsWith('esp32') && p.image[0] != 0xE9) return 'What\'s in this update isn\'t firmware for the ${b.name}.';
+  return null;
+}

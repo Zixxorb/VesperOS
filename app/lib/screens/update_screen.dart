@@ -43,12 +43,6 @@ class _UpdateScreenState extends State<UpdateScreen> {
 
   static String _mb(int b) => (b / 1048576).toStringAsFixed(1);
 
-  static String _buildName(String? v) => switch (v) {
-        'pm' => 'battery-saving build',
-        'arduino' => 'standard build',
-        _ => 'build ${v ?? '?'}',
-      };
-
   Future<void> _fromRelease() async {
     final r = _s.release;
     if (r == null) return;
@@ -170,7 +164,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
           children.add(ListTile(
             leading: const Icon(Icons.memory),
             title: Text('Vesper ${info.version}'),
-            subtitle: Text(_s.takesUpdates ? '${info.board} · ${_buildName(info.ota)}' : info.board),
+            subtitle: Text(_s.takesUpdates ? '${info.board} · ${buildName(info.ota)}' : info.board),
           ));
           if (!_s.takesUpdates) {
             children.add(const ListTile(

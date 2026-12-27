@@ -35,7 +35,7 @@ the code and is still built.
 - Every board's targets are built for each change:
   - SF32: companion (also `SF32_REMOTE_TOUCH=1`), repeater, room server
   - T-Deck: `tdeck_companion`, `tdeck_debug`, `tdeck_repeater`, `tdeck_room_server`
-  - `tdeck_pm`, `tdeck_pm_debug`
+  - `tdeck_pm` (the released companion), `tdeck_pm_debug`
 - A new port brings over every existing feature and lists any gaps.
 
 ## Project layout
@@ -352,7 +352,32 @@ clock moves each minute.
 - **The SF32**: not yet. SiFli's Bluetooth update needs a new partition table, an updater region
   and bootloader changes, which have to go on by USB first (docs/TODO.md).
 - **The build**: packages say which build they are (`pm`: tdeck-pm, `arduino`: tdeck/) and a board
-  only takes its own (`vesper info` says `ota=<build>`). CI builds and signs the `arduino` one.
+  only takes its own (`vesper info` says `ota=<build>`). Releases have the `pm` one only. Don't rename
+  it: every T-Deck that has it would refuse the next update.
+
+## A new board: updates over Wi-Fi and Bluetooth
+
+The Vesper app has no list of boards. A board that wants updates from it needs:
+
+1. **What it is**: a `vesper::BoardInfo` (`src/vesper/BoardInfo.h`): the id packages name it by (at
+   most 16 of a-z, 0-9, `_`, `-`), its name, firmware kind, build, version, the size of its program
+   slot and its chip. The T-Deck's: `tdeckBoardInfo()` in `src/tdeck/TDeckUpdate.cpp`.
+2. **Wi-Fi**: the protocol in `src/tdeck/TDeckNetRemote.cpp`'s header comment on port 7337, with
+   `info`, `ls`, `cat` and `ota` at least. The logs, the card (`sdls`, `sdcat`) and the rest may
+   answer `ERR unknown`. In `vesper info`: `id=` and `wifi=1` (the app then shows it in Settings).
+3. **Bluetooth**: the service in `src/tdeck/TDeckUpdate.h`, and `ota=<build>` and `id=` in `vesper info`.
+4. **Packages**: a line in `BOARDS` in `tools/vup.py` with its slot, builds and own checks; CI makes
+   `vesper-<id>-companion-<build>-<version>.vup`, the name the app looks for in a release.
+
+`app/test/wifi_remote_test.dart` has a made-up board (PocketMesh 2) the app knows nothing about.
+
+## Releases and betas
+
+`VESPER_VERSION` (src/platform/variant.h), then a tag of the same name. `1.6.0`: every board's files,
+`docs/RELEASE_NOTES.md`. `1.6.0-beta.2`: the T-Deck's files and the app, a GitHub pre-release with
+`docs/RELEASE_NOTES_BETA.md`; the last full release stays "latest". The notes must name the version.
+The app comes with every release, betas too, under its own version (`app/pubspec.yaml`): the notes
+must name its file. `ci/publish.sh` checks all that and says what it would publish with `DRY_RUN=1`.
 
 ## Radio
 

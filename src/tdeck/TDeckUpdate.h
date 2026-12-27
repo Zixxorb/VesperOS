@@ -22,6 +22,7 @@
 //   'X' result(1)              stopped by the board (it timed out, or failed to write)
 //   'R'                        restarting into it now
 #include <stdint.h>
+#include "../vesper/BoardInfo.h"
 
 #define VUP_SERVICE_UUID "7b3c0001-5e1a-4f3b-9c2d-56e59e5f7a10"
 #define VUP_CTRL_UUID    "7b3c0002-5e1a-4f3b-9c2d-56e59e5f7a10"
@@ -36,4 +37,5 @@ TDeckUpdateState tdeckUpdateState();
 uint8_t tdeckUpdatePercent();
 const char* tdeckUpdateVersion();      // the one coming in
 const char* tdeckUpdateVariant();      // this build's: "pm" or "arduino" (vesper info's ota=)
+vesper::BoardInfo tdeckBoardInfo();    // what it says it is ("info" over Wi-Fi, vesper info's id=)
 void tdeckUpdateRestarting();          // UITask: just before the restart (tells the app)

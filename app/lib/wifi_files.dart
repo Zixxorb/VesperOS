@@ -1,4 +1,4 @@
-// What the app reads from a T-Deck over Wi-Fi (wifi_remote.dart): its logs, made readable and put
+// What the app reads from a board over Wi-Fi (wifi_remote.dart): its logs, made readable and put
 // in one text file to send on, and the backup made before an update. No screens, no Flutter here.
 //
 // The logs file holds the logs only: never settings, contacts, channels, keys or Wi-Fi details
@@ -14,7 +14,7 @@ import 'wifi_remote.dart';
 
 String _two(int v) => v.toString().padLeft(2, '0');
 
-// "2026-12-26 16:05:09", as the T-Deck's own logs write it
+// "2026-12-26 16:05:09", as the board's own logs write it
 String logTime(DateTime t) =>
     '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}:${_two(t.minute)}:${_two(t.second)}';
 
@@ -104,23 +104,25 @@ List<String>? batteryLines(Uint8List b) {
 }
 
 // ---- all of them ----
-class TDeckLogs {
+class BoardLogs {
+  final WifiBoard board; // whose
   final DateTime readAt;
   final Uint8List? log, froze, battery; // (null: no such file, which is normal)
   final Uint8List? cardEvents, cardBattery;
   final String? cardProblem; // why the microSD card's logs aren't all here
-  const TDeckLogs(
-      {required this.readAt, this.log, this.froze, this.battery, this.cardEvents, this.cardBattery, this.cardProblem});
+  const BoardLogs(
+      {required this.board, required this.readAt, this.log, this.froze, this.battery, this.cardEvents, this.cardBattery, this.cardProblem});
 
   // Its own storage's logs first, given to [flash] at once: the freeze note is among them, and the
   // microSD card can be the very thing that's failing. The card's then don't have to work: what
   // went wrong is in [cardProblem]. (Stopped by the user: that's thrown.)
-  static Future<TDeckLogs> read(WifiRemote r,
-      {void Function(String what, double? fraction)? progress, Future<void> Function(TDeckLogs logs)? flash}) async {
+  static Future<BoardLogs> read(WifiRemote r,
+      {void Function(String what, double? fraction)? progress, Future<void> Function(BoardLogs logs)? flash}) async {
     Future<Uint8List?> get(String cmd, String what) async {
       progress?.call(what, null);
       final f = await r.file(cmd, progress: (got, total) => progress?.call(what, total > 0 ? got / total : null));
-      if (f.refused != null) throw WifiRemoteException(WifiRemoteError.refused, 'The T-Deck wouldn\'t give $what: ${f.refused}');
+      if (f.refused == 'ERR unknown') return null; // (a board without that)
+      if (f.refused != null) throw WifiRemoteException(WifiRemoteError.refused, 'The board wouldn\'t give $what: ${f.refused}');
       return f.data;
     }
 
@@ -129,13 +131,13 @@ class TDeckLogs {
     final log = await get('cat /sf32_log', 'the event log');
     final battery = await get('cat /sf32_batt', 'the battery history');
     final at = DateTime.now();
-    TDeckLogs all({Uint8List? events, Uint8List? volts, String? problem}) => TDeckLogs(
-        readAt: at, log: log, froze: froze, battery: battery, cardEvents: events, cardBattery: volts, cardProblem: problem);
+    BoardLogs all({Uint8List? events, Uint8List? volts, String? problem}) => BoardLogs(
+        board: r.board, readAt: at, log: log, froze: froze, battery: battery, cardEvents: events, cardBattery: volts, cardProblem: problem);
     await flash?.call(all(problem: 'not read yet'));
     Uint8List? events, volts;
     try {
       progress?.call('the microSD card', null);
-      final card = {for (final l in await r.lines('sdls /vesper')) l.split(' ').first.split('/').last};
+      final card = {for (final l in await r.lines('sdls /vesper', unknownIsEmpty: true)) l.split(' ').first.split('/').last};
       if (card.contains('events.log')) events = await get('sdcat /vesper/events.log', 'the microSD card\'s event log');
       if (card.contains('battery.csv')) volts = await get('sdcat /vesper/battery.csv', 'the microSD card\'s battery log');
     } on WifiRemoteException catch (e) {
@@ -160,13 +162,13 @@ class TDeckLogs {
   int get cardLines => _lines(cardEvents) + _lines(cardBattery);
   static int _lines(Uint8List? b) => b == null ? 0 : b.where((c) => c == 10).length;
 
-  String get fileName => 'tdeck-logs-${_stamp(readAt)}.txt';
+  String get fileName => '${board.folder}-logs-${_stamp(readAt)}.txt';
 
   // One file with all of them. [cardTail]: only the end of the microSD card's logs, about this
   // many characters of each (for the clipboard, which can't hold megabytes).
   String report({int? cardTail}) {
     final o = StringBuffer()
-      ..writeln('T-Deck logs, read over Wi-Fi ${logTime(readAt)} (times are the phone\'s, unless said)')
+      ..writeln('${board.id == null ? 'Board' : board.name} logs, read over Wi-Fi ${logTime(readAt)} (times are the phone\'s, unless said)')
       ..writeln('Only the logs: no settings, contacts, channels, keys or Wi-Fi details.');
     void part(String title, String? body, String none) => o
       ..writeln()
@@ -201,8 +203,8 @@ class TDeckLogs {
     final noCard = cardProblem == null
         ? '(none: no microSD card in, or nothing on it yet)'
         : '(couldn\'t be read: $cardProblem)';
-    part('microSD card: events.log (the T-Deck\'s own times)', card(cardEvents), noCard);
-    part('microSD card: battery.csv (the T-Deck\'s own times)', card(cardBattery), noCard);
+    part('microSD card: events.log (the board\'s own times)', card(cardEvents), noCard);
+    part('microSD card: battery.csv (the board\'s own times)', card(cardBattery), noCard);
     return o.toString();
   }
 
@@ -216,11 +218,14 @@ class TDeckLogs {
   }
 }
 
-// The newest logs kept by [TDeckLogs.keep] (null: none)
-Future<File?> newestKeptLogs(Directory dir) async {
+// The newest logs kept by [BoardLogs.keep] (null: none)
+// from any board, [storage] being the app's own folder
+Future<File?> newestKeptLogs(Directory storage) async {
+  final dir = Directory('${storage.path}/$_logsRoot');
   if (!await dir.exists()) return null;
-  final all = [await for (final e in dir.list()) if (e is File && e.path.endsWith('.txt')) e]
-    ..sort((a, b) => a.path.compareTo(b.path));
+  String when(File f) => RegExp(r'\d{4}-\d\d-\d\d_\d{6}').stringMatch(f.path.split('/').last) ?? '';
+  final all = [await for (final e in dir.list(recursive: true)) if (e is File && e.path.endsWith('.txt')) e]
+    ..sort((a, b) => when(a).compareTo(when(b)));
   return all.isEmpty ? null : all.last;
 }
 
@@ -234,22 +239,58 @@ Future<void> _prune(Directory dir, {int keep = 5}) async {
   }
 }
 
+// ---- where they're kept ----
+// A folder for each kind of board in the app's private storage, so one board's never push out
+// another's (each keeps its newest 5). Both are kept out of Android's own backups, by name:
+// android/app/src/main/res/xml.
+const _logsRoot = 'wifi_logs', _backupsRoot = 'wifi_backups';
+
+extension WifiBoardFolder on WifiBoard {
+  String get folder => id ?? 'board'; // (plain letters and digits: WifiBoard.parse)
+}
+
+Directory logsFolder(Directory storage, WifiBoard b) => Directory('${storage.path}/$_logsRoot/${b.folder}');
+Directory backupsFolder(Directory storage, WifiBoard b) => Directory('${storage.path}/$_backupsRoot/${b.folder}');
+
+// App 1.1.0 kept the T-Deck's in folders of its own: moved to where they belong now
+Future<void> moveOldFolders(Directory storage) async {
+  for (final (from, to) in [('tdeck_logs', logsFolder), ('tdeck_backups', backupsFolder)]) {
+    try {
+      final old = Directory('${storage.path}/$from'), now = to(storage, WifiBoard.oldTDeck);
+      if (!await old.exists() || await now.exists()) continue;
+      await now.parent.create(recursive: true);
+      await old.rename(now.path);
+    } catch (_) {} // (they stay where they are, still out of Android's backups)
+  }
+}
+
 // ---- the backup before an update ----
-class TDeckBackup {
+class BoardBackup {
   final Directory dir;
   final int saved, refused;
-  const TDeckBackup(this.dir, this.saved, this.refused);
+  const BoardBackup(this.dir, this.saved, this.refused);
 
-  // Every data file the T-Deck gives (as wremote.py's backup), into a new folder in [root]. The
+  // The board's data files (contacts, channels, messages, settings, logs), into a new folder in [root]. The
   // identity and the Wi-Fi passwords it refuses, always. Throws if the link drops, a file comes
   // cut short or can't be opened (tried twice), or nothing could be saved: then there's no backup,
   // and no update. The newest 5 kept.
-  static Future<TDeckBackup> make(WifiRemote r, Directory root,
+  static Future<BoardBackup> make(WifiRemote r, Directory root,
       {void Function(int done, int total)? progress, void Function(int count)? listing}) async {
+    // Not /bl/: MeshCore's copy of each contact's last advert, a small file for each. They come back
+    // as the nodes are heard, and were nearly all of the wait (2026-12-26, a T-Deck: 350 of its 379
+    // files, 3 min 43 s; everything else 7 s). "ls data" leaves them out of the list too; firmware
+    // from before it lists them all.
+    List<String> list;
+    try {
+      list = await r.lines('ls data', progress: listing);
+    } on WifiRemoteException catch (e) {
+      if (e.kind != WifiRemoteError.refused) rethrow;
+      list = await r.lines('ls', progress: listing);
+    }
     final names = <String>[];
-    for (final l in await r.lines('ls', progress: listing)) {
+    for (final l in list) {
       final sp = l.lastIndexOf(' ');
-      if (sp > 0) names.add(l.substring(0, sp));
+      if (sp > 0 && !l.startsWith('/bl/')) names.add(l.substring(0, sp));
     }
     final name = _stamp(DateTime.now());
     final part = Directory('${root.path}/.$name.part');
@@ -260,7 +301,7 @@ class TDeckBackup {
         progress?.call(i, names.length);
         final steps = path.split('/').where((s) => s.isNotEmpty).toList();
         if (steps.isEmpty || steps.any((s) => s == '.' || s == '..' || s.contains('\x00'))) {
-          throw const WifiRemoteException(WifiRemoteError.badData, 'The T-Deck\'s list of files was garbled.');
+          throw const WifiRemoteException(WifiRemoteError.badData, 'The board\'s list of files was garbled.');
         }
         var f = await r.file('cat $path');
         if (f.data == null && f.refused == null) f = await r.file('cat $path'); // (an open can fail once)
@@ -270,17 +311,17 @@ class TDeckBackup {
         }
         final data = f.data;
         if (data == null) {
-          throw WifiRemoteException(WifiRemoteError.badData, 'The T-Deck couldn\'t open $path${f.refused == null ? '' : ' (${f.refused})'}.');
+          throw WifiRemoteException(WifiRemoteError.badData, 'The board couldn\'t open $path${f.refused == null ? '' : ' (${f.refused})'}.');
         }
         final to = File('${part.path}/${steps.join('/')}');
         await to.parent.create(recursive: true);
         await to.writeAsBytes(data, flush: true);
         saved++;
       }
-      if (saved == 0) throw const WifiRemoteException(WifiRemoteError.badData, 'The T-Deck gave no files to back up.');
+      if (saved == 0) throw const WifiRemoteException(WifiRemoteError.badData, 'The board gave no files to back up.');
       final dir = await part.rename('${root.path}/$name'); // (whole, or not there)
       await _prune(root);
-      return TDeckBackup(dir, saved, refused);
+      return BoardBackup(dir, saved, refused);
     } catch (_) {
       try {
         await part.delete(recursive: true);

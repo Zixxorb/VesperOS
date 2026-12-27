@@ -220,8 +220,9 @@ cd tdeck && ./build.sh && ./flash.sh   # flash.sh saves the data partition first
 ```
 
 `ci/build-tdeck.sh` makes the release images (`dist/tdeck.zip`) on a clean machine.
-`tdeck-pm/` is an experimental build with ESP-IDF from source, for light sleep (see
-[tdeck/README.md](tdeck/README.md#light-sleep-experimental-tdeck-pm)).
+The released companion is `tdeck-pm/`'s: the same sources with ESP-IDF built from source, so the
+chip can sleep with the screen off (`tdeck-pm/build.sh -e tdeck_pm`, `tdeck-pm/flash.sh`; see
+[tdeck/README.md](tdeck/README.md#light-sleep-tdeck-pm)).
 
 ### T-Display-SF32
 
@@ -854,7 +855,7 @@ src/arduino/      a minimal Arduino layer for MeshCore
 src/companion_ui/ the companion's screen UI (MeshCore's ui-new plus ui_*.inc)
 src/vesper/       Vesper's logic apart from the screens (messages, bot, spam filter, Starlits, updates...): plain C++, every board
 src/tdeck/        the LilyGo T-Deck port (PlatformIO: tdeck/, see tdeck/README.md)
-tdeck-pm/         the T-Deck with ESP-IDF from source, for light sleep (experimental)
+tdeck-pm/         the T-Deck companion as released: ESP-IDF from source, for light sleep
 lib/              vendored libraries; MeshCore is fetched by setup.sh (its files used as they are: tools/gen_meshcore.py)
 tools/            flashing helper, screenshots, remote touch, battery counters, font/emoji/logo generators, vup.py (update packages)
 tests/            host/: src/vesper's tests on a PC (run on every push); fuzz/: fuzzing it (by hand)

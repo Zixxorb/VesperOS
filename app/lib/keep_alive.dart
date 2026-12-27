@@ -177,7 +177,7 @@ class BoardKeepAlive {
   }
 }
 
-// The same service while a T-Deck is being read or updated over Wi-Fi (wifi_screen.dart), and the
+// The same service while a board is being read or updated over Wi-Fi (wifi_screen.dart), and the
 // screen kept on: with it off the phone may sleep and the transfer stop. With a board connected
 // over Bluetooth its service is already running: left alone, both ways.
 class WifiKeepAlive {
@@ -200,7 +200,7 @@ class WifiKeepAlive {
       final r = await FlutterForegroundTask.startService(
         serviceId: notifyKeepAliveId,
         serviceTypes: [ForegroundServiceTypes.connectedDevice],
-        notificationTitle: 'Connected to a T-Deck over Wi-Fi',
+        notificationTitle: 'Connected to a board over Wi-Fi',
         notificationText: 'Keep the hotspot on and the app open',
         notificationIcon: BoardKeepAlive._icon,
       );

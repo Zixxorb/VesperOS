@@ -16,7 +16,7 @@ is planned.
 | **Map** | The nodes that share a position, on a topographic or satellite map (USGS National Map) or a street map (OpenStreetMap), and you. For a node or any spot (hold the map): its ground height, distance and direction, and the **line of sight** from you: the ground between, the signal's zone (first Fresnel zone at your radio's frequency), what's in the way, antenna heights you can change. A **3D** view (terrain at its real height or up to 3x, nodes on poles as tall as their antennas), an **eye-level** view where you stand, a **compass** mode, dark maps with the phone's dark mode. **Offline areas** save what the map shows (and the heights) for places without signal; street maps can't be saved (OpenStreetMap's rules) |
 | **Settings** | The board's own Settings groups (Radio, Connections, Messages, ... System, About), changed on the board as you tap. Text too: the node's name, the Bluetooth name, the region, the spam filter's lists, which a board without a keyboard (the SF32) can't type itself. MeshCore's own settings sit in their groups (the radio, the position, adding contacts). The phone's own notification settings are under Messages |
 | **Update firmware** | Settings > About: a firmware update over Bluetooth (the T-Deck; below) |
-| **T-Deck over Wi-Fi** | Settings > About, or the first screen (no Bluetooth needed): reads a T-Deck's logs and updates its firmware over the phone's hotspot (below) |
+| **A board over Wi-Fi** | Settings > About, or the first screen (no Bluetooth needed): reads a board's logs and updates its firmware over the phone's hotspot (below) |
 
 - **Nothing is sent on its own.** A message goes out only from the Send button, and every request
   to a node (a login, a status) is a button. The map never sends anything on the mesh.
@@ -47,25 +47,30 @@ SF32 needs one USB update first to make room for it (docs/TODO.md).
   `src/vesper/UpdatePackage.h`; packages are made and signed with `tools/vup.py`
   (docs/DEVELOPMENT.md).
 
-## T-Deck over Wi-Fi
+## A board over Wi-Fi
 
-For a T-Deck away from home, or whose firmware has no Bluetooth update yet: with it on this phone's
+For a board away from home, or whose firmware has no Bluetooth update yet: with it on this phone's
 hotspot (2.4 GHz) or the same Wi-Fi, and its Settings > Connections > Wi-Fi > **Remote access** on,
 type the Address and Key it shows. No PC and no internet needed. The address is remembered, the key never.
 
+- **Any Vesper board with Remote access**, not a list of them: once connected it says what it is (its
+  name, which updates fit it, its build and version, the room it has), and the app goes by that. The
+  T-Deck is the only one so far; its firmware from before 1.6.0 can't say, so the app knows its greeting.
 - **Read logs**: the event log, freeze note and battery history, and the microSD card's
   `events.log` and `battery.csv`. Saved as one text file (or copied) to send on: only the logs, with
-  network addresses and the time zone blanked. The app keeps the last 5 in its own storage.
+  network addresses and the time zone blanked. The app keeps each kind of board's last 5 in its own storage.
 - **Update firmware** from a `.vup` file. Over Wi-Fi the board checks only the image's hash, so the
-  app checks the package first: the T-Deck's, signed with Vesper's release key, undamaged. It can't
-  tell which build (standard or battery-saving) or version the T-Deck runs, so it says the package's.
-  The T-Deck's own logs have to be read first (a failing microSD card doesn't stop it); then every file the T-Deck gives is backed up to the app's private
-  storage (the last 5 kept, out of Android's backups; no way to restore from the app yet), then the
-  image is sent. If the link drops the T-Deck keeps its firmware; switch Remote access off and on (a
-  new key) before trying again, since its firmware goes on waiting for the rest until then.
+  app checks the package first: signed with Vesper's release key, undamaged, and for the board that's
+  connected (asked again just before sending). Another build of the same board (standard or
+  battery-saving) is allowed, and said before you confirm. The board's own logs have to be read first
+  (a failing microSD card doesn't stop it); then its contacts, channels, messages, settings and logs are
+  backed up to the app's private storage (the last 5 kept, out of Android's backups; no way to restore
+  from the app yet; not the saved adverts, which come back as nodes are heard), then the image is sent. If the link drops the board keeps its firmware; switch Remote access off and on (a new
+  key) before trying again.
 - Only private addresses, one try per tap: 5 wrong keys switch Remote access off.
-- The protocol: `src/tdeck/TDeckNetRemote.cpp`; here `lib/wifi_remote.dart` (the PC's client is
-  `tdeck/wremote.py`), `lib/wifi_files.dart` (logs, backup), `lib/vup_check.dart` (the package).
+- The protocol: `src/tdeck/TDeckNetRemote.cpp` and `src/vesper/BoardInfo.h`; here
+  `lib/wifi_remote.dart` (the PC's client is `tdeck/wremote.py`), `lib/wifi_files.dart` (logs, backup),
+  `lib/vup_check.dart` (the package).
 
 ## How it talks to the board
 
@@ -100,11 +105,17 @@ Flutter 3.50 or later. Android, from Linux:
     flutter build apk --release --split-per-abi --target-platform android-arm64
     flutter install                # to a phone on USB (developer options, USB debugging on)
 
-(The release build is still signed with Flutter's debug key: fine for your own phone, not for
-publishing. An APK signed with another key can't update it in place.)
+**Signing.** Release builds are signed with the app's own key (since 1.2.2): `VESPER_APP_KEYSTORE` (a
+PKCS12 file, alias `vesper`) and `VESPER_APP_KEY_PASSWORD`, or `~/.config/vesper/app-signing.p12` and
+`app-signing.pass`. Never in the repo. Without it the build says so and uses the PC's debug key: fine
+for trying it, but it can't update a published Vesper. Losing the key means everyone reinstalls.
+Its certificate's SHA-256: `8ea2fc79ef5e998c80aa3788dac1b43df6e4431153c06ff37134d6f55f42eb3a`.
+
+Phones that had the app from before 1.2.2 (the maintainer's debug key) take one APK from
+`tools/app_bridge.sh`, which keeps their data (Android 9 and later); after it, the ordinary ones.
 
 iPhone: the same code, built on a Mac with Xcode (`flutter build ios`) and an Apple
 developer account to install it.
 
 `flutter test` runs the protocol against a fake board, the chats, the map's maths (line of sight,
-the compass, 3D), the update packages, and the Wi-Fi link against a fake T-Deck.
+the compass, 3D), the update packages, and the Wi-Fi link against a fake board.

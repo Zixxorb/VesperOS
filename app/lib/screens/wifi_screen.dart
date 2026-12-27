@@ -1,7 +1,8 @@
-// T-Deck over Wi-Fi (Settings > About, or the first screen: no Bluetooth needed): with the T-Deck
-// on this phone's hotspot, or both on the same Wi-Fi, reads its logs and updates its firmware from
-// a .vup file (wifi_remote.dart, wifi_files.dart, vup_check.dart). Nothing is sent to the T-Deck's
-// firmware until Install is tapped in the confirmation, and never before the logs have been read:
+// A board over Wi-Fi (Settings > About, or the first screen: no Bluetooth needed): with it on this
+// phone's hotspot, or both on the same Wi-Fi, reads its logs and updates its firmware from a .vup
+// file (wifi_remote.dart, wifi_files.dart, vup_check.dart). For any Vesper board with Remote access:
+// it says what it is, and the names here and the updates it's allowed follow that. Nothing is sent
+// to its firmware until Install is tapped in the confirmation, and never before the logs have been read:
 // an update can cost a freeze note otherwise.
 
 import 'dart:async';
@@ -16,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dates.dart';
 import '../keep_alive.dart';
-import '../update.dart' show UpdatePackage;
+import '../update.dart' show UpdatePackage, buildName, compareVersions;
 import '../vup_check.dart';
 import '../wifi_files.dart';
 import '../wifi_remote.dart';
@@ -71,12 +72,12 @@ class _WifiScreenState extends State<WifiScreen> {
   String? _result; // the last job's outcome
   bool _ok = false;
 
-  TDeckLogs? _logs;
+  BoardLogs? _logs;
   String _logsFrom = ''; // the address and key they were read with: a new key means a restart since
   bool _saved = false; // (the logs, to a file or the clipboard)
   bool _keptCopy = false; // (and in the app's storage)
   File? _kept; // logs read some other day, still in the app's storage
-  String _stuckKey = ''; // an update was cut off with this key: the T-Deck needs Remote access off and on
+  String _stuckKey = ''; // an update was cut off with this key: the board needs Remote access off and on
 
   String? _pickedName;
   CheckedUpdate? _picked;
@@ -84,6 +85,10 @@ class _WifiScreenState extends State<WifiScreen> {
   bool get _busy => _stage != null;
   String get _here => '${cleanAddress(_address.text)} ${cleanKey(_key.text)}';
   bool get _logsRead => _logs != null && _logsFrom == _here;
+  WifiBoard? get _board => _logsRead ? _logs!.board : null; // (null: not known yet)
+  String get _it => _nameOf(_board);
+  static String _nameOf(WifiBoard? b) => b?.id == null ? 'the board' : 'the ${b!.name}';
+  static String _cap(String t) => t[0].toUpperCase() + t.substring(1);
   bool get _saveFirst => !_keptCopy && !_saved; // (no copy of the logs anywhere yet)
 
   @override
@@ -97,7 +102,9 @@ class _WifiScreenState extends State<WifiScreen> {
       final p = await SharedPreferences.getInstance();
       final a = p.getString(_kAddress);
       if (a != null && mounted && _address.text.isEmpty) _address.text = a;
-      final f = await newestKeptLogs(await _dir('tdeck_logs'));
+      final dir = await widget.storage();
+      await moveOldFolders(dir);
+      final f = await newestKeptLogs(dir);
       if (mounted && _logs == null) setState(() => _kept = f);
     } catch (_) {}
   }
@@ -110,9 +117,6 @@ class _WifiScreenState extends State<WifiScreen> {
     _key.dispose();
     super.dispose();
   }
-
-  // (both folders are kept out of Android's backups: res/xml/backup_rules.xml, data_extraction_rules.xml)
-  Future<Directory> _dir(String name) async => Directory('${(await widget.storage()).path}/$name');
 
   void _show(String stage, {String? detail, double? fraction}) {
     if (!mounted) return;
@@ -127,10 +131,10 @@ class _WifiScreenState extends State<WifiScreen> {
   Future<void> _job(Future<String> Function(WifiRemote r) work, {bool update = false}) async {
     final address = cleanAddress(_address.text);
     setState(() {
-      _addressError = address == null ? 'The Address on the T-Deck\'s screen, like 192.168.43.77' : null;
+      _addressError = address == null ? 'The Address on the board\'s screen, like 192.168.43.77' : null;
       _keyError = keyProblem(_key.text) ??
           (cleanKey(_key.text) == _stuckKey
-              ? 'The last update was cut off. Switch Remote access off and on on the T-Deck, then type its new Key.'
+              ? 'The last update was cut off. Switch Remote access off and on on the board, then type its new Key.'
               : null);
       _result = null;
       _updating = update;
@@ -156,9 +160,9 @@ class _WifiScreenState extends State<WifiScreen> {
       text = await work(r);
       ok = true;
     } on WifiRemoteException catch (e) {
-      text = _explain(e, r?.updateOpen ?? false);
+      text = _explain(e, r?.updateOpen ?? false, r?.board);
     } catch (e) {
-      text = r?.updateOpen ?? false ? _cutOff('Something went wrong: $e') : 'Something went wrong: $e';
+      text = r?.updateOpen ?? false ? _cutOff('Something went wrong: $e', r?.board) : 'Something went wrong: $e';
     }
     if (r?.updateOpen ?? false) _stuckKey = key;
     await r?.close();
@@ -182,23 +186,23 @@ class _WifiScreenState extends State<WifiScreen> {
     });
   }
 
-  static String _cutOff(String why) => '$why\n\nThe T-Deck still runs the firmware it had: it only switches after a whole '
-      'update checks out. To start again: on the T-Deck switch Remote access off and on, type the new Key here, read the '
+  static String _cutOff(String why, WifiBoard? b) => '$why\n\n${_cap(_nameOf(b))} still runs the firmware it had: it only switches '
+      'after a whole update checks out. To start again: on ${_nameOf(b)} switch Remote access off and on, type the new Key here, read the '
       'logs and install again.';
 
   static const _reachHelp = 'Check that:\n'
       '• the hotspot is on (or both are on the same Wi-Fi)\n'
-      '• the Address here is the one on the T-Deck\'s screen now, and Remote access is still on\n'
+      '• the Address here is the one on the board\'s screen now, and Remote access is still on\n'
       '• Tailscale\'s exit node is off, or Tailscale is paused';
 
-  static String _explain(WifiRemoteException e, bool updateOpen) => switch (e.kind) {
+  static String _explain(WifiRemoteException e, bool updateOpen, WifiBoard? b) => switch (e.kind) {
         WifiRemoteError.unsure => '$e\n\nIf it doesn\'t restart, it still has the firmware it had: switch Remote access off '
             'and on, type the new Key, and start again.',
-        _ when updateOpen => _cutOff('$e'),
+        _ when updateOpen => _cutOff('$e', b),
         WifiRemoteError.unreachable => '$e\n\n$_reachHelp',
         WifiRemoteError.dropped => '$e\n\n$_reachHelp',
         WifiRemoteError.timeout =>
-          '$e Try again. If it keeps happening, switch Remote access off and on on the T-Deck, and type the new Key.',
+          '$e Try again. If it keeps happening, switch Remote access off and on on the board, and type the new Key.',
         _ => '$e',
       };
 
@@ -211,10 +215,10 @@ class _WifiScreenState extends State<WifiScreen> {
   // ---- logs ----
   Future<void> _readLogs() => _job((r) async {
         final from = _here;
-        Future<void> have(TDeckLogs logs) async {
+        Future<void> have(BoardLogs logs) async {
           var kept = true;
           try {
-            await logs.keep(await _dir('tdeck_logs'));
+            await logs.keep(logsFolder(await widget.storage(), logs.board));
           } catch (_) {
             kept = false; // (still on the screen, to save)
           }
@@ -229,7 +233,7 @@ class _WifiScreenState extends State<WifiScreen> {
         }
 
         // (its own storage's logs are shown and kept before the card is tried)
-        final logs = await TDeckLogs.read(r, progress: (what, f) => _show('Reading $what', fraction: f), flash: have);
+        final logs = await BoardLogs.read(r, progress: (what, f) => _show('Reading $what', fraction: f), flash: have);
         await have(logs);
         return [
           logs.freeze != null ? 'Logs read. There\'s a freeze note.' : 'Logs read. No freeze is noted.',
@@ -274,9 +278,7 @@ class _WifiScreenState extends State<WifiScreen> {
     try {
       final f = await widget.pickFile();
       if (f == null || !mounted) return;
-      final c = f.$2.length > tdeckSlotSize + 184
-          ? const CheckedUpdate.bad('That\'s too big to be a T-Deck update.')
-          : await checkTDeckUpdate(f.$2, publicKey: widget.publicKey);
+      final c = await checkUpdate(f.$2, publicKey: widget.publicKey);
       if (!mounted) return;
       setState(() {
         _pickedName = f.$1;
@@ -295,20 +297,27 @@ class _WifiScreenState extends State<WifiScreen> {
   static String _mb(int b) => (b / 1048576).toStringAsFixed(1);
 
   Future<void> _install() async {
-    final c = _picked, p = c?.package;
-    if (c == null || p == null || !_logsRead || _busy || _saveFirst) return;
+    final c = _picked, p = c?.package, b = _board;
+    if (c == null || p == null || b == null || _busy || _saveFirst || whyNotFor(p, b) != null) return;
     final go = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text('Install Vesper ${p.version}?'),
         scrollable: true,
         content: Text([
-          'This is the ${buildName(p.variant)} of Vesper ${p.version}. It replaces whichever version and build is on the '
-              'T-Deck now: over Wi-Fi the T-Deck can\'t say which that is.',
+          if (b.version == null || b.build == null)
+            'This is the ${buildName(p.variant)} of Vesper ${p.version}. It replaces whichever version and build is on '
+                '$_it now: its firmware is too old to say which that is.'
+          else
+            '${_cap(_it)} gets Vesper ${p.version}, the ${buildName(p.variant)}. It has ${b.version}, the '
+                '${buildName(b.build)}, now.',
+          if (b.build != null && b.build != p.variant) 'This SWITCHES it to another build.',
+          if (b.version != null && compareVersions(p.version, b.version!) < 0) 'This is OLDER than the Vesper on it.',
+          if (b.version != null && compareVersions(p.version, b.version!) == 0) 'This is the same version as it has.',
           if (_logs!.cardProblem != null) 'The microSD card\'s logs aren\'t all in what was read. They stay on the card.',
           if (!_saved) 'You haven\'t saved the logs to a file yet. The app has kept its own copy.',
           'First its files are backed up to this phone. Then the update is sent: a few minutes in all.',
-          'Until it\'s done: keep the T-Deck plugged in, the hotspot on, the phone near it and this screen open.',
+          'Until it\'s done: keep $_it plugged in, the hotspot on, the phone near it and this screen open.',
         ].join('\n\n')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
@@ -321,12 +330,16 @@ class _WifiScreenState extends State<WifiScreen> {
   }
 
   Future<String> _send(WifiRemote r, UpdatePackage p, List<int> sha) async {
-    _show('Backing up the T-Deck', detail: 'Reading its list of files. This can take over a minute.');
-    final TDeckBackup b;
+    // (this connection's board, not only the one whose logs were read)
+    final no = whyNotFor(p, r.board);
+    if (no != null) throw WifiRemoteException(WifiRemoteError.refused, '$no Nothing was sent.');
+    final it = _nameOf(r.board);
+    _show('Backing up $it', detail: 'Reading its list of files. On older firmware this takes over a minute.');
+    final BoardBackup b;
     try {
-      b = await TDeckBackup.make(r, await _dir('tdeck_backups'),
-          listing: (n) => _show('Backing up the T-Deck', detail: '$n files found'),
-          progress: (i, n) => _show('Backing up the T-Deck', detail: 'File ${i + 1} of $n', fraction: i / n));
+      b = await BoardBackup.make(r, backupsFolder(await widget.storage(), r.board),
+          listing: (n) => _show('Backing up $it', detail: '$n files found'),
+          progress: (i, n) => _show('Backing up $it', detail: 'File ${i + 1} of $n', fraction: i / n));
     } on WifiRemoteException catch (e) {
       if (e.kind == WifiRemoteError.cancelled) rethrow;
       throw WifiRemoteException(e.kind, 'The backup failed, so nothing was installed. $e');
@@ -345,10 +358,10 @@ class _WifiScreenState extends State<WifiScreen> {
       _show(stage, detail: '$pct% · ${_mb(sent)} of ${_mb(total)} MB', fraction: sent / total);
     }, checking: () {
       _checking = true;
-      _show('The T-Deck is checking it', detail: 'This can take over a minute.');
+      _show('${_cap(it)} is checking it', detail: 'This can take over a minute.');
     });
-    return 'Installed. The T-Deck is restarting into Vesper ${p.version} (${buildName(p.variant)}).\n\n'
-        'For its first minute the new firmware is on trial: if it crashes, the T-Deck goes back to the one before by '
+    return 'Installed. ${_cap(it)} is restarting into Vesper ${p.version} (${buildName(p.variant)}).\n\n'
+        'For its first minute the new firmware is on trial: if it crashes, $it goes back to the one before by '
         'itself. Leave it on for that minute.\n\n'
         'Remote access is off after the restart. To connect again, switch it on and type the new Key.\n\n'
         'Backed up to this phone first: ${b.saved} file${b.saved == 1 ? '' : 's'}.';
@@ -361,7 +374,7 @@ class _WifiScreenState extends State<WifiScreen> {
     return PopScope(
       canPop: !_busy, // (Stop first)
       child: Scaffold(
-        appBar: AppBar(title: const Text('T-Deck over Wi-Fi')),
+        appBar: AppBar(title: Text('${_board?.id == null ? 'Board' : _board!.name} over Wi-Fi')),
         // (always in sight while something's going on, wherever the page is scrolled to)
         bottomNavigationBar: _busy ? SafeArea(child: _progress(theme)) : null,
         body: SingleChildScrollView(
@@ -376,8 +389,8 @@ class _WifiScreenState extends State<WifiScreen> {
               trailing: TextButton(onPressed: _busy ? null : _saveKept, child: const Text('Save')),
             ),
           _heading(theme, '1. Read the logs'),
-          _pad(const Text('Its event log, freeze note and battery history, and the logs on its microSD card. Nothing on '
-              'the T-Deck is changed.')),
+          _pad(Text('Its event log, freeze note and battery history, and the logs on its microSD card. Nothing on '
+              '$_it is changed.')),
           _pad(Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
@@ -431,16 +444,16 @@ class _WifiScreenState extends State<WifiScreen> {
           ]),
         );
     return ExpansionTile(
-      title: const Text('Get the T-Deck ready'),
+      title: const Text('Get the board ready'),
       initiallyExpanded: true,
       shape: const Border(),
       childrenPadding: const EdgeInsets.only(top: 4),
       children: [
-        step(Icons.wifi_tethering, 'On this phone, turn on the hotspot and set its band to 2.4 GHz: the T-Deck has no 5 GHz. '
+        step(Icons.wifi_tethering, 'On this phone, turn on the hotspot and set its band to 2.4 GHz: most boards have no 5 GHz. '
             '(Or have both on the same Wi-Fi.)'),
-        step(Icons.wifi, 'On the T-Deck: Settings > Connections > Wi-Fi > Networks > Add network, and pick the hotspot.'),
+        step(Icons.wifi, 'On the board: Settings > Connections > Wi-Fi > Networks > Add network, and pick the hotspot.'),
         step(Icons.lock_open, 'On the same Wi-Fi page, switch Remote access on. It shows an Address and a Key.'),
-        step(Icons.power, 'Keep the T-Deck plugged in: on a low battery its Wi-Fi doesn\'t start.'),
+        step(Icons.power, 'Keep the board plugged in: on a low battery its Wi-Fi may not start.'),
       ],
     );
   }
@@ -497,7 +510,7 @@ class _WifiScreenState extends State<WifiScreen> {
           if (_updating) ...[
             const SizedBox(height: 6),
             Text(_sending
-                ? 'Don\'t turn the hotspot off or leave this screen. If the link drops, the T-Deck keeps the firmware it has.'
+                ? 'Don\'t turn the hotspot off or leave this screen. If the link drops, $_it keeps the firmware it has.'
                 : 'Keep the hotspot on and this screen open.'),
           ],
           if (!_checking)
@@ -603,20 +616,27 @@ class _WifiScreenState extends State<WifiScreen> {
         ),
       ];
     }
+    final b = _board, no = b == null ? null : whyNotFor(p, b);
+    final other = b?.build != null && b!.build != p.variant;
     return [
       ListTile(
         leading: Icon(Icons.verified_outlined, color: theme.colorScheme.primary),
         title: Text('Vesper ${p.version}, ${buildName(p.variant)}'),
-        subtitle: Text('Genuine (signed by Vesper), for the T-Deck · ${_mb(p.size)} MB'),
+        subtitle: Text('Genuine (signed by Vesper), for ${b != null && b.id == p.board ? _it : 'the board "${p.board}"'}'
+            ' · ${_mb(p.size)} MB'),
       ),
-      _pad(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(Icons.warning_amber, color: theme.colorScheme.error),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text('It replaces whichever build is on the T-Deck. There are two, "standard" and "battery-saving": '
-              'this is the ${buildName(p.variant)}.'),
-        ),
-      ])),
+      if (no != null)
+        ListTile(leading: Icon(Icons.error_outline, color: theme.colorScheme.error), title: Text(no))
+      else if (b?.build == null || other)
+        _pad(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.warning_amber, color: theme.colorScheme.error),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(other
+                ? '${_cap(_it)} has the ${buildName(b.build)} now: this switches it to the ${buildName(p.variant)}.'
+                : 'It replaces whichever build is on the board. This is the ${buildName(p.variant)}.'),
+          ),
+        ])),
       if (!_logsRead && !_busy)
         _pad(Text('Read the logs first (above, with this Key): an update could lose a freeze note.',
             style: theme.textTheme.bodyLarge))
@@ -626,7 +646,7 @@ class _WifiScreenState extends State<WifiScreen> {
       _pad(Align(
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
-          onPressed: _busy || !_logsRead || _saveFirst ? null : _install,
+          onPressed: _busy || !_logsRead || _saveFirst || no != null ? null : _install,
           icon: const Icon(Icons.system_update),
           label: Text('Install ${p.version}'),
         ),

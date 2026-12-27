@@ -127,6 +127,11 @@ void main() {
     final v = Vesper(_OtaBoard());
     final i = await v.info();
     expect([i.version, i.board, i.count, i.ota], ['1.6.0', 'T-Deck', 3, 'pm']);
+    expect([i.id, i.wifi], [null, true]); // (a T-Deck from before id= and wifi=)
+    final n = await Vesper(_OtaBoard(' id=pocketmesh wifi=1', 'PocketMesh')).info();
+    expect([n.board, n.id, n.wifi], ['PocketMesh', 'pocketmesh', true]);
+    expect((await Vesper(_OtaBoard(' id=pocketmesh', 'PocketMesh')).info()).wifi, isFalse);
+    expect((await Vesper(FakeBoard()).info()).wifi, isFalse);
     expect((await Vesper(FakeBoard()).info()).ota, isNull);
   });
 
@@ -177,9 +182,10 @@ class _OldBoard extends VesperLink {
 }
 
 class _OtaBoard extends VesperLink {
-  _OtaBoard() : super('ota');
+  final String more, board;
+  _OtaBoard([this.more = '', this.board = 'T-Deck']) : super('ota');
   @override
-  Future<String> cli(String command) async => 'api=1 ver=1.6.0 board=T-Deck n=3 ota=pm';
+  Future<String> cli(String command) async => 'api=1 ver=1.6.0 board=$board n=3 ota=pm$more';
 }
 
 // a board with a text setting, a list, and a setting of a kind this app doesn't know

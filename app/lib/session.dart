@@ -248,7 +248,7 @@ class BoardSession extends ChangeNotifier {
   }
 
   // Board takes Bluetooth updates (its build says ota=)
-  bool get takesUpdates => info?.ota != null && updateBoardId(info!.board) != null;
+  bool get takesUpdates => info?.ota != null && updateBoardId(info!) != null;
 
   Future<void> checkRelease({bool force = false}) async {
     final i = info;

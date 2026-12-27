@@ -65,14 +65,25 @@ void main() {
     expect(compareVersions('1.5.0', '1.6.0'), -1);
     expect(compareVersions('1.5.10', '1.5.9'), 1);
     expect(compareVersions('1.6', '1.6.0'), 0);
-    expect(compareVersions('1.6.0-test', '1.6.0'), 0);
+    // a beta: before its release (it's offered the release), after the version before
+    expect(compareVersions('1.6.0-beta.1', '1.6.0'), -1);
+    expect(compareVersions('1.6.0', '1.6.0-beta.1'), 1);
+    expect(compareVersions('1.6.0-beta.1', '1.5.0'), 1);
+    expect(compareVersions('1.6.0-beta.1', '1.6.0-beta.1'), 0);
+    expect(compareVersions('1.6.0-beta.10', '1.6.0-beta.2'), 1);
+    expect(compareVersions('1.6.0-beta', '1.6.0-beta.1'), -1);
+    expect(compareVersions('1.6.0-rc.1', '1.6.0-beta.2'), 1);
     expect(compareVersions('2.0.0', '1.99.99'), 1);
     expect(compareVersions('?', '1.0.0'), -1);
   });
 
   test('the board names', () {
-    expect(updateBoardId('T-Deck'), 'tdeck');
-    expect(updateBoardId('T-Display-SF32'), isNull); // (not yet: it needs a USB update first)
+    expect(updateBoardId(tdeck), 'tdeck'); // (firmware from before id=)
+    expect(updateBoardId(VesperInfo(1, '1.5.0', 'T-Display-SF32', 90)), isNull); // (not yet: it needs a USB update first)
+    final future = VesperInfo(1, '2.0.0', 'PocketMesh 2', 90, ota: 'std', id: 'pocketmesh');
+    expect(updateBoardId(future), 'pocketmesh');
+    expect(UpdatePackage.parse(package(board: 'pocketmesh', variant: 'std'))!.mismatch(future), isNull);
+    expect(UpdatePackage.parse(package())!.mismatch(future), contains('another board'));
   });
 
   test('the latest release: this build\'s file', () {

@@ -11,6 +11,8 @@ int g_checks = 0, g_failed = 0;
   } while (0)
 
 int main() {
+  RUN(board_info);
+  RUN(recovery);
   RUN(time_rules_dst_us);
   RUN(time_rules_dst_eu);
   RUN(time_rules_offsets);

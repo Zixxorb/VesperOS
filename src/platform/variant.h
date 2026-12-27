@@ -4,8 +4,9 @@
 #pragma once
 
 // Vesper's own version (shown on the start screen and About; the release tag must match:
-// .github/workflows/release.yml checks). MeshCore's own version stays what the apps see.
-#define VESPER_VERSION "1.5.0"
+// .github/workflows/release.yml checks; "1.6.0-beta.1" makes a beta, before 1.6.0). At most 16
+// characters (an update package's field). MeshCore's own version stays what the apps see.
+#define VESPER_VERSION "1.6.0-beta.2"
 
 // MeshCore "USA/Canada" preset
 #define LORA_FREQ      910.525

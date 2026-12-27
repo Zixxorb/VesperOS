@@ -163,7 +163,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     await _link?.close();
   }
 
-  // A T-Deck over Wi-Fi: no Bluetooth needed. A board being connected is given up first (it would
+  // A board over Wi-Fi: no Bluetooth needed. A board being connected is given up first (it would
   // open its dashboard on top), without changing that it's tried again the next time the app opens.
   bool _wifiOpen = false;
 
@@ -231,7 +231,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
           ListTile(
             leading: const Icon(Icons.wifi),
-            title: const Text('T-Deck over Wi-Fi'),
+            title: const Text('Board over Wi-Fi'),
             subtitle: const Text('Read its logs or update it, without Bluetooth'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _openWifi,

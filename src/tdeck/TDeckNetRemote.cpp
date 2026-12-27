@@ -9,20 +9,28 @@
 //   key = the 12 characters shown on the T-Deck (no dashes, capitals): ~59 bits. The one-time
 //   keys mean a recorded session can't be read later, even by someone who works out the key.
 //
+// Any board: a client asks "info" first (src/vesper/BoardInfo.h) and goes by the answer. Firmware
+// from before it (2026-12-26) says "ERR unknown": "OK Vesper T-Deck" at the login is then a T-Deck.
+//
 // Commands (one per frame, text), answers in frames:
+//   info                 what this board is and the updates it takes: "INFO 1", a line each
 //   shot                 "SHOT w h n" (+ " off": screen off), the shown frame (RGB565 LE) in frames, "END"
 //   wake [hard]          the screen on, as a key press ("hard": the panel set up again too): "WAKE ..."
 //   rt HEX               a touch (SF32TouchInput's remote touch codes), queued: "OK"
 //   key HEX              a key (KEY_ENTER, KEY_UP, ... as the trackball/keyboard give): "OK"
 //   type TEXT            characters into an open text field: "OK"
 //   ls                   the data files "name size" lines, "END"
+//   ls data              the same without /bl/ (each contact's last advert, a file each: hundreds of
+//                        them, over a minute to list, and they come back as nodes are heard)
 //   cat PATH             a data file: "CAT n", its bytes in frames, "END" (never /identity*, /sf32_wifi)
 //   sdls PATH, sdcat PATH  the same for the microSD card
 //   ota SIZE SHA256HEX   then SIZE bytes in frames: written to the other program slot, checked
 //                        (SHA-256, not a debug build), then it restarts into it: "OK"/"ERR ..."
 //   reboot, bye
+//   recovery             restarts into the recovery screen (TDeckRecovery.h; back by itself in 2 minutes)
 #include "VesperConsole.h"  // (console text: paused on the T-Deck while a PC app is linked)
 #include "TDeckNetRemote.h"
+#include "TDeckRecovery.h"
 #include "MyMesh.h"  // (the_mesh: contact changes saved before a restart)
 void tdeckBootNote(const char* state);  // TDeckBoard.cpp (why the next start happened)
 #include <Arduino.h>
@@ -35,6 +43,7 @@ void tdeckBootNote(const char* state);  // TDeckBoard.cpp (why the next start ha
 #include <Curve25519.h>
 #include "compat/rtthread.h"  // (LCD_HOR_RES_MAX, LCD_VER_RES_MAX)
 #include "TDeckWifi.h"
+#include "TDeckUpdate.h"
 #include "TDeckKeys.h"
 #include "SF32SDCard.h"
 #include "target.h"
@@ -274,12 +283,12 @@ static bool hexBytes(const char* hex, uint8_t* out, size_t n) {
 }
 
 // ---- commands ----
-static void lsDir(const char* path) {  // "ls": every file, in every folder (names and sizes)
+static void lsDir(const char* path, bool adverts) {  // "ls": every file, in every folder (names and sizes)
   File d = SPIFFS.open(path);
   if (!d || !d.isDirectory()) return;
   char l[96];
   for (File f = d.openNextFile(); f; f = d.openNextFile()) {
-    if (f.isDirectory()) { char sub[64]; strncpy(sub, f.path(), sizeof(sub) - 1); sub[sizeof(sub) - 1] = 0; f.close(); lsDir(sub); continue; }
+    if (f.isDirectory()) { char sub[64]; strncpy(sub, f.path(), sizeof(sub) - 1); sub[sizeof(sub) - 1] = 0; f.close(); if (adverts || strcmp(sub, "/bl") != 0) lsDir(sub, adverts); continue; }
     snprintf(l, sizeof(l), "%s %u", f.path(), (unsigned)f.size());
     sendText(l);
   }
@@ -291,7 +300,10 @@ static void command(const char* in) {
   char line[256];  // (a copy: answers reuse the frame buffer)
   snprintf(line, sizeof(line), "%s", in);
   s_last_use = millis();
-  if (strcmp(line, "shot") == 0) {
+  if (strcmp(line, "info") == 0) {
+    char b[200];
+    sendText(vesper::boardInfoText(tdeckBoardInfo(), b, sizeof(b)) ? b : "ERR info");
+  } else if (strcmp(line, "shot") == 0) {
     char h[40];
     size_t n = (size_t)LCD_HOR_RES_MAX * LCD_VER_RES_MAX * 2;
     snprintf(h, sizeof(h), "SHOT %d %d %u%s", LCD_HOR_RES_MAX, LCD_VER_RES_MAX, (unsigned)n,
@@ -319,8 +331,8 @@ static void command(const char* in) {
   } else if (strncmp(line, "type ", 5) == 0) {
     for (const char* c = line + 5; *c; c++) tdeckKeysInjectChar(*c);
     sendText("OK");
-  } else if (strcmp(line, "ls") == 0) {
-    lsDir("/");  // (LittleFS has real folders: each one listed in turn)
+  } else if (strcmp(line, "ls") == 0 || strcmp(line, "ls data") == 0) {
+    lsDir("/", line[2] == 0);  // (LittleFS has real folders: each one listed in turn)
     sendText("END");
   } else if (strncmp(line, "cat /", 5) == 0) {
     char path[96];
@@ -352,7 +364,8 @@ static void command(const char* in) {
     s_ota.debug = false;
     board.logEvent("Firmware update over Wi-Fi: receiving");
     sendText("OK send");
-  } else if (strcmp(line, "reboot") == 0) {
+  } else if (strcmp(line, "reboot") == 0 || strcmp(line, "recovery") == 0) {
+    if (line[2] == 'c' && !tdeckRecoveryAsk()) { sendText("ERR not saved"); return; }
     sendText("OK");
     s_client.flush();
     delay(200);

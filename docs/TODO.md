@@ -21,8 +21,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   not on the SF32.** Checked there by screenshots: every settings menu but Safety opens with its
   rows, Back returns to its row, a page hidden and shown again, every settings file the same as
   before. Not yet: moving a page, spam names and words, a region picked, Wi-Fi's
-  lists. What a menu row does is a 16-bit code now, each list with its own range (they shared one full byte); `openMenu` and
-  `menuAction` are a function per menu; the hidden pages have room for 32 (the settings file is 64
+  lists. What a menu row does is a 16-bit code now, each list with its own range (they shared one
+  full byte); `openMenu` and `menuAction` are a function per menu; the hidden pages have room for 32 (the settings file is 64
   bytes, the same "SFUO": the firmware before reads its first 60 and keeps every setting).
   Compared old and new on the PC, every row and action, both boards. On the first flash, check:
   - the settings come back the same (/sf32_ui: theme, brightness, the bot's and SOS's choices),
@@ -49,6 +49,28 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   that went away mid-`ota` left the update open: the next one logged in, but its commands were taken
   for the image until Remote access was switched off and on. Now dropped when the client goes, and
   after 60 s with nothing coming in. To try: stop an update halfway, connect again, read the logs.
+- **v1.6.0-beta.2, for the T-Deck only: prepared 2026-12-26 on this PC, not pushed or tagged.** Before
+  the tag: this version on the user's T-Deck for 3 or 4 days with one whole run on battery, and one
+  Bluetooth update from the app. Then: push, CI green (it builds tdeck-pm for the first time), the
+  notes read once more, the tag. The release workflow itself is only proven by that first tag. The
+  SF32 joins at 1.6.0 (or the next beta) when it can be flashed. On the T-Deck, look at the longer
+  version text: the start screen, About > Device and Credits. (beta.1 was only ever a file sent to the user.)
+- **One T-Deck companion build (the user, 2026-12-26): tdeck-pm's, in beta.2.** `tdeck.zip` and the one
+  `.vup` are it; tdeck_companion is still built for the bootloader and partition table. Settings >
+  Battery > Sleep is on the T-Deck now and works there (until beta.2 the row was hidden and the
+  setting ignored). To try: Sleep off, the screen dark 10 s on battery, awake in the usage list.
+  Later: the scripts and the debug build on one folder; the repeater and room server moved.
+- **The recovery screen (2026-12-26, src/tdeck/TDeckRecovery.cpp): opened on the T-Deck by `wremote.py ...
+  recovery` (2026-12-26 19:57, beta.2), and the user says it worked.** Not tried: "Yes, go back" for real,
+  and three real crashes: with USB at hand, tdeck_pm_recoverytest (crashes at 90 s, three times), then
+  tdeck_pm flashed again. To look for in the log: "Recovery screen shown".
+- **The backup before a Wi-Fi update skips /bl/ (saved adverts), 2026-12-26.** They were 350 of 379 files.
+  Measured on the T-Deck with beta.2, from the PC over the phone's hotspot: the list 1.8 s (was 79), 29
+  files copied in 8.2 s (was 3 min 50 s). The app (1.2.1) does the same: its next update will show.
+- **The app's Wi-Fi link is for any board (app 1.2.0, 2026-12-26): not yet used with a board.** The
+  board says what it is ("info", src/vesper/BoardInfo.h; `vesper info` has id= and wifi=1). To try:
+  logs read from firmware before and after 1.6.0-beta.1 (the old one: by its greeting), the logs kept
+  by app 1.1.0 still offered.
 - **The Vesper app's T-Deck over Wi-Fi (app 1.1.0, 2026-12-26): reading the logs works (the phone's hotspot).**
   Logs and signed updates straight from the phone (app/README.md). An update from the app: tried against a stand-in only.
 - **SF32: Region and Spam filter opened the wrong menu: fixed 2026-12-26, built, not yet on a
@@ -196,7 +218,8 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   as the T-Deck's keyboard (nodeNameSet, bleNameSet, spamAdd, regionSet). To try on each board: a
   name with spaces, one with a comma (refused), one too long (refused, the reason shown); a word
   added and removed; a region set and set back to empty (None); an older app build skips them.
-- **T-Deck repeater and room server, 2026-12-10 (built, not flashed; 1.19 tree only):**
+- **T-Deck repeater and room server, 2026-12-10 (built, not flashed, so ci/publish.sh keeps them out
+  of releases; 1.19 tree only):**
   `tdeck_repeater`, `tdeck_room_server` (tdeck/platformio.ini; CI packages tdeck-repeater.zip,
   tdeck-room_server.zip). To try: flash the repeater (ENV=tdeck_repeater ./flash.sh, data saved
   first); the same public key as the companion (identity shared); MeshCore's screen readable on
@@ -277,28 +300,32 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 
 ## Publishing the Vesper app (the user, 2026-12-21: "we will def want to publish it as well at some point")
 
-- **Its own signing key** first: the release APK is still signed with Flutter's debug key, and an
-  APK signed with another key can't update it in place (everyone, the user too, would reinstall
-  once). Keep it as the firmware key is: outside the repo, backed up, a GitHub secret for CI.
-- **Where**: an APK on the GitHub release (CI builds and signs it with the firmware), and/or
-  F-Droid or Google Play (the user's choice: Play needs a developer account, a privacy policy and
+- **Its own signing key: made 2026-12-26** (`~/.config/vesper/app-signing.p12`, `.pass`; the user's OK).
+  app/README.md, Signing. The user's phone goes over with `tools/app_bridge.sh`'s APK, no data lost:
+  rehearsed on an Android 16 emulator (1.2.1 debug key, the bridge, then an ordinary 1.2.2: files and
+  permissions the same, the app opens; the new key without the bridge, and the old key after it, are
+  refused). The old key keeps the "permission" right in the lineage: without it Android refuses the
+  update (androidx's DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is redeclared). The key is in
+  GitHub's secrets (VESPER_APP_KEYSTORE_B64, VESPER_APP_KEY_PASSWORD) and release.yml builds the APK
+  (ci/build-app.sh) since 2026-12-26; proven only by the first tag.
+- **Where: GitHub releases, with the firmware (the user, 2026-12-26)**, CI building and signing it. Later
+  maybe F-Droid or Google Play (Play needs a developer account, a privacy policy and
   its data-safety form; F-Droid builds from source itself).
-- **Before**: the version number (pubspec 1.0.0+1 since the start), the app's own release notes,
+- **Before**: the app's own release notes,
   the map servers' terms (USGS, OpenStreetMap: attribution shown; OSM tiles' usage policy for a
   published app), the permissions explained (Bluetooth, location for the map, notifications).
 - iPhone later (a Mac and an Apple developer account).
 
 ## Firmware updates over Bluetooth (2026-12-21: the T-Deck's built)
 
-- **First test on the T-Deck** (the user's phone): an update from a file signed here, a dropped
+- **First update over Bluetooth: 2026-12-26, beta.2 over beta.2, the user says it worked** (the log not
+  read yet: "Firmware updated over Bluetooth", "Update confirmed").
+- **First test on the T-Deck** (the user's phone), the rest of it: a dropped
   link carried on, a refused package (another build), the rollback (a signed build that crashes),
   and the first connect after the firmware that adds the service (Android's kept list of the
   board's services: the app reads it again if the update service is missing).
 - **The GitHub secret**: added by the user 2026-12-21 as `RELEASE_SECRET_KEY` (release.yml passes it
   to the build as `VESPER_UPDATE_KEY`). Proven only when the first release with it runs.
-- **CI building tdeck-pm** (the battery-saving build) and its signed package: until then a pm
-  board finds no update in a release and takes packages signed on this PC. Goes with the v1.6.0
-  release route choice.
 - **SF32**: SiFli's DFU (example/ble/peripheral_with_ota, middleware/dfu_v2): a partition table
   with DFU_FLASH_CODE (~384 KB) and a download region, and bootloader changes, all by USB once
   (when its USB-C works again). Then the same package format and the app's same screen.

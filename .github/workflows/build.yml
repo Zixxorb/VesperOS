@@ -32,7 +32,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('tdeck/platformio.ini', 'ci/build-tdeck.sh') }}
+          key: pio-${{ hashFiles('tdeck/platformio.ini', 'tdeck-pm/platformio.ini', 'ci/build-tdeck.sh') }}
 
       # Vesper's logic apart from the screens (src/vesper/), checked on the PC: quick, so first
       - name: Logic tests (tests/host)
@@ -48,3 +48,12 @@ jobs:
         with:
           name: firmware
           path: dist/*
+
+  # the Vesper app: its checks and a build, without its signing key (only release.yml has that)
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check and build the app
+        run: ci/build-app.sh

@@ -55,7 +55,10 @@ class VesperInfo {
   final String board;
   final int count;
   final String? ota; // the board's build, when it takes firmware updates over Bluetooth (update.dart)
-  VesperInfo(this.api, this.version, this.board, this.count, {this.ota});
+  final String? id; // the board as update packages name it (newer firmware)
+  final bool wifi; // it can be reached over Wi-Fi (wifi_remote.dart)
+  VesperInfo(this.api, this.version, this.board, this.count, {this.ota, this.id, bool? wifi})
+      : wifi = wifi ?? (id == null && board == 'T-Deck'); // (a T-Deck from before id= and wifi=)
 }
 
 class VesperException implements Exception {
@@ -99,7 +102,9 @@ class Vesper {
     }
     return VesperInfo(int.tryParse(kv['api'] ?? '') ?? 0, kv['ver'] ?? '?', kv['board'] ?? '?',
         int.tryParse(kv['n'] ?? '') ?? 0,
-        ota: kv['ota']);
+        ota: kv['ota'],
+        id: kv['id'],
+        wifi: kv['id'] == null ? null : kv['wifi'] == '1');
   }
 
   // All the board's settings, in its order; [progress] gets (done, total).

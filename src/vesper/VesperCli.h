@@ -9,7 +9,9 @@
 // (sender_timestamp 0: the app or USB) gets them, never a remote admin over the mesh. Replies fit
 // MeshCore's 166-byte reply buffer (kept under 150).
 //
-//   vesper info           api=1 ver=<Vesper> board=<board> n=<settings>
+//   vesper info           api=1 ver=<Vesper> board=<board> n=<settings>, then what the board adds:
+//                         ota=<build> (takes updates over Bluetooth), id=<its name in update
+//                         packages>, wifi=1 (reached over Wi-Fi: TDeckNetRemote.cpp)
 //   vesper key <i>        <i>|<key>|<group>|<label>|<type>|<value>|<count>
 //                         type b: on / off (value 0/1); e: one of <count> options (value: its index,
 //                         in the order the options are listed); p: percent, <count> is "min-max"

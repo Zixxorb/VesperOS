@@ -21,6 +21,11 @@ jobs:
   refresh:
     runs-on: ubuntu-24.04
     steps:
+      - name: Not for a beta (it has its own notes, and only the T-Deck's files)
+        env:
+          TAG: ${{ inputs.tag }}
+        run: case "$TAG" in *-*) echo "$TAG is a beta"; exit 1 ;; esac
+
       - uses: actions/checkout@v7
         with:
           path: main
@@ -52,9 +57,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           mkdir rel && cd rel
-          gh release download "$TAG" -R "$REPO" -p companion.zip -p repeater.zip -p room_server.zip -p sf32-flash.py
+          gh release download "$TAG" -R "$REPO" -p companion.zip -p repeater.zip -p room_server.zip -p sf32-flash.py -p '*.vup' -p '*.apk'  # (the last two: from 1.6.0)
           cp ../tag/dist/tdeck*.zip .  # (tdeck.zip; from 1.5.0 also tdeck-repeater.zip, tdeck-room_server.zip)
-          sha256sum *.zip sf32-flash.py > SHA256SUMS.txt
+          sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" tdeck*.zip SHA256SUMS.txt --clobber -R "$REPO"
           gh release edit "$TAG" --notes-file ../main/docs/RELEASE_NOTES.md -R "$REPO"

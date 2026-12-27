@@ -1,9 +1,13 @@
-// A T-Deck reached over Wi-Fi (its Settings > Connections > Wi-Fi > Remote access on), from a phone
-// on the same network: usually the phone's own hotspot. The protocol is the T-Deck's
+// A Vesper board reached over Wi-Fi (its Settings > Connections > Wi-Fi > Remote access on), from a
+// phone on the same network: usually the phone's own hotspot. The protocol is in the firmware
 // (src/tdeck/TDeckNetRemote.cpp, its header comment); tdeck/wremote.py is the PC's client. No
-// screens here and no Flutter, so it also runs on a PC against a fake T-Deck.
+// screens here and no Flutter, so it also runs on a PC against a fake board.
 //
-// One connection does one job (read the logs, or an update) and is closed: the T-Deck serves one
+// Nothing here is for one kind of board: each says what it is ([WifiBoard]), and the app goes by
+// that. A new board needs the same protocol and its "info" answer (src/vesper/BoardInfo.h), and no
+// change here.
+//
+// One connection does one job (read the logs, or an update) and is closed: the board serves one
 // at a time. The key is never kept, and a refused one is never tried again by itself: 5 wrong
 // keys switch Remote access off.
 
@@ -18,7 +22,7 @@ import 'package:cryptography/cryptography.dart';
 const wifiRemotePort = 7337;
 const wifiFrameMax = 4096;
 const _tagLen = 16;
-const _keyChars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // (as the T-Deck's: no 0/O, 1/I/L)
+const _keyChars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // (as the board makes it: no 0/O, 1/I/L)
 
 enum WifiRemoteError {
   unreachable, // no connection at all
@@ -27,10 +31,10 @@ enum WifiRemoteError {
   login, // closed after the key: wrong, or too slow for its 5 s
   dropped, // the link went in the middle
   timeout, // nothing came for too long
-  refused, // the T-Deck said ERR
+  refused, // the board said ERR
   badData, // an answer that makes no sense, or a file cut short
   cancelled,
-  unsure, // the whole update was sent, but the T-Deck's answer never came
+  unsure, // the whole update was sent, but the board's answer never came
 }
 
 class WifiRemoteException implements Exception {
@@ -58,19 +62,57 @@ String? cleanAddress(String typed, {bool allowLoopback = false}) {
   return n.join('.');
 }
 
-// The key as the T-Deck counts it: 12 capitals and digits, without the dashes
+// The key as the board counts it: 12 capitals and digits, without the dashes
 String cleanKey(String typed) => typed.replaceAll(RegExp(r'[\s\-–—]'), '').toUpperCase();
 
 // What's wrong with a typed key (null: it could be one), so a slip doesn't cost one of the 5 tries
 String? keyProblem(String typed) {
   final k = cleanKey(typed);
-  if (k.isEmpty) return 'Type the Key the T-Deck shows.';
+  if (k.isEmpty) return 'Type the Key the board shows.';
   for (final c in k.split('')) {
-    if ('01IOL'.contains(c)) return 'The Key never has 0, 1, I, L or O in it: check it on the T-Deck.';
-    if (!_keyChars.contains(c)) return 'The Key is only letters and digits: check it on the T-Deck.';
+    if ('01IOL'.contains(c)) return 'The Key never has 0, 1, I, L or O in it: check it on the board.';
+    if (!_keyChars.contains(c)) return 'The Key is only letters and digits: check it on the board.';
   }
-  if (k.length != 12) return 'The Key is 12 characters (this is ${k.length}): check it on the T-Deck.';
+  if (k.length != 12) return 'The Key is 12 characters (this is ${k.length}): check it on the board.';
   return null;
+}
+
+// What the board at the other end is: its answer to "info", or worked out for firmware from before it
+class WifiBoard {
+  final String? id; // as update packages name it ("tdeck"); null: it can't say
+  final String name; // as people read it ("T-Deck")
+  final String? kind, build, version, chip;
+  final int slot; // the biggest update it takes (0: none, or it can't say)
+  const WifiBoard({this.id, this.name = 'board', this.kind, this.build, this.version, this.chip, this.slot = 0});
+
+  // The T-Deck's firmware from before "info" (2026-12-26): only its greeting says it's one
+  static const oldTDeck = WifiBoard(id: 'tdeck', name: 'T-Deck', kind: 'companion', chip: 'esp32s3', slot: 0x640000);
+  // Something else that has no "info": its logs can be read, but nothing can be sent to it
+  static const unknown = WifiBoard();
+
+  static WifiBoard parse(String info) {
+    final kv = <String, String>{};
+    for (final l in const LineSplitter().convert(info).skip(1)) {
+      final eq = l.indexOf('=');
+      if (eq > 0) kv[l.substring(0, eq)] = l.substring(eq + 1).trim();
+    }
+    // (they end up in file names and on the screen: plain and short, or not at all)
+    String? plain(String k, String chars, int most) {
+      final v = kv[k] ?? '';
+      return RegExp('^[$chars]{1,$most}\$').hasMatch(v) ? v : null;
+    }
+
+    final id = plain('id', 'a-z0-9_-', 16);
+    return WifiBoard(
+      id: id,
+      name: plain('name', 'A-Za-z0-9 ._+()-', 32) ?? id ?? 'board',
+      kind: plain('kind', 'a-z0-9_-', 16),
+      build: plain('build', 'a-z0-9_-', 16),
+      version: plain('ver', 'A-Za-z0-9.+-', 16),
+      chip: plain('chip', 'a-z0-9_-', 16),
+      slot: int.tryParse(kv['slot'] ?? '') ?? 0,
+    );
+  }
 }
 
 class WifiRemoteTimeouts {
@@ -82,12 +124,12 @@ class WifiRemoteTimeouts {
     // (between two frames, not for a whole job: with many files a list can stop for over a minute)
     this.answer = const Duration(seconds: 120),
     this.send = const Duration(seconds: 60),
-    // (after an update's last piece: some of it can still be on its way, then the T-Deck checks it)
+    // (after an update's last piece: some of it can still be on its way, then the board checks it)
     this.finish = const Duration(seconds: 90),
   });
 }
 
-// A file asked for: its bytes; or neither (there's no such file), or why the T-Deck won't give it
+// A file asked for: its bytes; or neither (there's no such file), or why the board won't give it
 class RemoteFile {
   final Uint8List? data;
   final String? refused;
@@ -106,7 +148,7 @@ class WifiHandshake {
 }
 
 // Frames: 2-byte length + ChaCha20-Poly1305(data) + 16-byte tag. The nonce: the direction (0 to
-// the T-Deck, 1 from it), three 0s, the frame's number (each way counts its own).
+// the board, 1 from it), three 0s, the frame's number (each way counts its own).
 class WifiSeal {
   final SecretKey _key;
   final _aead = Chacha20.poly1305Aead();
@@ -193,9 +235,11 @@ class WifiRemote {
   final WifiRemoteTimeouts _limits;
   final _in = _Incoming();
   late final WifiSeal _seal;
+  WifiBoard _board = WifiBoard.unknown;
+  WifiBoard get board => _board; // (known once connected)
   bool _closed = false, _cancelled = false;
 
-  // An update was started and the T-Deck hasn't said how it ended. Its firmware only forgets a
+  // An update was started and the board hasn't said how it ended. Its firmware only forgets a
   // half-sent update when it closes the connection itself: after the phone's side goes, the next
   // connection's commands would be taken as more of the image, unanswered, until Remote access is
   // switched off and on.
@@ -207,7 +251,7 @@ class WifiRemote {
     _socket.done.then((_) {}, onError: (_) => _in.end());
   }
 
-  static const _unreachable = 'Can\'t reach the T-Deck at that address.';
+  static const _unreachable = 'Can\'t reach the board at that address.';
 
   // Connects and proves the key. [allowLoopback], [port], [random], [keyPair]: tests only.
   // [onSocket]: called as soon as there's something to cancel.
@@ -229,7 +273,7 @@ class WifiRemote {
     final wrong = keyProblem(key);
     if (wrong != null) throw WifiRemoteException(WifiRemoteError.login, wrong);
     final k = ascii.encode(cleanKey(key));
-    // (this connection's one-time key made first: the T-Deck gives a login 5 seconds)
+    // (this connection's one-time key made first: the board gives a login 5 seconds)
     final x = X25519();
     final mine = keyPair ?? await x.newKeyPair();
     final cp = (await mine.extractPublicKey()).bytes;
@@ -248,7 +292,7 @@ class WifiRemote {
     try {
       s.setOption(SocketOption.tcpNoDelay, true);
       if (Platform.isAndroid || Platform.isLinux) {
-        // (SO_SNDBUF small: what's been "sent" is then nearly what the T-Deck has, for the progress)
+        // (SO_SNDBUF small: what's been "sent" is then nearly what the board has, for the progress)
         s.setRawOption(RawSocketOption.fromInt(1, 7, 32768));
       }
     } catch (_) {}
@@ -264,7 +308,7 @@ class WifiRemote {
   Future<void> _login(List<int> k, X25519 x, SimpleKeyPair mine, List<int> cp, List<int> cn) async {
     const silent = WifiRemoteException(
         WifiRemoteError.noHello,
-        'Something is at that address, but it didn\'t answer. The T-Deck takes one connection at a time: close any '
+        'Something is at that address, but it didn\'t answer. The board takes one connection at a time: close any '
         'other one (a PC, say). If it still doesn\'t answer, switch Remote access off and on, and type the new Key.');
     Future<Uint8List> hello(int n) async {
       try {
@@ -279,29 +323,36 @@ class WifiRemote {
     const magic = 'VSPR2';
     if (String.fromCharCodes(await hello(magic.length)) != magic) {
       throw const WifiRemoteException(
-          WifiRemoteError.notVesper, 'What\'s at that address isn\'t a Vesper T-Deck (or its firmware is too old for this).');
+          WifiRemoteError.notVesper, 'What\'s at that address isn\'t a Vesper board (or its firmware is too old for this).');
     }
     final sn = await hello(16), sp = await hello(32);
     _socket.add([...cn, ...cp, ...await WifiHandshake.authMac(k, sn, cn, sp, cp)]);
     final shared = await x.sharedSecretKey(keyPair: mine, remotePublicKey: SimplePublicKey(sp, type: KeyPairType.x25519));
     _seal = WifiSeal(await WifiHandshake.sessionKey(k, sn, cn, await shared.extractBytes()));
+    final String first;
     try {
-      final first = await text(limit: _limits.login);
-      if (!first.startsWith('OK')) throw WifiRemoteException(WifiRemoteError.badData, 'The T-Deck answered: $first');
+      first = await text(limit: _limits.login);
+      if (!first.startsWith('OK')) throw WifiRemoteException(WifiRemoteError.badData, 'The board answered: $first');
     } on WifiRemoteException catch (e) {
       if (e.kind != WifiRemoteError.dropped && e.kind != WifiRemoteError.timeout) rethrow;
       throw const WifiRemoteException(
           WifiRemoteError.login,
-          'The T-Deck closed the connection: a wrong Key, or the connection was too slow. Check the Key on its screen '
+          'The board closed the connection: a wrong Key, or the connection was too slow. Check the Key on its screen '
           'before trying again: after 5 wrong ones Remote access switches itself off.');
     }
+    final info = await ask('info');
+    _board = info.startsWith('INFO ')
+        ? WifiBoard.parse(info)
+        : first == 'OK Vesper T-Deck'
+            ? WifiBoard.oldTDeck
+            : WifiBoard.unknown;
   }
 
   static const _cancel = WifiRemoteException(WifiRemoteError.cancelled, 'Stopped.');
 
   WifiRemoteException get _dropped => _cancelled
       ? _cancel
-      : const WifiRemoteException(WifiRemoteError.dropped, 'The connection to the T-Deck was lost.');
+      : const WifiRemoteException(WifiRemoteError.dropped, 'The connection to the board was lost.');
 
   // ---- frames ----
   Future<void> _send(List<int> data) async {
@@ -312,7 +363,7 @@ class WifiRemote {
       _socket.add(sealed);
       await _socket.flush().timeout(_limits.send); // (add alone only queues it)
     } on TimeoutException {
-      throw const WifiRemoteException(WifiRemoteError.timeout, 'The T-Deck stopped taking data.');
+      throw const WifiRemoteException(WifiRemoteError.timeout, 'The board stopped taking data.');
     } catch (_) {
       throw _dropped;
     }
@@ -325,15 +376,15 @@ class WifiRemote {
       if (len == null) throw _dropped;
       final n = len[0] | len[1] << 8;
       if (n < _tagLen || n > wifiFrameMax + _tagLen) {
-        throw const WifiRemoteException(WifiRemoteError.badData, 'The T-Deck\'s answer was garbled.');
+        throw const WifiRemoteException(WifiRemoteError.badData, 'The board\'s answer was garbled.');
       }
       final sealed = await _in.take(n, t);
       if (sealed == null) throw _dropped;
       return await _seal.open(sealed);
     } on TimeoutException {
-      throw _cancelled ? _cancel : const WifiRemoteException(WifiRemoteError.timeout, 'The T-Deck stopped answering.');
+      throw _cancelled ? _cancel : const WifiRemoteException(WifiRemoteError.timeout, 'The board stopped answering.');
     } on SecretBoxAuthenticationError {
-      throw const WifiRemoteException(WifiRemoteError.badData, 'The T-Deck\'s answer was garbled.');
+      throw const WifiRemoteException(WifiRemoteError.badData, 'The board\'s answer was garbled.');
     }
   }
 
@@ -346,13 +397,15 @@ class WifiRemote {
 
   // ---- lists and files ----
   // "ls", "sdls /PATH": lines "name size" (a folder's name ends in /)
-  Future<List<String>> lines(String command, {void Function(int count)? progress}) async {
+  // [unknownIsEmpty]: a board that doesn't have the command (no microSD card slot, say) has nothing to list
+  Future<List<String>> lines(String command, {void Function(int count)? progress, bool unknownIsEmpty = false}) async {
     await _send(utf8.encode(command));
     final out = <String>[];
     while (true) {
       final t = await text();
       if (t == 'END') return out;
-      if (t.startsWith('ERR')) throw WifiRemoteException(WifiRemoteError.refused, 'The T-Deck refused: $t');
+      if (unknownIsEmpty && t == 'ERR unknown') return out;
+      if (t.startsWith('ERR')) throw WifiRemoteException(WifiRemoteError.refused, 'The board refused: $t');
       out.add(t);
       progress?.call(out.length);
     }
@@ -367,7 +420,7 @@ class WifiRemote {
     if (head.startsWith('ERR')) return RemoteFile(null, head); // (no END after it)
     final n = int.tryParse(head.split(' ').last);
     if (n == null || n > _fileMax || !(head.startsWith('CAT ') || head.startsWith('SDCAT '))) {
-      throw const WifiRemoteException(WifiRemoteError.badData, 'The T-Deck\'s answer was garbled.');
+      throw const WifiRemoteException(WifiRemoteError.badData, 'The board\'s answer was garbled.');
     }
     final out = BytesBuilder(copy: false);
     while (true) {
@@ -376,18 +429,18 @@ class WifiRemote {
       if (end && out.length >= n) return RemoteFile(n < 0 ? null : out.takeBytes());
       // (a file whose own last 3 bytes are "END" is told apart by how much is still to come)
       if (end && n - out.length != 3) {
-        throw const WifiRemoteException(WifiRemoteError.badData, 'A file from the T-Deck was cut short.');
+        throw const WifiRemoteException(WifiRemoteError.badData, 'A file from the board was cut short.');
       }
       out.add(f);
       if (out.length > _fileMax) {
-        throw const WifiRemoteException(WifiRemoteError.badData, 'The T-Deck\'s answer was garbled.');
+        throw const WifiRemoteException(WifiRemoteError.badData, 'The board\'s answer was garbled.');
       }
       progress?.call(out.length, n);
     }
   }
 
   // ---- a firmware update ----
-  // The raw image, whose SHA-256 [sha256] is: the T-Deck writes it beside its firmware, and only
+  // The raw image, whose SHA-256 [sha256] is: the board writes it beside its firmware, and only
   // when all of it has come and checks out switches to it and restarts. Returns once it says so.
   // [sent]: how much has left the phone; [checking]: all of it has.
   Future<void> update(Uint8List image, List<int> sha256,
@@ -397,7 +450,7 @@ class WifiRemote {
     final ready = await ask('ota ${image.length} $hex');
     if (ready != 'OK send') {
       _updateOpen = false;
-      throw WifiRemoteException(WifiRemoteError.refused, 'The T-Deck refused the update: ${_plain(ready)}');
+      throw WifiRemoteException(WifiRemoteError.refused, 'The board refused the update: ${_plain(ready)}');
     }
     // Anything it says while the image goes out is a refusal: stop at once (it would take the
     // rest of the image for commands).
@@ -424,12 +477,12 @@ class WifiRemote {
       // (stopped, the link gone or no answer: with all of it sent, it can still go through)
       throw const WifiRemoteException(
           WifiRemoteError.unsure,
-          'All of the update was sent, but the T-Deck\'s answer didn\'t come. It may have worked: look at the T-Deck. '
+          'All of the update was sent, but the board\'s answer didn\'t come. It may have worked: look at the board. '
           'If it restarts by itself, it did.');
     }
-    _updateOpen = false; // (either way it's over on the T-Deck too)
+    _updateOpen = false; // (either way it's over on the board too)
     if (!s.startsWith('OK')) {
-      throw WifiRemoteException(WifiRemoteError.refused, 'The T-Deck refused the update: ${_plain(s)}');
+      throw WifiRemoteException(WifiRemoteError.refused, 'The board refused the update: ${_plain(s)}');
     }
   }
 

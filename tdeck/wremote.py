@@ -7,6 +7,7 @@ The T-Deck shows its Address and Key there; the key changes each time it's switc
 Steps, in order:
   shot FILE.png          screenshot
   wake / wakehard        screen on (as a key press); wakehard also sets the panel up again
+  info                   what the board says it is, its build and version
   clock                  how far its clock is from the PC's (clockcheck.py's way, over Wi-Fi:
                          rougher, a few ms)
   tap X Y                tap at panel pixel X,Y (320x240)
@@ -18,11 +19,12 @@ Steps, in order:
   log                    the event log (Settings > Logs, all 20)
   cat /FILE [OUT]        a data file (not /identity, not /sf32_wifi): to OUT, or hex on screen
   sdls /PATH, sdcat /PATH [OUT]   the microSD card
-  backup                 every data file it gives (no identity, no Wi-Fi passwords) into
+  backup                 every data file it gives (no identity, Wi-Fi passwords or saved adverts) into
                          ../board-logs/DATE_tdeck_wifi_backup
   ota FIRMWARE.bin       update the firmware: backup first, refuses a debug build (checks the
                          .elf beside it and the T-Deck checks again), restarts into it
   reboot
+  recovery               restarts into the recovery screen (left alone it starts normally after 2 minutes)
   .                      wait 1.2 s
 e.g. wremote.py 192.168.1.42 ABCD-EFGH-JKLM press . shot menu.png"""
 import hashlib, hmac, os, socket, struct, subprocess, sys, time
@@ -90,6 +92,9 @@ class Session:
 
     def lines(self, cmd):
         self.send(cmd)
+        return self.text_until_end()
+
+    def text_until_end(self):
         out = []
         while True:
             t = self.text()
@@ -149,7 +154,11 @@ def path(sess, x0, y0, x1, y1, ms):
 def backup(sess):
     out = os.path.join(HERE, "..", "board-logs", time.strftime("%Y-%m-%d_%H%M") + "_tdeck_wifi_backup")
     os.makedirs(out, exist_ok=True)
-    names = [l.rsplit(" ", 1)[0] for l in sess.lines("ls")]
+    # without /bl/ (saved adverts: hundreds of tiny files that come back as nodes are heard); firmware
+    # from before 1.6.0-beta.2 can't leave them out of the list, which takes it over a minute
+    first = sess.ask("ls data")
+    listing = sess.lines("ls") if first.startswith("ERR") else [] if first == "END" else [first] + sess.text_until_end()
+    names = [l.rsplit(" ", 1)[0] for l in listing if not l.startswith("/bl/")]
     saved = 0
     for name in names:
         data, head = sess.file("cat " + name)
@@ -230,6 +239,8 @@ def main():
             print(sess.ask("type " + args[i + 1])); i += 2
         elif a == "ls":
             print("\n".join(sess.lines("ls"))); i += 1
+        elif a == "info":
+            print(sess.ask("info")); i += 1
         elif a == "log":
             data, head = sess.file("cat /sf32_log")
             for line in (data or b"").decode("utf-8", "replace").splitlines():
@@ -253,8 +264,8 @@ def main():
             backup(sess); i += 1
         elif a == "ota":
             ota(sess, args[i + 1]); return
-        elif a == "reboot":
-            print(sess.ask("reboot")); return
+        elif a in ("reboot", "recovery"):
+            print(sess.ask(a)); return
         else:
             sys.exit(f"unknown step: {a}")
     try:

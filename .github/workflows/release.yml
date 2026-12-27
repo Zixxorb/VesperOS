@@ -1,8 +1,12 @@
 name: Release
 
 # Push a version tag (git tag v1.0.0 && git push origin v1.0.0): builds the three SF32 firmwares
-# and the T-Deck's on CI (local builds embed the builder's paths, so releases always come from here) and
+# the T-Deck's and the Vesper app on CI (local builds embed the builder's paths, so releases always come from here) and
 # publishes them, with the flasher, as a GitHub release for that tag.
+#
+# A beta (v1.6.0-beta.1: anything after a '-') is the T-Deck's and the app only: published as a pre-release, with
+# docs/RELEASE_NOTES_BETA.md. The last full release stays GitHub's "latest", which is what the
+# T-Display-SF32's owners should get and what the Vesper app offers.
 on:
   push:
     tags: ['v*']
@@ -11,7 +15,33 @@ permissions:
   contents: write  # create the release
 
 jobs:
+  # the Vesper app, apart: its key is only ever here, on a machine that can't change the release
+  app:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag, the versions and the release notes agree
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ci/publish.sh --check
+
+      - name: Check and build the app
+        env:
+          RELEASE: 1
+          VESPER_APP_KEYSTORE_B64: ${{ secrets.VESPER_APP_KEYSTORE_B64 }}
+          VESPER_APP_KEY_PASSWORD: ${{ secrets.VESPER_APP_KEY_PASSWORD }}
+        run: ci/build-app.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: dist/*.apk
+
   release:
+    needs: app
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -19,26 +49,29 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
 
       - uses: actions/cache@v6
+        if: ${{ !contains(github.ref_name, '-') }}
         with:
           path: |
             .ci
             ~/.sifli
           key: sdk-${{ hashFiles('ci/pins.sh') }}
 
-      - name: Tag matches the firmware version
+      - name: The tag, the firmware's version and the release notes agree
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          v=$(sed -n 's/^#define VESPER_VERSION "\(.*\)"/\1/p' src/platform/variant.h)
-          [ "$TAG" = "v$v" ] || { echo "tag $TAG doesn't match VESPER_VERSION $v (src/platform/variant.h)"; exit 1; }
+        run: ci/publish.sh --check
 
       # PlatformIO's ESP32 platform, toolchain and libraries (the T-Deck): keep them too
       - uses: actions/cache@v6
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('tdeck/platformio.ini', 'ci/build-tdeck.sh') }}
+          key: pio-${{ hashFiles('tdeck/platformio.ini', 'tdeck-pm/platformio.ini', 'ci/build-tdeck.sh') }}
 
-      - name: Build companion, repeater, room server
+      - name: Logic tests (tests/host)
+        run: tests/host/run.sh
+
+      - name: Build companion, repeater, room server (the T-Display-SF32; not for a beta)
+        if: ${{ !contains(github.ref_name, '-') }}
         run: ci/build-all.sh
 
       - name: Build the T-Deck
@@ -47,13 +80,13 @@ jobs:
           VESPER_UPDATE_KEY: ${{ secrets.RELEASE_SECRET_KEY }}  # (the repo secret RELEASE_SECRET_KEY: signs the Bluetooth update, tools/vup.py)
         run: ci/build-tdeck.sh
 
-      - name: Checksums
-        run: cd dist && sha256sum *.zip *.vup sf32-flash.py > SHA256SUMS.txt
+      - uses: actions/download-artifact@v7
+        with:
+          name: app
+          path: dist
 
-      - name: Publish the release
+      - name: Publish the release (or the beta)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          gh release create "$TAG" dist/*.zip dist/*.vup dist/sf32-flash.py dist/SHA256SUMS.txt \
-            --title "Vesper $TAG" --notes-file docs/RELEASE_NOTES.md --verify-tag
+        run: ci/publish.sh

@@ -25,6 +25,9 @@
 extern "C" void vesper_trace(const char* tag);  // the flight recorder (below; empty without the freeze detector)
 #include "TDeckDevices.h"
 #include "TDeckKeys.h"
+#ifdef SF32_COMPANION
+#include "TDeckRecovery.h"
+#endif
 #include "target.h"
 #include "SF32TouchInput.h"
 #include "TDeckBLE.h"
@@ -178,6 +181,10 @@ void TDeckBoard::begin() {
   // Bring-up: give a USB serial monitor up to 2 s to connect, so the boot messages are seen.
   for (uint32_t t = millis(); !Serial && millis() - t < 2000; ) delay(10);
 
+#ifdef SF32_COMPANION
+  tdeckRecoveryAtStart();  // (three crashes in a row: the recovery screen, before anything below can crash again)
+#endif
+
   // the data partition: LittleFS, moved over from SPIFFS once (TDeckStorage.cpp); never returns
   // if it can't be made safe, so MeshCore never starts on an empty partition
   _storage = tdeckStorageBegin(storageOnUsb, storageNote);
@@ -274,10 +281,17 @@ void TDeckBoard::loop() {
     }
     checkBattery(true);
     otaCheckRolledBack(*this);
+#ifdef SF32_COMPANION
+    if (tdeckRecoveryShown()) logEvent("Recovery screen shown");
+#endif
   }
   otaConfirmLoop(*this);
-#ifdef TDECK_CRASH_TEST  // (a test build: crashes 10 s in, so an update to it should roll back)
-  if (millis() > 10000) { VCON_PRINTLN("CRASH TEST: abort"); Serial.flush(); abort(); }
+#ifdef SF32_COMPANION
+  tdeckRecoveryLoop();
+#endif
+#ifdef TDECK_CRASH_TEST  // (a test build: crashes this many ms in. Under a minute an update to it should roll back;
+  // later, three crashes should open the recovery screen)
+  if (millis() > TDECK_CRASH_TEST) { VCON_PRINTLN("CRASH TEST: abort"); Serial.flush(); abort(); }
 #endif
   if (millis() - _batt_check_at >= BATT_CHECK_MS) checkBattery(false);
   {  // internal RAM running short (Wi-Fi drops packets under ~10 KB: 2026-11-30): once per start, in

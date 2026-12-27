@@ -10,7 +10,7 @@
 // firmware, GPS on, ~4.1 % of 2000 mAh an hour, ~80 mA with some screen time, 2026-12-05). To be
 // calibrated with a USB power meter and the unplugged run's battery log (docs/TODO.md).
 // The normal build never sleeps (it slows to 80 MHz: "awake" all the dark time); tdeck_pm
-// light-sleeps ~87 % of it on its own (measured 2026-12-07; no setting), except while the GPS or
+// light-sleeps ~87 % of it (measured 2026-12-07; Settings > Battery > Sleep), except while the GPS or
 // Wi-Fi holds it awake.
 static const UseCurrents USE_MA = {
   6.0f, 5.3f, 4.6f, 118.0f, 5.0f,
@@ -49,15 +49,7 @@ void UITask::usageLoop() {
   s.wifi_on = tdeck_wifi::connected() || tdeck_wifi::busy() || tdeck_remote::on();
 #endif
   s.tap_wake = _ui_prefs.tap_wake;
-#ifdef VESPER_TDECK
-  #ifdef VESPER_PM
-  s.can_sleep = true;   // (tdeck_pm: light sleep whenever the screen's been dark 5 s, on battery)
-  #else
-  s.can_sleep = false;  // (the normal build never sleeps)
-  #endif
-#else
-  s.can_sleep = _ui_prefs.power_save && board.sleepSupported();  // (the SF32: Settings > Battery > Sleep)
-#endif
+  s.can_sleep = _ui_prefs.power_save && board.sleepSupported();  // (Settings > Battery > Sleep)
   s.sound = sound.running();
   s.bt_on = isBluetoothEnabled();
   s.bt_linked = s.bt_on && hasConnection();

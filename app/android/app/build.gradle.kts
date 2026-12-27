@@ -4,6 +4,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The app's own signing key, outside the repo (app/README.md, Signing): VESPER_APP_KEYSTORE and
+// VESPER_APP_KEY_PASSWORD, or ~/.config/vesper/app-signing.p12 and .pass. Without it a release build
+// is signed with this PC's debug key: for trying it only, it can't update a published Vesper.
+val vesperKeystore = file(System.getenv("VESPER_APP_KEYSTORE") ?: "${System.getProperty("user.home")}/.config/vesper/app-signing.p12")
+val vesperKeyPassword: String? = System.getenv("VESPER_APP_KEY_PASSWORD")
+    ?: File(vesperKeystore.parentFile, "app-signing.pass").takeIf { it.canRead() }?.readText()?.trim()
+val hasVesperKey = vesperKeystore.isFile && !vesperKeyPassword.isNullOrEmpty()
+
 android {
     namespace = "io.github.zixxorb.vesper"
     // (37: androidx.core 1.19, pulled in by flutter_local_notifications, needs it; targetSdk unchanged)
@@ -18,7 +26,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.zixxorb.vesper"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -32,11 +39,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasVesperKey) create("vesper") {
+            storeFile = vesperKeystore
+            storeType = "PKCS12"
+            storePassword = vesperKeyPassword
+            keyAlias = "vesper"
+            keyPassword = vesperKeyPassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (!hasVesperKey) logger.warn("Vesper's signing key isn't here: this release build is signed with the debug key.")
+            signingConfig = signingConfigs.getByName(if (hasVesperKey) "vesper" else "debug")
         }
     }
 

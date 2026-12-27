@@ -11,6 +11,9 @@ Two images:
 Built for the 915 MHz T-Deck (US preset: 910.525 MHz, 62.5 kHz, SF7, CR5; change it in
 the MeshCore app). Tested on a T-Deck Plus; the plain T-Deck is the same board without the GPS.
 
+Since 1.6.0 the chip sleeps while the screen is off, on battery (Settings > Battery > Sleep turns
+that off). Coming from 1.5.0 or earlier: `tdeck-update.bin` as usual, your data stays.
+
 ## First install: read this first
 
 Vesper keeps its data on LittleFS, in the partition stock MeshCore uses.
@@ -62,6 +65,13 @@ esptool --chip esp32s3 write-flash 0xe000 tdeck-update.bin   # an update
 Put it in download mode by hand (LilyGo's steps): USB connected, power switch **on**, press and
 **hold the centre of the trackball**, press the **reset** button on the left side, then let go of
 the trackball and connect again. After flashing, press reset to start it.
+
+## If it keeps crashing
+
+After three crashes in a row Vesper (from 1.6.0) stops at a text screen: roll the trackball to
+choose, press to pick. **Start normally**, or **go back** to the version before, if one is kept
+(after an update over Wi-Fi or Bluetooth). Your node, contacts and messages stay. If neither helps,
+flash it over USB as above.
 
 ## Updating over Wi-Fi
 

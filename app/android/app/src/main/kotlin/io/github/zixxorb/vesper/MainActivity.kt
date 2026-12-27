@@ -29,7 +29,7 @@ class MainActivity : FlutterActivity() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(i)
                 result.success(true)
-            } else if (call.method == "keepScreenOn") {  // (a T-Deck updating over Wi-Fi: keep_alive.dart)
+            } else if (call.method == "keepScreenOn") {  // (a board updating over Wi-Fi: keep_alive.dart)
                 val f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 if (call.arguments == true) window.addFlags(f) else window.clearFlags(f)
                 result.success(true)

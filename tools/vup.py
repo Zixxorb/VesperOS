@@ -13,8 +13,11 @@ to a board over Bluetooth (src/vesper/UpdatePackage.h has the format; the board 
 The key: $VESPER_UPDATE_KEY (64 hex characters: CI's secret) or the key file. Needs the
 `cryptography` package (tdeck/.tools-venv has it; CI installs it).
 
+The boards it packs for: BOARDS below. A new one: its name (what it says as id=, src/vesper/BoardInfo.h),
+its program slot, its builds, and its own checks; the app needs no change.
+
 The checks before signing are the only guard a Bluetooth update has (no PC in between to look
-at the build), so they're the flash scripts' (tdeck/flash.sh, tdeck-pm/flash.sh) and more:
+at the build). The T-Deck's are the flash scripts' (tdeck/flash.sh, tdeck-pm/flash.sh) and more:
   - tdeckStorageBegin in it: a firmware from before the LittleFS data partition erases the
     identity (2026-12-04 nearly lost it that way)
   - no debug tools (tdeck_shot_poll, the debug build's mark): never on a normal node
@@ -38,7 +41,6 @@ NM = os.environ.get("VUP_NM") or os.path.expanduser("~/.platformio/packages/tool
 MAGIC = b"VUP1"
 HEADER_LEN = 184
 SIGNED_LEN = 120
-SLOT_SIZE = {"tdeck": 0x640000}
 DEBUG_MARK = b"VESPER-DEBUG-BUILD-MARK"
 
 
@@ -115,7 +117,7 @@ def symbols(elf):
     return out  # (all of nm's output: names are C++-mangled, so checked as parts, as flash.sh's grep does)
 
 
-def check_image(board, variant, elf, image, partitions, want_partitions):
+def check_tdeck(variant, elf, image, partitions, want_partitions):
     syms = symbols(elf)
     if "tdeckStorageBegin" not in syms:
         die("refused: this firmware predates the LittleFS data partition and would erase the identity")
@@ -132,8 +134,12 @@ def check_image(board, variant, elf, image, partitions, want_partitions):
             die("refused: its partition table differs from the normal build's")
     if not image or image[0] != 0xE9:
         die("refused: not an ESP32 program image")
-    if len(image) > SLOT_SIZE[board]:
-        die("refused: bigger than the board's program slot")
+
+
+# board: its program slot's size, its builds, and what's checked before anything is signed for it
+BOARDS = {
+    "tdeck": {"slot": 0x640000, "variants": ("pm", "arduino"), "check": check_tdeck},
+}
 
 
 def name16(s):
@@ -162,13 +168,17 @@ def pack(args):
     if len(rest) != 2:
         die("pack: firmware.bin OUT.vup (see the top of tools/vup.py)")
     board, kind, variant = opts.get("board", ""), opts.get("kind", ""), opts.get("variant", "")
-    if board not in SLOT_SIZE or kind != "companion" or variant not in ("pm", "arduino"):
-        die("pack: --board tdeck --kind companion --variant pm|arduino")
+    b = BOARDS.get(board)
+    if not b or kind != "companion" or variant not in b["variants"]:
+        die("pack: --kind companion, and one of: " + "; ".join(
+            "--board %s --variant %s" % (k, "|".join(v["variants"])) for k, v in BOARDS.items()))
     if "elf" not in opts:
         die("pack: --elf (the build's firmware.elf, to check it)")
     version = opts.get("version") or version_from_source()
     image = open(rest[0], "rb").read()
-    check_image(board, variant, opts["elf"], image, opts.get("partitions"), opts.get("want-partitions"))
+    b["check"](variant, opts["elf"], image, opts.get("partitions"), opts.get("want-partitions"))
+    if len(image) > b["slot"]:
+        die("refused: bigger than the board's program slot")
     key = load_key()
     pub = raw_public(key.public_key())
     if pub != board_public_key():

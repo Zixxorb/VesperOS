@@ -170,7 +170,7 @@ firmware with it goes on by USB or Wi-Fi.)
 - Its own Bluetooth service beside MeshCore's, on the same pairing: only a phone paired with the
   T-Deck can send one.
 - The T-Deck checks, before anything is installed: that the package is for the T-Deck's companion
-  and this build (the normal firmware or `tdeck-pm`'s light-sleep one: it never switches builds),
+  and this build (`tdeck-pm`'s, the released one, or `tdeck/`'s: it never switches builds),
   signed with Vesper's release key, undamaged (its SHA-256 as it comes in), and not a debug build.
   The new firmware goes into the second program slot, as a Wi-Fi update's does.
 - While one comes in the T-Deck stays awake (no light sleep, full speed) and starts a microSD
@@ -254,7 +254,26 @@ recognised from a phone charger too (a reading above 4.3 V, which no cell gives)
 **Battery life** (normal firmware, GPS on, 2026-12-05): 98 % to 61 % in 9 hours unplugged
 (~4.1 % an hour, ~45 mV), about a day from full.
 
-## Light sleep (experimental: `tdeck-pm/`)
+## The recovery screen
+
+Three crashes in a row (each within 10 minutes of starting) and the T-Deck stops at a plain text
+screen instead of crashing again: **Start normally**, or **go back to the version before** (the
+firmware in the other program slot). It comes up before the data, the radio, Bluetooth and Wi-Fi,
+and starts normally by itself after 2 minutes, so a node left on a shelf keeps trying.
+(`src/tdeck/TDeckRecovery.cpp`; from 1.6.0-beta.2, `tdeck_pm` and `tdeck_companion`.)
+
+- Going back is only offered for a whole, undamaged Vesper that keeps its data on LittleFS: an older
+  one, or another firmware, would format the data partition, and the node's identity with it.
+  It's on trial like any update: if it crashes in its first minute, this one comes back.
+- A crash in an update's first minute isn't this screen's: the bootloader goes back by itself.
+- To see it: `wremote.py ADDRESS KEY recovery`. `tdeck_pm_recoverytest` crashes 90 s after every start.
+- Power dips don't count (that's the battery).
+
+## Light sleep (`tdeck-pm/`)
+
+The released companion since 1.6.0 (Settings > Battery > Sleep turns the sleep off). "The normal
+firmware" below is `tdeck/`'s own build, released up to 1.5.0 and still what the repeater, the room
+server and the bootloader come from.
 
 The normal firmware is built on the Arduino core's ready-made ESP-IDF, which has power management
 off: the chip never sleeps, it only slows to 80 MHz. `tdeck-pm/` builds the same Vesper with
@@ -289,8 +308,7 @@ main loop while the screen is off:
   after its trial minute, identity, channels and settings unchanged; and from tdeck-pm to a
   crashing build, rolled back by itself ("Update rolled back: it crashed").
   Over Bluetooth from the Vesper app too (2026-12-21: built, not yet tried on the board), with
-  packages of this build only (`pm`); release packages are the normal firmware's until GitHub's
-  build makes tdeck-pm's, so for now they're signed by hand.
+  packages of this build only (`pm`), the only ones a release has.
 - **Status:** the first battery run (2026-12-05) used about half the charge per hour of the normal
   firmware for 6 hours (98 % to 87 %; the normal firmware took ~3 hours to reach the same
   voltage; the GPS found little to do, so a best case), and then **froze**. The likely cause: the

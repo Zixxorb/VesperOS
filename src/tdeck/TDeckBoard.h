@@ -47,7 +47,11 @@ public:
   uint8_t awakeMask() const { return _awake; }  // (the freeze note)
   bool railUsb() const { return _rail_usb; }    // the last USB reading, without reading again
   uint32_t knownTime() const;                   // the clock, 0 while not known
-  bool sleepSupported() const { return false; }
+#ifdef VESPER_PM
+  bool sleepSupported() const { return true; }   // (Settings > Battery > Sleep)
+#else
+  bool sleepSupported() const { return false; }  // (Arduino's ready-made ESP-IDF can't)
+#endif
   uint32_t takeSleepStats(uint32_t* sleeps) { if (sleeps) *sleeps = 0; return 0; }
   // USB power. The T-Deck has no charger chip to ask, and its battery pin (GPIO4) doesn't read
   // the cell: it reads the supply rail after the power path (LilyGo's schematic: RD2/RD3 on
