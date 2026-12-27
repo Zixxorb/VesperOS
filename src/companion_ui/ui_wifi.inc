@@ -46,7 +46,8 @@ public:
     themeHeader(display, _title, _task->getBattMilliVolts());
     d.setTextSize(1);
     d.setColor(UIColor::secondary_txt);
-    d.drawTextCentered(UI_CX, 28, _prompt);
+    if (d.getTextWidth(_prompt) > UI_W - 12) d.drawTextEllipsized(6, 28, UI_W - 12, _prompt);  // (a long name in it)
+    else d.drawTextCentered(UI_CX, 28, _prompt);
     themeCard(display, 4, 40, UI_W - 8, 44);
     // the text, wrapped (with a cursor that blinks)
     char shown[sizeof(_buf) + 2];
@@ -140,7 +141,7 @@ void UITask::buildWifiMenu(MenuScreen& m, int kind) {
     // and the status's own "Clock set 08:16 UTC" lost its "UTC" to the column's width)
     if (tdeck_wifi::lastSync() && (!tdeck_wifi::busy() || strncmp(tmp, "Clock set", 9) == 0)) {
       uint32_t t = tdeck_wifi::lastSync();
-      time_t lt = (time_t)((int32_t)t + localOffsetSecs(t));
+      time_t lt = (time_t)((uint32_t)t + localOffsetSecs(t));
       struct tm tmv;
       gmtime_r(&lt, &tmv);
       strftime(tmp, sizeof(tmp), "set %H:%M", &tmv);

@@ -362,9 +362,11 @@ static void themeBattery(DisplayDriver& d, uint16_t mv, int min_x, uint8_t statu
 static void themeHeader(DisplayDriver& d, const char* title, uint16_t mv) {
   d.setTextSize(2);
   d.setColor(UIColor::primary_txt);
-  d.setCursor(4, 3);
-  d.print(title);
-  int title_end = 4 + d.getTextWidth(title) + 4;
+  int tw = d.getTextWidth(title);
+  const int room = UI_W - 4 - 16 - 4 - 4;  // (a long name, a conversation's: up to the battery icon)
+  if (tw > room) { d.drawTextEllipsized(4, 3, room, title); tw = room; }
+  else { d.setCursor(4, 3); d.print(title); }
+  int title_end = 4 + tw + 4;
   d.setColor(THEME_ACCENT);
   d.fillRect(4, 21, 12, 2);
   themeBattery(d, mv, title_end, g_status);

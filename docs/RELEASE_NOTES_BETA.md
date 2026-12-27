@@ -35,6 +35,9 @@ this tag.
 - **Starlit:** a short tutorial the first time you open it, a 3D die, random events and seasons.
 
 **Fixed**
+- T-Deck: with the coverage log on (Settings > Connections > GPS), a full log could overwrite other memory and crash the
+  board. Off unless you turned it on; v1.5.0 has it too.
+- Long names no longer run under the battery icon.
 - T-Deck: the SOS screen wrote a few bytes outside the screen's memory each time it was drawn.
 - "+N more (press: all)" on the Messages page opens all your conversations.
 - A Wi-Fi update that's cut off partway is dropped, so you can just try again.

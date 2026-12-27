@@ -30,7 +30,7 @@ static int64_t utcAt(int y, int m, int d, int h) { return daysFromCivil(y, m, d)
 
 bool dstActive(uint8_t rule, int std_offset_m, uint32_t utc) {
   if (rule == DST_OFF) return false;
-  time_t lt = (time_t)utc + std_offset_m * 60;
+  time_t lt = (time_t)(utc + std_offset_m * 60);  // (added unsigned, as localHour: a wrong clock may be at the end of 32 bits)
   struct tm tm;
   gmtime_r(&lt, &tm);
   int y = tm.tm_year + 1900;

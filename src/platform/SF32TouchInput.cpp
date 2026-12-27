@@ -30,10 +30,12 @@ extern SF32RTCClock rtc_clock;
 
 SF32TouchInput touch_input;
 
-static volatile int s_pending_reads = 0;
+// touch messages may be waiting. (Not how many: a finger on the glass as the device was opened left one
+// that was never counted, and from then on every lift came one touch late; fixed 2026-12-27)
+static volatile bool s_waiting = false;
 extern "C" void sf32_wake_loop(void);
 static rt_err_t on_touch(rt_device_t, rt_size_t) {
-  s_pending_reads++;
+  s_waiting = true;
   sf32_wake_loop();
   sf32_pm_event(SF32_PM_EV_TOUCH_IRQ);
   return RT_EOK;
@@ -44,6 +46,10 @@ bool SF32TouchInput::begin() {
   rt_device_t dev = rt_device_find("touch");
   if (!dev || rt_device_open(dev, RT_DEVICE_FLAG_RDONLY) != RT_EOK) return false;
   rt_device_set_rx_indicate(dev, on_touch);
+  // anything from before it was set (the chip's own reset, a finger already there) is dropped: a finger
+  // that's still there says so again
+  struct touch_message m;
+  for (int i = 0; i < 16 && rt_device_read(dev, 0, &m, 1) == 1; i++) {}
   _dev = dev;
   return true;
 }
@@ -118,15 +124,14 @@ void SF32TouchInput::update() {
   }
 #endif
   if (!_dev) return;
-  // Take the count the touch interrupt has built up, atomically (a plain -- here could
-  // race with its ++ and leave a message behind, so lifts would arrive one touch late).
-  rt_base_t level = rt_hw_interrupt_disable();
-  int pending = s_pending_reads;
-  s_pending_reads = 0;
-  rt_hw_interrupt_enable(level);
-  while (pending-- > 0) {
+  // Everything that's waiting, until there's nothing left. (The flag first: one that comes while
+  // reading sets it again, for the next pass.) At most 64: more than any queue holds.
+  if (!s_waiting) return;
+  s_waiting = false;
+  for (int n = 0; ; n++) {
     struct touch_message m;
-    if (rt_device_read((rt_device_t)_dev, 0, &m, 1) != 1) continue;
+    if (n == 64) { s_waiting = true; break; }
+    if (rt_device_read((rt_device_t)_dev, 0, &m, 1) != 1) break;
     if (_rot) {  // the picture is turned (SF32Display::setRotation): back to its coordinates
       int px = m.x, py = m.y;
       if (_rot == 1) { m.x = py; m.y = 479 - px; }
@@ -340,12 +345,8 @@ void SF32TouchInput::setLowPower(bool low) {
     BSP_TP_Reset(1);
     rt_thread_mdelay(50);
     r = cst922_i2c_write(CST92XX_REG_MODE_NORMAL, &dummy, 0);
-    // a touch cut off by the sleep never lifts: start clean
-    rt_base_t level = rt_hw_interrupt_disable();
-    s_pending_reads = 0;
-    rt_hw_interrupt_enable(level);
-    // and empty the driver's queue: anything left there (the reset's own pulse) would make
-    // every later read return the touch before, so lifts came one touch late until a reboot
+    // a touch cut off by the sleep never lifts: start clean, with the driver's queue empty
+    // (the reset's own pulse is in it)
     struct touch_message m;
     for (int i = 0; i < 16 && rt_device_read((rt_device_t)_dev, 0, &m, 1) == 1; i++) {}
     _down = false;

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Opens every menu the simulator can reach by tapping, and lists text that doesn't fit.
 
-  tests/sim/tour.py [--board tdeck|sf32] [--out FOLDER] [--depth N] [--theme NAME]
+  tests/sim/tour.py [--board tdeck|sf32] [--out FOLDER] [--depth N] [--glass] [--san|--hard]
 
 Each screen is reached again from power on (the clock's menu first), then each thing on it is tapped
 once, and once more while only its value changes. Saves a picture of every different screen and
 prints: text cut short, text past the edge, a row whose name and value touch, anything that stopped
-the program. Taps everything, power off and factory reset included: it's all made up here."""
+the program. Taps everything, power off and factory reset included: it's all made up here.
+Fails (exit code 1) if the program broke anywhere, or a screen couldn't be reached again."""
 import argparse
 import os
 import re
@@ -16,7 +17,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import build
-from sim import Exited, Sim
+from sim import Crashed, Exited, Sim
 
 START = """wait 5000
 node repeater Summit_Relay 40.05 -105.32
@@ -31,13 +32,20 @@ wait 8000""".splitlines()
 RIGHT = {"tdeck": 168, "sf32": 126}  # (logical) the last column a name or value may reach
 
 
-def start(board):
-    s = Sim(board)
+def start(board, mode=False, glass=False):
+    s = Sim(board, san=mode)
     for line in START:
         s.do(line)
     if title(s.texts()) == "Pages":  # a new board's tutorial (its steps: Settings > System > About > Tutorial)
         s.tap_on("Skip")
-    s.drag(s.w // 2, s.h * 5 // 6, s.w // 2, s.h // 4)
+    def menu(): s.drag(s.w // 2, s.h * 5 // 6, s.w // 2, s.h // 4)
+    if glass:
+        menu()
+        for t in ("Settings", "Display", "Theme", "Style"):
+            s.tap_on(t)
+        s.key("home")
+        s.wait(500)
+    menu()
     return s
 
 
@@ -64,16 +72,18 @@ def problems(texts, right):
 
 def visit(job):
     """(path, what's on the screen, [(tapped, what's then on the screen or why it stopped)])"""
-    board, path, picture = job
+    board, path, picture, mode, glass = job
     def reach():
-        s = start(board)
+        s = start(board, mode, glass)
         for p in path:
             s.tap_on(p)
         return s
     try:
         s = reach()
+    except Crashed as e:
+        return path, None, [("", f"BROKE: {e}")]
     except (Exited, LookupError, ValueError) as e:
-        return path, None, [("", f"couldn't get back here: {e}")]
+        return path, None, [("", f"LOST: couldn't get back here: {e}")]
     here = s.texts(True)
     if picture:
         s.shot(picture)
@@ -101,6 +111,8 @@ def visit(job):
                 s.tap_on(n)
                 now = s.texts(True)
                 found.append((n, now))
+        except Crashed as e:
+            found.append((n, f"BROKE: {e}"))
         except Exited as e:
             found.append((n, f"stopped: {e}"))
         except (LookupError, ValueError) as e:
@@ -113,14 +125,18 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--board", default="tdeck", choices=["tdeck", "sf32"])
     a.add_argument("--out", default=str(build.WORK / "tour"))
-    a.add_argument("--depth", type=int, default=6)
+    a.add_argument("--depth", type=int, default=12)
+    a.add_argument("--glass", action="store_true")
+    a.add_argument("--san", action="store_true")
+    a.add_argument("--hard", action="store_true")
     a = a.parse_args()
-    build.build(a.board, quiet=True)
+    mode = "hard" if a.hard else a.san
+    build.once(a.board, mode)
     os.makedirs(a.out, exist_ok=True)
-    seen, wrong, stops, layer, count = set(), {}, {}, [()], 0
+    seen, wrong, stops, layer, count, taps, missed = set(), {}, {}, [()], 0, 0, []
     with ProcessPoolExecutor(build.JOBS) as ex:
         for depth in range(a.depth):
-            jobs = [(a.board, p, str(Path(a.out) / (re.sub(r"\W+", "-", "_".join(("menu",) + p)) + ".png"))) for p in layer]
+            jobs = [(a.board, p, str(Path(a.out) / (re.sub(r"\W+", "-", "_".join(("menu",) + p)) + ".png")), mode, a.glass) for p in layer]
             layer = []
             for path, here, found in ex.map(visit, jobs):
                 count += 1
@@ -128,6 +144,9 @@ def main():
                     seen.add(shape(here))
                 for name, now in [("", here)] + found:
                     where = " > ".join(path + ((name,) if name else ()))
+                    taps += 1
+                    if now is None and name:
+                        missed.append(where)
                     if isinstance(now, str):
                         stops.setdefault(now, where)
                     if not isinstance(now, list):
@@ -146,7 +165,11 @@ def main():
     print("\nStopped the program:")
     for w, where in stops.items():
         print(f"  {w}   ({where})")
+    print(f"\n{taps} taps; {len(missed)} things were gone before they could be tapped" + "".join(f"\n  {m}" for m in missed[:12]))
+    if layer:
+        print(f"{len(layer)} more screens lie deeper (--depth)")
+    return 1 if any(w.startswith(("BROKE", "LOST")) for w in stops) else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

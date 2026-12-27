@@ -2,9 +2,11 @@
 """Builds the PC simulator: Vesper's real screens and MeshCore's real code as one 32-bit Linux
 program per board, with stand-ins for the hardware (README.md here).
 
-  tests/sim/build.py [tdeck|sf32] [--san]    -> the program's path (its last line)
+  tests/sim/build.py [tdeck|sf32] [--san|--hard]    -> the program's path (its last line)
 
 --san: with AddressSanitizer and UndefinedBehaviorSanitizer (slower; finds memory mistakes).
+--hard: what those can't see: text too long for its field inside a struct or class stops the program,
+and variables nobody set start as rubbish (so what they'd change is wrong every time, not now and then).
 Work files go to $SIM_DIR (default: ~/.cache/vesper-sim), nothing into the project."""
 import argparse
 import hashlib
@@ -67,9 +69,12 @@ def flags(board, gen, san):
     inc += [ROOT / "src/companion_ui", ROOT / "src/arduino", MC / "examples/companion_radio", MC / "src",
             MC / "lib/ed25519", ROOT / "lib/Crypto", ROOT / "lib/CayenneLPP", ROOT / "lib/base64"]
     # As the boards: 32-bit, char unsigned (MeshCore's KEY_ codes are above 0x7F)
-    f = ["-m32", "-funsigned-char", "-D_FILE_OFFSET_BITS=64", "-g", "-O1", "-w", "-MMD", "-ffunction-sections", "-fdata-sections"]
+    f = ["-m32", "-funsigned-char", "-D_FILE_OFFSET_BITS=64", "-g", "-O2" if san in ("hard", "zero") else "-O1", "-w", "-MMD", "-ffunction-sections", "-fdata-sections"]
     # (no vptr check: it wants MeshCore's LocationProvider, which nothing here implements, to be linked)
-    f += ["-fsanitize=address,undefined", "-fno-sanitize=vptr", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer"] if san else []
+    f += ["-fsanitize=address,undefined", "-fno-sanitize=vptr", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer"] if san is True else []
+    f += ["-U_FORTIFY_SOURCE"]  # (some Linuxes turn it on by themselves; it hides mistakes from --san)
+    f += ["-D_FORTIFY_SOURCE=3", "-fstack-protector-strong", "-D_GLIBCXX_ASSERTIONS",
+          "-ftrivial-auto-var-init=" + ("pattern" if san == "hard" else "zero")] if san in ("hard", "zero") else []  # (zero: checks.py compares them)
     f += ["-D" + d for d in ("SF32_COMPANION", "RP2040_PLATFORM", "VESPER_SIM", "NDEBUG", "ED25519_NO_SEED", f'VESPER_VERSION="{version()}"')]
     if board == "tdeck":
         f += ["-DVESPER_TDECK", "-DVESPER_PM"]
@@ -113,7 +118,9 @@ def check_calls(objs):
 
 
 def build(board="tdeck", san=False, quiet=False):
-    out = WORK / (board + ("-san" if san else ""))
+    out = WORK / (board + ("-san" if san is True else "-" + san if san else ""))
+    if f"{board} {san}" in os.environ.get("SIM_BUILT", "").split(","):
+        return out / "sim"  # (checks.py, fuzz.py and tour.py: built once, at their start)
     obj, gen = out / "obj", out / "gen"
     obj.mkdir(parents=True, exist_ok=True)
     if not MC.exists():
@@ -130,7 +137,7 @@ def build(board="tdeck", san=False, quiet=False):
     for s in sources(board, gen):
         o = obj / (hashlib.md5(str(s).encode()).hexdigest()[:8] + "_" + s.stem + ".o")
         cmd = ["gcc", "-std=gnu11"] + base if s.suffix == ".c" else ["g++", "-std=gnu++17"] + base + pre(board)
-        if san and "ed25519" in s.parts:  # (its carries shift negative numbers left: how that code is written everywhere)
+        if san is True and "ed25519" in s.parts:  # (its carries shift negative numbers left: how that code is written everywhere)
             cmd = cmd + ["-fno-sanitize=shift-base"]
         if "CayenneLPP" in s.parts:
             cmd = ["g++", "-std=gnu++17", "-include", "cstdint"] + base
@@ -142,7 +149,7 @@ def build(board="tdeck", san=False, quiet=False):
     check_calls([o for s, o, _ in jobs if HERE / "common" not in s.parents])
     exe = out / "sim"
     if not exe.exists() or any(o.stat().st_mtime > exe.stat().st_mtime for _, o, _ in jobs):
-        link = ["g++", "-m32", "-Wl,--gc-sections"] + (["-fsanitize=address,undefined"] if san else [])
+        link = ["g++", "-m32", "-Wl,--gc-sections"] + (["-fsanitize=address,undefined"] if san is True else [])
         link += [f"-Wl,--wrap={w}" for w in WRAP] + [str(o) for _, o, _ in jobs] + ["-o", str(exe)]
         r = subprocess.run(link, capture_output=True, text=True)
         if r.returncode:
@@ -153,9 +160,17 @@ def build(board="tdeck", san=False, quiet=False):
     return exe
 
 
+def once(board, san):
+    """builds it, and leaves it at that for this program and the ones it starts"""
+    exe = build(board, san, quiet=True)
+    os.environ["SIM_BUILT"] = os.environ.get("SIM_BUILT", "") + f",{board} {san}"
+    return exe
+
+
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("board", nargs="?", default="tdeck", choices=["tdeck", "sf32"])
     a.add_argument("--san", action="store_true")
+    a.add_argument("--hard", action="store_true")
     a = a.parse_args()
-    build(a.board, a.san)
+    build(a.board, "hard" if a.hard else a.san)

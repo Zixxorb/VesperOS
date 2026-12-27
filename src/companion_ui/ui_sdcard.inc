@@ -66,6 +66,13 @@ static SdBuf s_sd_bufs[] = {
 #endif
 };
 enum { SD_BUF_EVENTS, SD_BUF_BATT, SD_BUF_LORA, SD_BUF_COVER };
+// the biggest of them: sdFlush copies each through one of this size. (It was 1536: a full coverage log
+// wrote up to 512 bytes past it. Found by tests/sim/fuzz.py, 2026-12-27)
+#ifdef VESPER_TDECK
+#define SD_BUF_MAX 2048
+#else
+#define SD_BUF_MAX 1536
+#endif
 
 static struct {
   uint32_t magic;
@@ -109,7 +116,7 @@ static void sdSavePrefs() {
 // "2026-11-28 14:05:09" local, or "+12345s" (uptime) while the time isn't known
 static void sdTimeText(uint32_t utc, char* out, size_t n, bool seconds = true) {
   if (s_sd_ui && utc >= 1735689600UL && rtc_clock.timeKnown()) {
-    time_t t = (time_t)((int32_t)utc + s_sd_ui->localOffsetSecs(utc));
+    time_t t = (time_t)(utc + s_sd_ui->localOffsetSecs(utc));
     struct tm tmv;
     gmtime_r(&t, &tmv);
     strftime(out, n, seconds ? "%Y-%m-%d %H:%M:%S" : "%Y-%m-%d %H:%M", &tmv);
@@ -183,17 +190,17 @@ static void sdFlush() {
   if (!sdcard::mounted()) return;
 #ifdef VESPER_TDECK
   static char* tmp = NULL;
-  if (!tmp) tmp = (char*)malloc(1536);
+  if (!tmp) tmp = (char*)malloc(SD_BUF_MAX);
   if (!tmp) return;
 #else
-  static char tmp[1536];
+  static char tmp[SD_BUF_MAX];
 #endif
   for (SdBuf& b : s_sd_bufs) {
     if (!b.b || b.n == 0) continue;
     uint16_t n;
     {
       SD_LOCK();
-      n = b.n;
+      n = b.n < SD_BUF_MAX ? b.n : SD_BUF_MAX;
       memcpy(tmp, b.b, n);
       b.n = 0;
       SD_UNLOCK();
@@ -249,7 +256,7 @@ static bool sdMountNow() {
 
 static uint32_t sdToday() {
   uint32_t utc = rtc_clock.getCurrentTime();
-  if (!s_sd_ui || utc < 1735689600UL || !rtc_clock.timeKnown()) return 0;
+  if (!s_sd_ui || utc < 1735689600UL || utc >= 0x7FF00000UL || !rtc_clock.timeKnown()) return 0;  // (from 2038 on: a wrong clock, and past a 32-bit time_t)
   return (uint32_t)((int32_t)utc + s_sd_ui->localOffsetSecs(utc)) / 86400;
 }
 
@@ -446,7 +453,7 @@ void UITask::buildSdMenu(MenuScreen& m) {
   if (sdcard::mounted()) {
     if (s_sd_backup.on) strcpy(tmp, "saving...");
     else if (s_sd_prefs.last_backup_day) {
-      time_t t = (time_t)s_sd_prefs.last_backup_day * 86400;
+      time_t t = (time_t)(s_sd_prefs.last_backup_day * 86400UL);
       struct tm tmv;
       gmtime_r(&t, &tmv);
       strftime(tmp, sizeof(tmp), "last %m-%d", &tmv);

@@ -49,6 +49,28 @@ jobs:
           name: firmware
           path: dist/*
 
+  # Vesper's screens on a PC (tests/sim), watching for memory mistakes
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 32-bit libraries (the boards are 32-bit)
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib
+
+      - name: Checks and random input
+        run: ci/test-sim.sh
+
+      # what broke: pictures, and the commands that lead to it
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screens
+          path: |
+            ~/.cache/vesper-sim/checks
+            ~/.cache/vesper-sim/fuzz
+
   # the Vesper app: its checks and a build, without its signing key (only release.yml has that)
   app:
     runs-on: ubuntu-24.04

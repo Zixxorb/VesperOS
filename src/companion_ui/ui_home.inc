@@ -1181,7 +1181,7 @@ public:
 
       const char* labels[3] = {"BW kHz", "SF", "CR"};
       char vals[3][12];
-      sprintf(vals[0], "%g", _node_prefs->bw);
+      snprintf(vals[0], sizeof(vals[0]), "%g", _node_prefs->bw);
       sprintf(vals[1], "%d", _node_prefs->sf);
       sprintf(vals[2], "%d", _node_prefs->cr);
       for (int i = 0; i < 3; i++) {
@@ -1649,7 +1649,7 @@ public:
             display.drawRect(9, y - 6, UI_W - 18, 1);
           }
           char snr_s[16];
-          sprintf(snr_s, "%.1f / %.1f", a->snr_out, a->snr_in);
+          snprintf(snr_s, sizeof(snr_s), "%.1f / %.1f", a->snr_out, a->snr_in);
           display.setTextSize(1);
           int sw = display.getTextWidth(snr_s);
           char filtered[sizeof(name)];

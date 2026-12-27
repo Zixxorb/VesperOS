@@ -12,17 +12,21 @@ refused, so the firmware's delete and format menus can only ever reach their own
 import argparse
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import zlib
 from pathlib import Path
 
 import build
 
 MARK = ".vesper-sim"
+# (leaks: the program ends without tidying up, on purpose)
+SAN = {"ASAN_OPTIONS": "detect_leaks=0:strict_string_checks=1:detect_stack_use_after_return=1", "UBSAN_OPTIONS": "print_stacktrace=1"}
 
 
 def png(path, w, h, rgb565):
@@ -41,11 +45,32 @@ def png(path, w, h, rgb565):
 
 
 class Exited(Exception):
-    """The board restarted, powered off or stopped (its reason)."""
+    """The board restarted or powered off (its reason)."""
+
+
+class Crashed(Exited):
+    """The program broke: a memory mistake (--san), a crash, or no answer in time. `where`: the firmware's line,
+    or the command it was on."""
+
+    def __init__(self, what, where, log):
+        super().__init__(f"{what} at {where}")
+        self.what, self.where, self.log = what, where, log
+
+
+def why(log, code):
+    """(what went wrong, the first line of the project's own code it went through) from what the program printed"""
+    m = re.search(r"ERROR: AddressSanitizer: (\S+)", log) or re.search(r"runtime error: (.+)", log)
+    what = m.group(1) if m else re.search(r"\*\*\* (.+?) \*\*\*|$", log).group(1) or f"stopped by itself (code {code})"
+    at = re.search(r"(\S*/)?(\w[\w.]*\.(?:cpp|c|h|inc)):(\d+):\d+: runtime error", log)
+    if at:
+        return what, f"{at.group(2)}:{at.group(3)}"
+    frames = re.findall(r"^\s+#\d+ \S+ in (.+?) (/.+?):(\d+)", log, re.M)
+    ours = [(f, p, n) for f, p, n in frames if str(build.ROOT) in p or "/gen/" in p]
+    return what, next((f"{Path(p).name}:{n} ({f.split('(')[0]})" for f, p, n in ours), "")
 
 
 class Sim:
-    def __init__(self, board="tdeck", data=None, clock=1781518140, seed=1, san=False, log=None):
+    def __init__(self, board="tdeck", data=None, clock=1781518140, seed=1, san=False, log=None, patience=120):
         exe = build.build(board, san, quiet=True)
         self._temp = data is None
         self.data = Path(data) if data else Path(tempfile.mkdtemp(prefix="vesper-sim-"))
@@ -53,14 +78,24 @@ class Sim:
             raise SystemExit(f"{self.data} has other files in it: name a new folder")
         self.data.mkdir(parents=True, exist_ok=True)
         (self.data / MARK).touch()
-        self._log = open(log, "wb") if log else subprocess.DEVNULL
+        self._log = open(log, "w+b") if log else tempfile.TemporaryFile()
+        self._last = "start"
+        self._patience = patience  # seconds (the PC's) for one answer: after that it's stuck
         self.p = subprocess.Popen([str(exe), str(self.data), str(clock), str(seed)], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=self._log, text=True)
+                                  stdout=subprocess.PIPE, stderr=self._log, text=True, env={**os.environ, **SAN})
         self.w, self.h = map(int, self._answer()[0].split()[1:3])
 
     def _answer(self):
         """(the answer after "ok", the lines before it)"""
         lines = []
+        stuck = threading.Timer(self._patience, self.p.kill)
+        stuck.start()
+        try:
+            return self._read(lines)
+        finally:
+            stuck.cancel()
+
+    def _read(self, lines):
         for line in self.p.stdout:
             line = line.rstrip("\n")
             if line == "ok" or line.startswith("ok "):
@@ -70,11 +105,19 @@ class Sim:
             if line.startswith("exit "):
                 raise Exited(line[5:])
             lines.append(line)
-        raise Exited(f"stopped by itself (code {self.p.wait()}): see the log")
+        code = self.p.wait()
+        self._log.seek(0)
+        log = self._log.read().decode(errors="replace")
+        what, where = ("no answer in time", "") if code == -9 else why(log, code)
+        raise Crashed(what, where or f"'{self._last}'", log[-20000:])
 
     def do(self, line):
-        self.p.stdin.write(line + "\n")
-        self.p.stdin.flush()
+        self._last = line
+        try:
+            self.p.stdin.write(line + "\n")
+            self.p.stdin.flush()
+        except BrokenPipeError:
+            pass  # (it stopped: _answer says why)
         return self._answer()
 
     def wait(self, ms): self.do(f"wait {ms}")
@@ -110,7 +153,10 @@ class Sim:
 
     def close(self):
         if self.p.poll() is None:
-            self.p.stdin.close()
+            try:
+                self.p.stdin.close()
+            except BrokenPipeError:
+                pass
             try:
                 self.p.wait(5)
             except subprocess.TimeoutExpired:
@@ -129,12 +175,13 @@ def main():
     a.add_argument("--data")
     a.add_argument("--time", type=int, default=1781518140)
     a.add_argument("--seed", type=int, default=1)
-    a.add_argument("--san", action="store_true")
+    a.add_argument("--san", action="store_true", help="find memory mistakes")
+    a.add_argument("--hard", action="store_true", help="the other checks: build.py")
     a.add_argument("--out", default=".")
     a.add_argument("--log", help="what the firmware prints, to this file")
     a = a.parse_args()
     lines = open(a.script) if a.script else sys.stdin
-    with Sim(a.board, a.data, a.time, a.seed, a.san, a.log) as s:
+    with Sim(a.board, a.data, a.time, a.seed, "hard" if a.hard else a.san, a.log) as s:
         for line in lines:
             line = line.strip()
             if not line or line.startswith("#"):  # (a comment has its own line: messages can hold a #)

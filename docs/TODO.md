@@ -683,6 +683,18 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **SOS screen, fixed 2026-12-27 (found by the simulator's memory check):** on the T-Deck its red bars, in the
   top and bottom rows, wrote 20 bytes before and after the frame buffer, in 1.4.0 and 1.5.0 too. Drawing is now
   kept inside the panel (CLIP_X0 / CLIP_X1, SF32Display.cpp).
+- **A sweep for memory mistakes, 2026-12-27** (`tests/sim`: `checks.py`, `fuzz.py`, `tour.py --san`; both boards,
+  Normal and Glass). Fixed for beta 3, not yet on a board:
+  - T-Deck: the **coverage log** (Settings > Connections > GPS, off by default; since 2026-11-30, so in 1.5.0 and beta 2) wrote up
+    to 512 bytes past a buffer whenever it filled before being saved: a crash or freeze waiting to happen
+    (`sdFlush`, ui_sdcard.inc).
+  - A finger on the glass just as the touch chip was opened: every later lift came one touch late until a restart,
+    and a list left that way redrew nonstop and kept the screen on. (T-Display: possible by its driver's code.
+    T-Deck: can't happen, its touch is read in the thread that opens it.)
+  - Clocks past 2038 (a sender's wrong clock): sums that overflowed. Alerts are cut to fit, never past their field.
+  - Looks: long names ran under the battery icon in titles and off both sides of a text field's prompt; a name
+    cut inside an emoji showed a box in menus; "Low power on: saving battery" was wider than its card (T-Display);
+    the T-Deck's radio editor put its values mid-card.
 
 - **The Starlit's tutorial (asked 2026-12-20): built 2026-12-27 for beta 3, tried in the simulator on both
   boards, not on a board.** ui_tutorial.inc: four steps the first time its page stays up a moment, and from its settings
@@ -737,7 +749,7 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   run an occasional Wi-Fi scan (it already scans for networks) plus Bluetooth; the SF32 has no
   Wi-Fi (Bluetooth only). Battery cost, and the signature list must come from public sources
   (MAC vendor tables, DeFlock-style lists), not SquachWatch's.
-- **The PC simulator of the UI**: works for both boards since 2026-12-26 (`tests/sim`, its README). Left:
-  run it in GitHub Actions; the phone app against it (tried outside the repo); Band scan and LoRa
+- **The PC simulator of the UI**: works for both boards since 2026-12-26 (`tests/sim`, its README).
+  On every push from 2026-12-27 (`ci/test-sim.sh`; not yet run by GitHub). Left: the phone app against it (tried outside the repo); Band scan and LoRa
   networks on the SF32 not tried in it.
 - **Small:** the clock saved to flash every few minutes (a restart keeps a close time); a PIN lock.

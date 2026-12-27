@@ -39,4 +39,19 @@ Needs Linux with g++ and its 32-bit libraries (the boards are 32-bit), Python 3,
   other programs).
 - **Nodes are real MeshCore packets,** encrypted by MeshCore as a node of that name would, so
   contacts and messages arrive the way they do on a board.
-- `--san` finds memory mistakes (AddressSanitizer), slower.
+
+## Looking for mistakes
+
+- **`checks.py`**: what a tour of the menus doesn't reach: the tutorials, Mesh SOS in all its states, long
+  and odd messages, full text fields, a flat battery, wrong clocks, every theme and face, damaged files.
+  `checks.py sos` does only those starting with that.
+- **`fuzz.py`**: random fingers, keys, messages and hardware. A seed is always the same run; one that
+  breaks leaves its commands in a file, and `--replay FILE` does them again.
+- **`--san`** (for all of them) stops at the first memory mistake (AddressSanitizer), and says where.
+  **`--hard`** stops at text too long for its field inside a class or a struct, which `--san` can't see,
+  and starts unset variables as rubbish.
+- **`ci/test-sim.sh`** runs the checks and some random input, as GitHub does on every push; `--long` adds
+  the tours, for before a release.
+
+A program that doesn't answer for a while counts as broken too: once it was a menu being redrawn for ever.
+None of this finds what only a real board does: timing, sleep, interrupts, Bluetooth.

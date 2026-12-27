@@ -107,6 +107,7 @@ extern "C" void vesper_trace(const char* tag) __attribute__((weak));
 #define VTRACE(t) do { if (vesper_trace) vesper_trace(t); } while (0)
 
 // Vesper's logic apart from the screens (src/vesper/: every board, tests/host): its names used as they are
+#include "../vesper/Text.h"  // utf8Trim
 using namespace vesper;
 
 #include "ui_theme.inc"  // the "MeshCore" theme: colours, cards, header, values, scrolling labels, page dots
@@ -449,7 +450,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 // SF32: the local day number for today's finds (uptime days while the time isn't known)
 static uint32_t findsToday() {
   uint32_t utc = rtc_clock.getCurrentTime();
-  if (s_finds_ui && utc >= 1735689600UL && rtc_clock.timeKnown()) return (uint32_t)((int32_t)utc + s_finds_ui->localOffsetSecs(utc)) / 86400;
+  if (s_finds_ui && utc >= 1735689600UL && rtc_clock.timeKnown()) return (uint32_t)(utc + s_finds_ui->localOffsetSecs(utc)) / 86400;
   return 0x80000000u | (uint32_t)(millis() / 86400000UL);
 }
 
@@ -549,7 +550,7 @@ void UITask::messagesFromClock() {
 }
 
 void UITask::showAlert(const char* text, int duration_millis) {
-  strcpy(_alert, text);
+  snprintf(_alert, sizeof(_alert), "%s", text);
 #ifdef SF32_REMOTE_TOUCH
   duration_millis *= 12;  // debug builds: long enough to screenshot
 #endif
@@ -1506,7 +1507,9 @@ void UITask::loop() {
         popup_moving |= moving;
         if (_alert_first) { popup_full = true; _alert_first = false; }
         float scale = 0.84f + 0.16f * e;
-        int aw = (int)((UI_W - 20) * scale + 0.5f), ah = (int)(30 * scale + 0.5f);
+        _display->setTextSize(1);
+        const int alert_w = _display->getTextWidth(_alert), room = UI_W - 4;  // (wider for a long one, up to the screen)
+        int aw = (int)(std::min(room, std::max(UI_W - 20, alert_w + 14)) * scale + 0.5f), ah = (int)(30 * scale + 0.5f);
         ((SF32Display*)_display)->setPopupFade(e);
         _display->setColor(UIColor::popup_bkg);
         _display->fillRect((UI_W - aw) / 2, 63 - ah / 2, aw, ah);
@@ -1517,7 +1520,8 @@ void UITask::loop() {
           ColorVal txt = UIColor::popup_txt;  // fades in with it
           int f = (int)((e - 0.6f) / 0.4f * 31 + 0.5f);
           _display->setColor((ColorVal)((((txt >> 11) * f / 31) << 11) | ((((txt >> 5) & 0x3F) * f / 31) << 5) | ((txt & 0x1F) * f / 31)));
-          _display->drawTextCentered(_display->width() / 2, 59, _alert);
+          if (alert_w > room - 6) _display->drawTextEllipsized(5, 59, room - 6, _alert);
+          else _display->drawTextCentered(_display->width() / 2, 59, _alert);
         }
         // will need refresh when alert is dismissed, or sooner if the screen under it animates
         // (a menu's rows gliding in, a scroll)

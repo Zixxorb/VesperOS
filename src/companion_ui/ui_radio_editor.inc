@@ -59,11 +59,11 @@ struct RadioValues {
     for (int f = RF_FREQ; f < RF_COUNT; f++) n += differs(f, o);
     return n;
   }
-  void format(int f, char* buf, bool units = true) const {
+  template <size_t N> void format(int f, char (&buf)[N], bool units = true) const {  // (never past the caller's buffer)
     switch (f) {
-      case RF_PRESET: { int i = presetIndex(); strcpy(buf, i >= 0 ? RADIO_PRESETS[i].name : "Custom"); break; }
-      case RF_FREQ: sprintf(buf, units ? "%.3f MHz" : "%.3f", freq); break;
-      case RF_BW: sprintf(buf, units ? "%g kHz" : "%g", bw); break;
+      case RF_PRESET: { int i = presetIndex(); snprintf(buf, sizeof(buf), "%s", i >= 0 ? RADIO_PRESETS[i].name : "Custom"); break; }
+      case RF_FREQ: snprintf(buf, sizeof(buf), units ? "%.3f MHz" : "%.3f", freq); break;
+      case RF_BW: snprintf(buf, sizeof(buf), units ? "%g kHz" : "%g", bw); break;
       case RF_SF: sprintf(buf, "%d", sf); break;
       case RF_CR: sprintf(buf, "%d", cr); break;
       case RF_TX: sprintf(buf, units ? "%d dBm" : "%d", tx); break;
@@ -213,9 +213,9 @@ public:
     d.fillRect(4, 27, UI_W - 8, 44);
     themeLabel(d, 9, 31, diff ? "New" : "Current");
     sv.format(_field, saved);
-    sprintf(tmp, "saved: %s", saved);
+    snprintf(tmp, sizeof(tmp), "saved: %s", saved);
     d.setColor(UIColor::secondary_txt);
-    drawFitted(d, 119, 31, 80, tmp, 1, true);
+    drawFitted(d, UI_RX(119), 31, 80, tmp, 1, true);
     _edit->v.format(_field, tmp, _field != RF_FREQ);
     d.setColor(diff ? UIColor::warning_txt : UIColor::primary_txt);
     drawFitted(d, 9, 44, 110, tmp, 3);
@@ -278,7 +278,7 @@ public:
       themeLabel(d, 9, y, RF_SHORT[f]);
       snprintf(line, sizeof(line), "%s -> %s", a, b);
       d.setColor(UIColor::warning_txt);
-      drawFitted(d, 119, y, 90, line, 1, true);
+      drawFitted(d, UI_RX(119), y, 90, line, 1, true);
       y += 12;
     }
     if (_leaving) {

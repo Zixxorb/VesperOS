@@ -208,8 +208,9 @@ class ConversationScreen : public UIScreen {
   void timeLine(uint32_t ts) {
     if (_nlines >= MAX_LINES) return;
     uint32_t now = rtc_clock.getCurrentTime();
-    time_t lt = (time_t)ts + _task->localOffsetSecs(ts);
-    long day = (long)(lt / 86400), today = (long)(((time_t)now + _task->localOffsetSecs(now)) / 86400);
+    // (added unsigned: a sender's wrong clock may be past 2038, where a 32-bit time_t ends)
+    time_t lt = (time_t)(ts + _task->localOffsetSecs(ts));
+    long day = (long)(lt / 86400), today = (long)((time_t)(now + _task->localOffsetSecs(now)) / 86400);
     struct tm tm;
     gmtime_r(&lt, &tm);
     char hm[12];

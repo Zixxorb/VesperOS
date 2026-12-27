@@ -121,8 +121,10 @@ public:
     if (_n >= MAX_ITEMS) return;
     strncpy(_items[_n].label, label, sizeof(_items[_n].label) - 1);
     _items[_n].label[sizeof(_items[_n].label) - 1] = 0;
+    utf8Trim(_items[_n].label);  // (cut to fit: never half a character)
     strncpy(_items[_n].value, value, sizeof(_items[_n].value) - 1);
     _items[_n].value[sizeof(_items[_n].value) - 1] = 0;
+    utf8Trim(_items[_n].value);
     _items[_n].action = action;
     _items[_n].sw = 0;
     _n++;
