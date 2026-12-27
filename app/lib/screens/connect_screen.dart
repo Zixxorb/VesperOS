@@ -10,7 +10,9 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../link.dart';
 import '../notifications.dart';
+import '../version.dart';
 import 'home_screen.dart';
+import 'look_picker.dart';
 import 'wifi_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -194,12 +196,18 @@ class _ConnectScreenState extends State<ConnectScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Vesper'), actions: [
         IconButton(
+          tooltip: 'App colors',
+          icon: const Icon(Icons.palette_outlined),
+          onPressed: () => showLookPicker(context),
+        ),
+        IconButton(
           tooltip: 'About',
           icon: const Icon(Icons.info_outline),
           onPressed: () => showAboutDialog(
             context: context,
             applicationName: 'Vesper',
-            applicationLegalese: 'Settings and more for Vesper boards. MIT licence.',
+            applicationVersion: 'Version $appVersion',
+            applicationLegalese: 'Settings and more for Vesper boards. MIT license.',
           ),
         ),
       ]),

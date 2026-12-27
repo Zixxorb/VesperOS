@@ -4,9 +4,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../look.dart';
 import '../notifications.dart';
 import '../session.dart';
+import '../units.dart';
+import '../version.dart';
 import '../vesper.dart';
+import 'look_picker.dart';
 import 'radio_screen.dart';
 import 'update_screen.dart';
 import 'wifi_screen.dart';
@@ -49,7 +53,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: session,
+      listenable: Listenable.merge([session, Look.now, Units.feet]),
       builder: (context, _) {
         final groups = session.groups;
         return Scaffold(
@@ -63,26 +67,86 @@ class SettingsScreen extends StatelessWidget {
                         (session.total > 0 ? 'Reading settings ${session.done} / ${session.total}' : 'Connecting…')),
                   ]),
                 )
-              : ListView(children: [
-                  for (final g in groups)
-                    ListTile(
-                      leading: Icon(groupIcon(g)),
-                      title: Text(g),
-                      // what's in it, as Galaxy's Settings shows under each group
-                      subtitle: Text(
-                        [...?_meshLabels[g], ...session.inGroup(g).map((s) => _short(s.label))].take(3).join(', '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                  _section(context, 'On ${session.name}', [
+                    for (final g in groups)
+                      ListTile(
+                        leading: Icon(groupIcon(g)),
+                        title: Text(g),
+                        subtitle: Text(_about(g)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => SettingsGroupScreen(session: session, group: g),
+                        )),
                       ),
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => SettingsGroupScreen(session: session, group: g),
-                      )),
+                  ]),
+                  _section(context, 'In this app', [
+                    ListTile(
+                      leading: const Icon(Icons.palette_outlined),
+                      title: const Text('App colors'),
+                      subtitle: Text(Look.now.value.name),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => showLookPicker(context),
                     ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.straighten),
+                      title: const Text('Feet and miles'),
+                      subtitle: Text(Units.feet.value ? 'On the map' : 'Off: meters and kilometers'),
+                      value: Units.feet.value,
+                      onChanged: Units.pick,
+                    ),
+                  ]),
                 ]),
         );
       },
     );
   }
+
+  // A titled card of rows, as the home screen's cards
+  Widget _section(BuildContext context, String title, List<Widget> rows) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: scheme.primary)),
+      ),
+      Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: ListTileTheme.merge(
+          iconColor: scheme.primary,
+          child: Column(children: [
+            for (final (i, r) in rows.indexed) ...[
+              if (i > 0) Divider(height: 1, indent: 56, color: scheme.onSurface.withValues(alpha: 0.08)),
+              r,
+            ],
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  // What's in a group, in a few words (a group the app doesn't know, or a board without Vesper: its rows)
+  String _about(String g) {
+    final own = session.inGroup(g);
+    final words = _aboutGroup[g];
+    if (words != null && (own.isNotEmpty || g == 'About')) return words;
+    return [...?_meshLabels[g], ...own.map((s) => _short(s.label))].take(3).join(', ');
+  }
+
+  static const _aboutGroup = {
+    'Radio': 'Frequency, adverts, region',
+    'Connections': 'Position, Bluetooth name',
+    'Messages': 'Alerts, new contacts, spam filter',
+    'Sound': 'Volume, chimes, taps',
+    'Display': 'Brightness, theme, wallpaper',
+    'Clock': 'Face, format, daylight saving',
+    'Modes': 'Night and low power',
+    'Battery': 'Graph, low alert, sleep',
+    'Extras': 'Starlit sounds',
+    'System': 'Node name',
+    'About': 'Firmware and updates',
+  };
 
   // MeshCore's own rows in a group (SettingsGroupScreen._meshRows), named first under it
   static const _meshLabels = {
@@ -235,6 +299,11 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
         final i = _s.info;
         final d = _s.device;
         return [
+          const ListTile(
+            leading: Icon(Icons.phone_android),
+            title: Text('Vesper app'),
+            subtitle: Text('Version $appVersion'),
+          ),
           ListTile(
             leading: const Icon(Icons.memory),
             title: const Text('Firmware'),
@@ -329,7 +398,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
           ListTile(
             leading: const Icon(Icons.public),
             title: const Text('Whole mesh'),
-            subtitle: const Text('Passed on by repeaters (flood)'),
+            subtitle: const Text('Passed on by repeaters'),
             onTap: () => Navigator.of(ctx).pop(true),
           ),
         ]),

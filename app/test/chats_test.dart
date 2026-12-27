@@ -620,6 +620,38 @@ void main() {
     });
   });
 
+  group('the time shown', () {
+    const day = 86400;
+    ChatMessage m(int time, int arrivedS, {bool waited = false, bool out = false}) =>
+        ChatMessage(outgoing: out, text: 'x', time: time, arrived: arrivedS * 1000, waited: waited);
+
+    test('live: when it came in, whatever the sender\'s clock says', () {
+      expect(m(5000, 9000).shownMs, 9000 * 1000);
+      expect(m(99000, 9000).shownMs, 9000 * 1000);
+    });
+    test('waited on the board: the sender\'s, unless it can\'t be right', () {
+      expect(m(5000, 9000, waited: true).shownMs, 5000 * 1000);
+      expect(m(9001, 9000, waited: true).shownMs, 9000 * 1000);
+      expect(m(day, 40 * day, waited: true).shownMs, 40 * day * 1000);
+    });
+    test('own: when it was sent; and kept through the store', () {
+      expect(m(8000, 9000, out: true).shownMs, 8000 * 1000);
+      expect(ChatMessage.fromJson(m(5000, 9000, waited: true).toJson()).shownMs, 5000 * 1000);
+      expect(ChatMessage.fromJson(m(5000, 9000).toJson()).shownMs, 9000 * 1000);
+    });
+    test('the connect\'s batch is marked as waited, a later message isn\'t', () async {
+      final board = FakeChatBoard()
+        ..channels[0] = channelInfo(0, 'Public')
+        ..waiting.add(chFrame(0, 'Ann: one'));
+      final c = ChatsController(board, storeRoot: tmp);
+      await c.start(SelfInfo('Me', key(9)), null);
+      board.waiting.add(chFrame(0, 'Ann: two'));
+      await c.drain();
+      expect([for (final m in c.store!.conversations.values.single.messages) (m.text, m.waited)], [('one', true), ('two', false)]);
+      c.dispose();
+    });
+  });
+
   group('store', () {
     test('round trip: messages, unread, contacts, channels; a send cut off comes back failed', () async {
       final boardKey = hexOf(key(0x77));

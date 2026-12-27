@@ -324,12 +324,12 @@ private:
   // one size for all the values in a menu (mixed sizes look untidy): big if every label
   // still fits beside its value at that size, else small. Two-line values are always small.
   int valueSize(DisplayDriver& display) {
-    display.setTextSize(2);
+    display.setTextSize(SF32Display::TEXT_MID);
     for (int i = 0; i < _n; i++) {
       if (!_items[i].value[0] || strchr(_items[i].value, '\n')) continue;
       if (10 + display.getTextWidth(_items[i].label) + 6 + display.getTextWidth(_items[i].value) > UI_RX(119)) return 1;
     }
-    return 2;
+    return SF32Display::TEXT_MID;
   }
 
   // the switch at the row's right end; returns its left edge. Just flipped: the knob slides
@@ -370,6 +370,8 @@ private:
     return x;
   }
 
+  static int rowTextY(int size) { return (ROW_H - (int)(8 * SF32Display::textCells(size))) / 2; }  // centred in the row
+
   void drawRow(DisplayDriver& display, int i) {
     drawRowBody(display, i);
     ((SF32Display&)display).layerRowsDone(i * (ROW_H + ROW_GAP), ROW_H + ROW_GAP);
@@ -405,17 +407,17 @@ private:
     } else if (_items[i].value[0]) {  // value: the menu's size (valueSize)
       display.setTextSize(_vs);
       display.setColor(THEME_ACCENT);
-      display.drawTextRightAlign(UI_RX(119), y + (ROW_H - 8 * _vs) / 2, _items[i].value);
+      display.drawTextRightAlign(UI_RX(119), y + rowTextY(_vs), _items[i].value);
       right = UI_RX(119) - display.getTextWidth(_items[i].value) - 6;
     }
-    display.setTextSize(2);
+    display.setTextSize(SF32Display::TEXT_MID);  // (a step under the title: messages and titles stand out)
     display.setColor(_items[i].action == ACT_POWER_OFF ? UIColor::warning_txt : info ? UIColor::secondary_txt : UIColor::primary_txt);
-    int ts = 2;
+    int ts = SF32Display::TEXT_MID;
     if (info && !_items[i].value[0] && display.getTextWidth(_items[i].label) > right - 10) {
       display.setTextSize(1);  // a note: smaller rather than scrolling
       ts = 1;
     }
-    int wait = drawMarquee(display, 10, y + (ROW_H - 8 * ts) / 2, right - 10, _items[i].label);
+    int wait = drawMarquee(display, 10, y + rowTextY(ts), right - 10, _items[i].label);
     if (wait) {  // the soonest any scrolling label moves again
       _marquee_rows |= 1UL << i;
       unsigned long at = millis() + wait;
@@ -432,7 +434,7 @@ private:
   int _n = 0, _sel = 0;
   DragScroll _ds;
   bool _dirty = true, _handle = false;
-  int _vs = 2;  // the values' text size in this menu (valueSize)
+  int _vs = SF32Display::TEXT_MID;  // the values' text size in this menu (valueSize)
   bool _entering = false, _enter_first = false;
   unsigned long _enter_at = 0;
   uint32_t _colors = 0;  // theme colours the rows in the layer were drawn in

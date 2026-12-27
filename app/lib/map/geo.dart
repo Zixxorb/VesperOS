@@ -43,12 +43,6 @@ const _compass = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 
 // "NE", "SSW" ...
 String compassPoint(double bearing) => _compass[((bearing % 360) / 22.5 + 0.5).floor() % 16];
 
-String distanceText(double m) {
-  if (m < 1000) return '${m.round()} m';
-  if (m < 10000) return '${(m / 1000).toStringAsFixed(2)} km';
-  return '${(m / 1000).toStringAsFixed(1)} km';
-}
-
 // ---- Tiles ----
 
 // The point [metres] from [p] towards [bearing] (degrees)

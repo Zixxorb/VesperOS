@@ -311,9 +311,65 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
 - **Where: GitHub releases, with the firmware (the user, 2026-12-26)**, CI building and signing it. Later
   maybe F-Droid or Google Play (Play needs a developer account, a privacy policy and
   its data-safety form; F-Droid builds from source itself).
-- **Before**: the app's own release notes,
-  the map servers' terms (USGS, OpenStreetMap: attribution shown; OSM tiles' usage policy for a
-  published app), the permissions explained (Bluetooth, location for the map, notifications).
+- **Before: done 2026-12-26 (app 1.2.3), checked against each provider's own page.** app/PRIVACY.md,
+  app/RELEASE_NOTES.md (for its first release). OpenStreetMap, USGS, the terrain tiles and GitHub: fine
+  with the credit fixed (it could sit behind the phone's navigation bar, named the wrong map at eye
+  level, and had no licence page: now About > licences > Map data). Unused "start at boot" permission
+  removed. To look at on the phone: the credit on the Map, flat, 3D and eye level.
+- **Later, smaller**: a button to delete a chat (removing a contact keeps its messages); expired tiles
+  asked for with If-None-Match; opening the Map asks Amazon for the ground height at every known
+  repeater, even off screen (in PRIVACY.md); chats are in Android's own backup, on purpose (a new phone
+  keeps them), and PRIVACY.md says so.
+- **Never publish the app in a full release of its own**: GitHub would call it the latest, and the app's
+  firmware check would find no firmware in it. With the firmware, or as a pre-release.
+- Google plans to want developers verified for apps installed from outside its store (2027): look
+  again before then.
+- **Looked at as a new user would, 2026-12-26** (the real app against the simulated T-Deck, a Galaxy S25
+  Ultra's size):
+  - Done in 1.2.4: the "Repeaters" tab's name fits; one time for a message, in the list and the chat
+    (ChatMessage.shownMs); Copy text on a long press; the app's version in both Abouts.
+  - Theme colours are a list of names; the board shows swatches.
+  - Heights and distances always metric; the board shows feet.
+  - Battery in volts on the dashboard; the board shows %.
+  - A contact's position ("Shared") doesn't open the map. Its page says its name twice.
+  - Wording: "Not known: messages flood", "Region (empty: none)", "Advert icon hold", "Resume where it was for".
+  - Dashboard cards are a neutral grey on a blue page (Card's own colour, not vesperSurface).
+  - Opening a chat notifies listeners during a build (ChatsController.open from initState; debug builds complain).
+- **The T-Deck's screens, the same day**: messages are the smallest text on the screen, menus the biggest: a
+  text size setting for Messages. The conversation list's previews end mid-word with no "...". Labels to
+  clear up: Wi-Fi > "Clock  Off" (its status), Modes > "Auto at" (low power's), Bot > "Channels  DM".
+  14 pages to swipe through on a new board.
+- **Bugs the simulator found, fixed 2026-12-26** (in the working copy; tried in the simulator on both boards, not
+  on a board. Beta 2, on its battery run, doesn't have them: the next build is beta 3):
+  - Wallpaper in the Normal style: in a menu longer than the screen, pieces of other rows showed between
+    the rows (SF32Display::clearRows read past s_wall's end; since the wallpapers, not in v1.5.0).
+  - The Message reader kept 77 characters of a message, with no "...": now all of it (7 lines, then "...").
+    Conversations always had all of it, on both boards (the SF32: a swipe right on the clock).
+  - The clock's "(mesh)" is small beside the date: on the SF32 it ran off both edges.
+  - SF32 Activity page: the graph's scale was drawn over "since restart" (a shorter label).
+  - The frost's grain hash no longer overflows an int.
+- **The SF32's screens, the same day**: the page icons (Advert, Bot, Discover, Power) are blocky beside
+  the smooth text; Starlit's hint line is too dim; "0 nodes OK, 2 on 1-byte" on the Bot page needs plain
+  words; 13 pages to swipe through.
+- **As an artist would see it, 2026-12-26** (ideas, nothing decided): no look of Vesper's own (the boards'
+  default is MeshCore's blue on slate, the app lavender on navy with grey cards): one evening palette for
+  all three, from Starlit's purple. Three drawing styles (flat cards, blocky page icons, Starlit in 3D):
+  redraw the icons with Quick settings' smooth strokes. Text is either very big or very small, and
+  menu rows are as big as the title: a size in between. The clock's battery is loud and crowds the
+  round faces. The app's home screen has none of the character: Starlit or the evening sky there.
+  **Built the same day, all three (the user liked them all; mock-ups: docs/design), for beta 3 and app 1.5.0,
+  not on a board or a phone yet:** themes Night, Dusk and Afterglow on both boards; the page icons as
+  smooth strokes on the SF32 too; a text size between 1 and 2 (TEXT_MID) for menu rows, conversations and
+  the Message reader (a long message goes back to the small one); the clock's battery small and grey, no
+  voltage (it's on the Battery page); the app's own looks (lib/look.dart, those three and Classic) and its
+  home screen's evening. To see on a board: menu speed, and scrolling a long conversation (600 lines kept).
+  **The rest of "its own identity", the same day (beta 3, app 1.5.0; not on a board or a phone yet):** a board Vesper
+  never ran on starts in Night with 7 (SF32) or 8 (T-Deck) pages, the others in Display > Pages; one in use keeps
+  everything (`vesperRanBefore`, ui_prefs.inc: tried with beta 2's files, both ways). The start screen's evening
+  (`drawEvening`) and the app icon's; the clock's envelope in strokes; no dim text on Starlit, Bot, Ping or the
+  start screen; the Color face's date readable at every hour; the T-Display's Radio page has room for "-112 dBm". Plainer words
+  on both. The app draws the board's own Starlit, alive (lib/starlit.dart: ui_pet.inc's drawing, change them together)
+  and its Settings are in two cards, the board's and the app's. The app shows the board's own % ("vesper batt"; an older Vesper: volts) and feet or meters (lib/units.dart).
 - iPhone later (a Mac and an Apple developer account).
 
 ## Firmware updates over Bluetooth (2026-12-21: the T-Deck's built)
@@ -675,6 +731,7 @@ Open work, roughly in order. (Done items go to the commit log, not here.)
   run an occasional Wi-Fi scan (it already scans for networks) plus Bluetooth; the SF32 has no
   Wi-Fi (Bluetooth only). Battery cost, and the signature list must come from public sources
   (MAC vendor tables, DeFlock-style lists), not SquachWatch's.
-- **A PC simulator of the UI**: the shared UI compiled on a PC with stand-ins for the hardware, to
-  test screens without a board (the review's "no host tests").
+- **The PC simulator of the UI**: works for both boards since 2026-12-26 (`tests/sim`, its README). Left:
+  run it in GitHub Actions; the phone app against it (tried outside the repo); Band scan and LoRa
+  networks on the SF32 not tried in it.
 - **Small:** the clock saved to flash every few minutes (a restart keeps a close time); a PIN lock.

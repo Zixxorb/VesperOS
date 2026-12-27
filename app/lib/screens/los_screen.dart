@@ -13,6 +13,7 @@ import '../map/geo.dart';
 import '../map/los.dart';
 import '../map/map_nodes.dart';
 import '../session.dart';
+import '../units.dart';
 import 'map_screen.dart' show askAntennaHeight;
 
 class LosScreen extends StatefulWidget {
@@ -141,15 +142,15 @@ class _LosScreenState extends State<LosScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.person_pin_circle_outlined),
-                    title: Text('You: antenna ${_m(_youH)} above the ground'),
-                    subtitle: Text('Ground ${g!.h.first.round()} m, antenna top ${r.startHeight.round()} m · tap to change'),
+                    title: Text('You: antenna ${heightText(_youH, fine: true)} above the ground'),
+                    subtitle: Text('Ground ${heightText(g!.h.first)}, antenna top ${heightText(r.startHeight)} · tap to change'),
                     onTap: () => _edit(true),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.cell_tower),
-                    title: Text('${widget.toName}: antenna ${_m(_themH)} above the ground${_themSet ? '' : ' (a guess)'}'),
-                    subtitle: Text('Ground ${g.h.last.round()} m, antenna top ${r.endHeight.round()} m · tap to change'),
+                    title: Text('${widget.toName}: antenna ${heightText(_themH, fine: true)} above the ground${_themSet ? '' : ' (a guess)'}'),
+                    subtitle: Text('Ground ${heightText(g.h.last)}, antenna top ${heightText(r.endHeight)} · tap to change'),
                     onTap: () => _edit(false),
                   ),
                   ListTile(
@@ -163,7 +164,7 @@ class _LosScreenState extends State<LosScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.grid_on),
-                    title: Text('Ground read every ${metresPerPixel(widget.from.latitude, g.zoom).round()} m'),
+                    title: Text('Ground read every ${heightText(metresPerPixel(widget.from.latitude, g.zoom))}'),
                     subtitle: const Text('Elevation data is bare ground: trees and buildings are only partly in it, '
                         'so treat this as a good estimate, not a promise.'),
                   ),
@@ -222,13 +223,11 @@ double radioFreqMHz(BoardSession s) {
 
 String _blockedText(LosResult r) {
   final top = r.blocks.reduce((a, b) => a.above >= b.above ? a : b);
-  final where = '${distanceText(top.distance)} from you, ${top.above.round()} m too high';
+  final where = '${distanceText(top.distance)} from you, ${heightText(top.above)} too high';
   return r.blocks.length == 1
       ? 'The ground rises above the line once: $where.'
       : 'The ground rises above the line in ${r.blocks.length} places; the worst is $where.';
 }
-
-String _m(double m) => m == m.roundToDouble() ? '${m.round()} m' : '${m.toStringAsFixed(1)} m';
 
 class _ProfilePainter extends CustomPainter {
   final LosResult r;
@@ -321,8 +320,8 @@ class _ProfilePainter extends CustomPainter {
       tp.paint(canvas, Offset(dx, at.dy));
     }
 
-    text('${hi.round()} m', Offset(left - 4, top - 6), right: true);
-    text('${lo.round()} m', Offset(left - 4, top + h - 12), right: true);
+    text(heightText(hi), Offset(left - 4, top - 6), right: true);
+    text(heightText(lo), Offset(left - 4, top + h - 12), right: true);
     text('0', Offset(left, top + h + 4));
     text(distanceText(r.length / 2), Offset(left + w / 2, top + h + 4), centre: true);
     text(distanceText(r.length), Offset(left + w, top + h + 4), right: true);

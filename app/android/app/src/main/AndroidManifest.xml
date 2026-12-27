@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Bluetooth: find and talk to Vesper boards (never used for location) -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
@@ -15,6 +16,8 @@
     <!-- Notifications: new messages, "Connected to <board>" while in the background (Android 13+ asks) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The foreground service that keeps the app (and its BLE link) running in the background -->
+    <!-- (starting with the phone: the notification's library asks for it, the app never does it) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <application

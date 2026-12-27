@@ -161,7 +161,7 @@ void UITask::buildModesMenu(MenuScreen& m) {
   m.addSwitch("Low power", ACT_LOW_POWER, lowPower());
   { int at = LP_AUTO_LEVELS[_ui_prefs.lp_auto % NUM_LP_AUTO];
     if (at) sprintf(tmp, "%d%%", at); else strcpy(tmp, "Off");
-    m.add("Auto at", ACT_LP_AUTO, tmp); }  // on by itself at this battery level (off again on USB)
+    m.add("Turns on at", ACT_LP_AUTO, tmp); }  // on by itself at this battery level (off again on USB)
   m.add("Back", ACT_MENU_BACK);
 }
 

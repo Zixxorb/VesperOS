@@ -218,7 +218,7 @@
     if (typeof d.top === 'number') {
       const h = document.createElement('span');
       h.className = 'h';
-      h.textContent = ' · ' + Math.round(d.top) + ' m';
+      h.textContent = ' · ' + (d.topText || Math.round(d.top) + ' m');
       label.appendChild(h);
     }
     const dot = document.createElement('div');

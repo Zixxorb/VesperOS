@@ -299,6 +299,10 @@ void UITask::vsChanged() {  // after a change from the app
 }
 
 bool UITask::vesperCommand(const char* cmd, char* reply) {
+  if (strcmp(cmd, "batt") == 0) {  // the charge as this screen shows it (MeshCore's own answer is only the voltage)
+    snprintf(reply, VS_REPLY_MAX, "%d", sf32ShownPercent(getBattMilliVolts()));
+    return true;
+  }
   UICliHost host(*this);
   bool r = vesper::vesperCommand(host, cmd, reply, VESPER_VERSION, UI_BOARD);
 #ifdef VESPER_TDECK
@@ -310,6 +314,8 @@ bool UITask::vesperCommand(const char* cmd, char* reply) {
     snprintf(reply + n, VS_REPLY_MAX - n, " ota=%s id=%s wifi=1", tdeckUpdateVariant(), tdeckBoardInfo().id);
   }
 #endif
+  // batt=1: "batt" answers
+  if (r && strcmp(cmd, "info") == 0) { size_t n = strlen(reply); snprintf(reply + n, VS_REPLY_MAX - n, " batt=1"); }
   return r;
 }
 

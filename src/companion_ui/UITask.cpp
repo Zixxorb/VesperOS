@@ -133,6 +133,7 @@ public:
 
   int render(DisplayDriver& display) override {
     // SF32: the Vesper logo and version, then MeshCore (what it runs) and the board
+    ((SF32Display&)display).drawEvening();  // (behind it: the evening the app's home screen has too)
     int y = 18 + ((SF32Display&)display).drawLogo(display.width() / 2, 18);
     display.setTextSize(1);
     display.setColor(UIColor::primary_txt);
@@ -141,7 +142,6 @@ public:
     char tmp[40];
     sprintf(tmp, "MeshCore %s  -  " UI_BOARD, _version_info);
     display.drawTextCentered(display.width() / 2, y + 23, tmp);
-    display.setColor(THEME_DIM);
     display.drawTextCentered(display.width() / 2, y + 35, FIRMWARE_BUILD_DATE);
     return 1000;
   }
@@ -309,8 +309,16 @@ public:
     display.setColor(UIColor::primary_txt);
     char msg[sizeof(p->msg)];
     display.translateUTF8ToBlocks(msg, p->msg, sizeof(msg));
-    display.setCursor(9, 44);
-    display.printWordWrap(msg, UI_W - 18);
+    SF32Display& sd = (SF32Display&)display;
+    sd.setCursor(9, 44);  // (measured from here too)
+    sd.setTextSize(SF32Display::TEXT_MID);  // as big as fits: a long one goes back to the small size
+    if (sd.wrapHeight(msg, UI_W - 18) > 67) sd.setTextSize(1);
+    const bool more = sd.wrapHeight(msg, UI_W - 18) > 63;  // (7 small lines: only the longest, all in capitals)
+    sd.pushClip(4, 27, UI_W - 8, more ? 80 : 85);
+    sd.printWordWrap(msg, UI_W - 18);
+    sd.popClip();
+    display.setTextSize(1);
+    if (more) display.drawTextRightAlign(UI_RX(119), 104, "...");
 
     display.setTextSize(1);
     display.setColor(UIColor::secondary_txt);

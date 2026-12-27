@@ -263,7 +263,7 @@ class HomeScreen : public UIScreen {
     petLine(raw, sizeof(raw), false, millis());
     d.translateUTF8ToBlocks(tmp, raw, sizeof(tmp));  // (node names in it: shown as the rest of the UI shows them)
     d.setTextSize(1);
-    d.setColor(THEME_DIM);
+    d.setColor(UIColor::secondary_txt);
     if (d.getTextWidth(tmp) > UI_W - 8) d.drawTextEllipsized(4, 108, UI_W - 8, tmp); else d.drawTextCentered(UI_CX, 108, tmp);
     return petDelay(t0, 80);  // ~12 fps: gentle on the battery for the page seen most
   }
@@ -464,7 +464,7 @@ class HomeScreen : public UIScreen {
     dateText(tmp, tm, true);
     if (ampm[0]) { strcat(tmp, "  "); strcat(tmp, ampm); }
     d.setTextSize(1);
-    d.setColor(ringColor(rot + 200, 0.5f, 1.0f));
+    d.setColor(UIColor::secondary_txt);  // (not a colour of the ring: some hours' were too dark to read)
     d.drawTextCentered(UI_CX, 82, tmp);
   }
 
@@ -539,6 +539,17 @@ class HomeScreen : public UIScreen {
 
 public:
   static int pageCount() { return HomePage::Count; }
+  // the pages a new board starts without (Settings > Pages shows them): tools, for when they're wanted
+  static uint32_t extraPages() {
+    uint32_t b = 1u << HomePage::RADIO | 1u << HomePage::BOT | 1u << HomePage::SIGNAL | 1u << HomePage::ACTIVITY | 1u << HomePage::NODES;
+#if UI_DISCOVER_SCREEN
+    b |= 1u << HomePage::DISCOVERY;
+#endif
+#ifdef VESPER_TDECK
+    b |= 1u << HomePage::GPS_PAGE;
+#endif
+    return b;
+  }
   static const char* pageName(int p) {
     switch (p) {
       case HomePage::CLOCK: return "Clock";
@@ -586,54 +597,24 @@ public:
     // top left: unread messages
     int unread = _task->getUnreadCount();
     if (unread > 0) {
-      static const uint8_t envelope[] = {0xFF, 0xFF, 0x7F, 0xFE, 0xBF, 0xFD, 0xDF, 0xFB, 0xEF, 0xF7, 0xF7, 0xEF,
-                                         0xFB, 0xDF, 0xFD, 0xBF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
       display.setColor(UIColor::warning_txt);
-      themeEnvelope(display, 4, 5, envelope);
+      themeEnvelope(display, 4, 5);
       display.setTextSize(2);
       sprintf(tmp, "%d", unread);
       display.setCursor(23, 3);
       display.print(tmp);
     }
 
-    // top right: battery
-    uint16_t mv = _task->getBattMilliVolts();
-    int bx = g_batt_icon ? W - 4 - 3 - 22 : W - 4 + 3, by = 6;  // no icon: the % ends at the right margin
-    int bpct = mv > 0 ? batteryPercent(mv) : -1;
-    ColorVal outline = bpct >= 0 && g_batt_colors ? battColor(bpct, UIColor::primary_txt) : UIColor::primary_txt;
-    display.setColor(outline);
-    if (g_batt_icon) {
-      display.drawRect(bx, by, 22, 11);
-      display.fillRect(bx + 22, by + 3, 3, 5);
+    // top right: the battery and status icons, small and grey as in the page headers (the time is
+    // what's read here; the voltage is on the Battery page). The envelope is left out: the clock has
+    // its own, bigger and tappable, top left
+    int min_x = 4;
+    if (unread > 0) {
+      display.setTextSize(2);
+      sprintf(tmp, "%d", unread);
+      min_x = 23 + display.getTextWidth(tmp) + 3;
     }
-    display.setTextSize(SF32Display::TEXT_BATTERY);  // 1.5x: closer to the battery's size
-    if (bpct >= 0) {
-      display.setColor(battColor(bpct, UIColor::primary_txt));
-      if (g_batt_icon) display.fillRect(bx + 2, by + 2, (18 * bpct + 50) / 100, 7);
-      sprintf(tmp, "%d%%", bpct);
-    } else {
-      strcpy(tmp, "--");  // no battery
-    }
-    display.setColor(bpct >= 0 ? battColor(bpct, UIColor::primary_txt) : outline);  // low shows even without the icon
-    int tw = display.getTextWidth(tmp);
-    display.setCursor(bx - 3 - tw, 6);  // centred on the battery
-    display.print(tmp);
-    // the status icons (the same row as in page headers), clear of the unread count; the
-    // envelope is left out here: the clock has its own, bigger and tappable, top left
-    display.setTextSize(2);
-    sprintf(tmp, "%d", unread);
-    int min_x = unread > 0 ? 23 + display.getTextWidth(tmp) + 3 : 4;
-    themeStatus(display, bx - 3 - tw - 3, 8, min_x, g_status & ~ST_MAIL);
-#ifdef VESPER_TDECK
-    if (mv > 0 && !board.isExternalPowered()) {  // (on USB it reads the USB supply, not the battery: TDeckBoard.h)
-#else
-    if (mv > 0) {  // voltage under the battery, small
-#endif
-      display.setTextSize(1);
-      display.setColor(UIColor::secondary_txt);
-      sprintf(tmp, "%d.%02dV", mv / 1000, (mv % 1000) / 10);
-      display.drawTextRightAlign(W - 4, 20, tmp);
-    }
+    themeBattery(display, _task->getBattMilliVolts(), min_x, g_status & ~ST_MAIL);
 
     // SF32: the other clock faces (with the time known)
     uint32_t now = _rtc->getCurrentTime();
@@ -678,10 +659,21 @@ public:
       time_t t = (time_t)(now + _task->localOffsetSecs(now));
       struct tm tm;
       gmtime_r(&t, &tm);
-      sprintf(tmp, "%s, %s %d%s", days[tm.tm_wday], months[tm.tm_mon], tm.tm_mday,
-              rtc_clock.timeFromMesh() ? "  (mesh)" : "");  // from adverts until the phone syncs
+      sprintf(tmp, "%s, %s %d", days[tm.tm_wday], months[tm.tm_mon], tm.tm_mday);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(W / 2, lp ? 73 : 80, tmp);
+      int dy = lp ? 73 : 80;
+      if (rtc_clock.timeFromMesh()) {  // from adverts until the phone syncs: said small, as AM / PM (at the date's size it ran off the SF32's edges)
+        int dw = display.getTextWidth(tmp);
+        display.setTextSize(1);
+        int dx = (W - (dw + 3 + display.getTextWidth("(mesh)"))) / 2;
+        display.setCursor(dx + dw + 3, dy + 6);
+        display.print("(mesh)");
+        display.setTextSize(2);
+        display.setCursor(dx, dy);
+        display.print(tmp);
+      } else {
+        display.drawTextCentered(W / 2, dy, tmp);
+      }
     } else {
       display.setTextSize(5);
       display.setColor(UIColor::secondary_txt);
@@ -1114,7 +1106,7 @@ public:
       display.print(tmp);
 
       themeCard(display, UI_C2, 27, UI_HALF_W, 40);
-      themeLabel(display, UI_C2 + 5, 31, "For the app");
+      themeLabel(display, UI_C2 + 5, 31, "For phone");
       display.setTextSize(3);
       display.setColor(UIColor::primary_txt);
       sprintf(tmp, "%d", _task->getMsgCount());
@@ -1202,19 +1194,21 @@ public:
         display.print(vals[i]);
       }
 
-      themeCard(display, 4, 89, UI_HALF_W, 28);
+      // (the noise floor's card is the wider one on the narrow screen: "-112 dBm" reached its edge)
+      const int shift = UI_W < 140 ? 7 : 0, nx = UI_C2 - shift;
+      themeCard(display, 4, 89, UI_HALF_W - shift, 28);
       themeLabel(display, 9, 92, "TX power");
       sprintf(tmp, "%d", _node_prefs->tx_power_dbm);
       themeValue(display, 9, 101, tmp, "dBm");
 
-      themeCard(display, UI_C2, 89, UI_HALF_W, 28);
-      themeLabel(display, UI_C2 + 5, 92, "Noise floor");
+      themeCard(display, nx, 89, UI_HALF_W + shift, 28);
+      themeLabel(display, nx + 5, 92, "Noise floor");
       sprintf(tmp, "%d", radio_driver.getNoiseFloor());
-      themeValue(display, UI_C2 + 5, 101, tmp, "dBm");
+      themeValue(display, nx + 5, 101, tmp, "dBm");
     } else if (_page == HomePage::BLUETOOTH) {
       themeHeader(display, "Bluetooth", mv);
       bool on = _task->isBluetoothEnabled();
-      themeBigIcon(display, on ? ICON_BLUETOOTH : ICON_BLUETOOTH_OFF, on ? bluetooth_on : bluetooth_off, on ? THEME_ACCENT : THEME_DIM);
+      themeBigIcon(display, on ? ICON_BLUETOOTH : ICON_BLUETOOTH_OFF, on ? THEME_ACCENT : THEME_DIM);
       display.setTextSize(2);
       bool pairing = on && !_task->hasConnection() && the_mesh.getBLEPin() != 0 && bluetooth_interface.pairingOpen();
       if (pairing) {  // (Pair phone: the PIN to type in the phone, and how long it's open)
@@ -1239,7 +1233,7 @@ public:
       }
     } else if (_page == HomePage::ADVERT) {
       themeHeader(display, "Advert", mv);
-      themeBigIcon(display, ICON_ADVERT, advert_icon, THEME_ACCENT);
+      themeBigIcon(display, ICON_ADVERT, THEME_ACCENT);
       display.setTextSize(2);
       display.setColor(UIColor::primary_txt);
       display.drawTextCentered(W / 2, 83, "Send advert");
@@ -1375,7 +1369,7 @@ public:
         display.setColor(v[k] < 25 ? UIColor::warning_txt : THEME_ACCENT);
         display.fillRect(bx, 100, (36 * v[k] + 50) / 100, 3);
       }
-      display.setColor(THEME_DIM);
+      display.setColor(UIColor::secondary_txt);
       // its kind and mood; the controls for the first few seconds on the page
       char mtxt[64];
       if (const char* evl = visit ? NULL : starlit_events.line()) {
@@ -1490,7 +1484,7 @@ public:
       display.setCursor(UI_C3(2) + 4, 40);
       display.print(tmp);
       themeCard(display, 4, 58, UI_W - 8, 60);
-      themeLabel(display, 8, 61, "packets per hour, since restart");  // (counts are in RAM: they start over at boot)
+      themeLabel(display, 8, 61, UI_W < 140 ? "packets/h since restart" : "packets per hour, since restart");  // (counts are in RAM: they start over at boot)
       drawActivityGraph(display, 10, 73, UI_W - 20, 30);
       next_render = 30000;
     } else if (_page == HomePage::SIGNAL && signal_tester.finder) {
@@ -1536,7 +1530,7 @@ public:
       themeHeader(display, "Signal", mv);
       SignalTester& st = signal_tester;
       if (!st.running && st.pings == 0 && st.hist_n == 0) {
-        themeBigIcon(display, ICON_SIGNAL, signal_icon, THEME_ACCENT);
+        themeBigIcon(display, ICON_SIGNAL, THEME_ACCENT);
         display.setTextSize(2);
         display.setColor(UIColor::primary_txt);
         display.drawTextCentered(W / 2, 83, "Signal test");
@@ -1588,7 +1582,7 @@ public:
       themeHeader(display, "Bot", mv);
       bool on = _task->uiPrefs().bot_on;
       bool paused = on && !_task->botOn();  // low power mode: it doesn't reply (its setting stays)
-      themeBigIcon(display, ICON_BOT, bot_icon, on && !paused ? THEME_ACCENT : THEME_DIM);
+      themeBigIcon(display, ICON_BOT, on && !paused ? THEME_ACCENT : THEME_DIM);
       display.setTextSize(2);
       display.setColor(on && !paused ? UIColor::primary_txt : UIColor::secondary_txt);
       display.drawTextCentered(W / 2, 83, paused ? "Paused" : on ? "On" : "Off");
@@ -1627,10 +1621,10 @@ public:
         int multi, one, nudges;
         hash_sizes.counts(multi, one, nudges);
         if (multi + one > 0) {
-          // (OK: 2- or 3-byte path hashes; 1-byte: the ones the bot asks to switch)
-          if (nudges) sprintf(tmp, "%d OK, %d on 1-byte, %d reminded", multi, one, nudges);
-          else sprintf(tmp, "%d nodes OK, %d on 1-byte", multi, one);
-          display.setColor(one ? UIColor::warning_txt : THEME_DIM);
+          // (long: 2- or 3-byte path hashes; short: 1-byte, the ones the bot asks to switch)
+          if (nudges) sprintf(tmp, "IDs: %d long, %d short, %d told", multi, one, nudges);
+          else sprintf(tmp, "node IDs: %d long, %d short", multi, one);
+          display.setColor(one ? UIColor::warning_txt : UIColor::secondary_txt);
           display.drawTextCentered(W / 2, 108, tmp);
         }
       }
@@ -1666,7 +1660,7 @@ public:
           display.drawTextRightAlign(UI_RX(119), y, snr_s);
         }
       } else {
-        themeBigIcon(display, ICON_DISCOVER, discover_icon, scanning ? UIColor::warning_txt : THEME_ACCENT);
+        themeBigIcon(display, ICON_DISCOVER, scanning ? UIColor::warning_txt : THEME_ACCENT);
         display.setTextSize(2);
         display.setColor(scanning ? UIColor::warning_txt : UIColor::primary_txt);
         display.drawTextCentered(W / 2, 83, scanning ? "Scanning..." : "Repeaters");
@@ -1684,7 +1678,7 @@ public:
         display.setColor(UIColor::warning_txt);
         display.drawTextCentered(W / 2, 60, "Powering off...");
       } else {
-        themeBigIcon(display, ICON_POWER, power_icon, UIColor::secondary_txt);
+        themeBigIcon(display, ICON_POWER, UIColor::secondary_txt);
         display.setTextSize(2);
         display.setColor(UIColor::primary_txt);
         display.drawTextCentered(W / 2, 83, "Power off");
@@ -1779,5 +1773,5 @@ public:
 };
 
 #ifndef UI_MSG_PREVIEW_SIZE
-  #define UI_MSG_PREVIEW_SIZE 78
+  #define UI_MSG_PREVIEW_SIZE (MAX_TEXT_LEN + 1)  // (all of it: it was 78, and long ones just stopped)
 #endif

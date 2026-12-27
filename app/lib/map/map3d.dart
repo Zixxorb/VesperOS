@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'geo.dart';
 import 'los.dart';
 import 'tiles.dart';
+import '../units.dart';
 
 // ---- From the page ----
 
@@ -139,6 +140,7 @@ Map<String, Object?> node3d(
       'lng': at.longitude,
       'ant': antenna,
       'top': ?top,
+      'topText': ?(top == null ? null : heightText(top)),
     };
 
 const losClear = 0xFF4FC37A, losPartial = 0xFFE0A84F, losBlocked = 0xFFE5675F;

@@ -157,7 +157,7 @@ class ConversationScreen : public UIScreen {
   Line* _lines = nullptr;
   int _nlines = 0;
   bool _dirty = true;
-  static const int MAX_LINES = 300, SHOWN_FIRST = CONV_CACHE, SHOWN_MAX = 60;  // lines kept; messages read for them
+  static const int MAX_LINES = 600, SHOWN_FIRST = CONV_CACHE, SHOWN_MAX = 60;  // lines kept; messages read for them
   int _shown = SHOWN_FIRST;    // the newest 20 when it opens; scrolling past the oldest loads up to 60
   int _maxs = 0;               // (the scroll's limit, as last drawn)
   ConvRec* _recs = nullptr;    // the messages read (PSRAM: one read, not one per message)
@@ -258,7 +258,7 @@ class ConversationScreen : public UIScreen {
       if (nrec < 0) return;
       recs = _recs;
     }
-    d.setTextSize(1);
+    d.setTextSize(SF32Display::TEXT_MID);  // (the statuses and times: size 1, shorter)
     const int W = UI_W - 16;
     uint32_t prev_ts = 0;
     for (int i = 0; i < nrec; i++) {
@@ -291,7 +291,7 @@ class ConversationScreen : public UIScreen {
     }
   }
   int _drawn_first = 0, _drawn_y0 = 0, _drawn_end = 0;  // the lines on screen (render): taps
-  static const int LINE_H = 11, LIST_TOP = 26;
+  static const int LINE_H = 13, LIST_TOP = 26;
 
 public:
   ConversationScreen(UITask* task) : _task(task) {}
@@ -343,12 +343,11 @@ public:
     extern unsigned long g_conv_open_at;
 #endif
     // the history: the newest at the bottom, above the typing line (the SF32: no typing line, to the foot)
-    const int TOP = 26, BOTTOM = HIST_BOTTOM, LH = 11;
+    const int TOP = 26, BOTTOM = HIST_BOTTOM, LH = LINE_H;
     int rows = (BOTTOM - TOP) / LH;
     int maxs = _nlines > rows ? _nlines - rows : 0;
     if (_scroll > maxs) _scroll = maxs;
     _maxs = maxs;
-    d.setTextSize(1);
     int first = _nlines - rows - _scroll;
     if (first < 0) first = 0;
     int y = BOTTOM - LH * (_nlines - first - _scroll < rows ? _nlines - first - _scroll : rows);
@@ -357,9 +356,11 @@ public:
     _drawn_end = _nlines - _scroll;
     for (int i = first; i < _nlines - _scroll && y < BOTTOM; i++, y += LH) {
       const Line& L = _lines[i];
+      const bool small = L.kind == 3 || L.kind == 4;  // a status, a time
+      d.setTextSize(small ? 1 : SF32Display::TEXT_MID);
       if (L.kind == 2) { d.setColor(THEME_ACCENT); d.drawTextRightAlign(UI_RX(122), y, L.text); }
-      else if (L.kind == 3) { d.setColor(UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(122), y, L.text); }
-      else if (L.kind == 4) { d.setColor(UIColor::secondary_txt); d.drawTextCentered(UI_CX, y, L.text); }
+      else if (L.kind == 3) { d.setColor(UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(122), y + 1, L.text); }
+      else if (L.kind == 4) { d.setColor(UIColor::secondary_txt); d.drawTextCentered(UI_CX, y + 3, L.text); }
       else if (L.kind == 1 && L.pre) {  // a channel writer: the name in the accent, what they wrote as theirs
         char name[56];
         memcpy(name, L.text, L.pre);
@@ -373,6 +374,7 @@ public:
       }
       else { d.setColor(UIColor::primary_txt); d.setCursor(6, y); d.print(L.text); }
     }
+    d.setTextSize(1);
     if (_nlines == 0) { d.setColor(UIColor::secondary_txt); d.drawTextCentered(UI_CX, 56, "No messages yet"); }
     if (_scroll > 0) { d.setColor(UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(122), TOP, "^ older"); }
 #ifdef VESPER_TDECK
@@ -385,9 +387,10 @@ public:
     char rem[8] = "";
     if (left < 40) snprintf(rem, sizeof(rem), "%d", left);
     int room = UI_W - 18 - (rem[0] ? d.getTextWidth(rem) + 4 : 0);
+    if (_buf[0]) d.setTextSize(SF32Display::TEXT_MID);
     while (*s && d.getTextWidth(s) > room) s++;
     if (!_buf[0]) { d.setColor(UIColor::secondary_txt); d.setCursor(8, 109); d.print(c.chan ? "type to the channel..." : "type a message..."); }
-    else { d.setColor(UIColor::primary_txt); d.setCursor(8, 109); d.print(s); }
+    else { d.setColor(UIColor::primary_txt); d.setCursor(8, 108); d.print(s); d.setTextSize(1); }
     if (rem[0]) { d.setColor(left < 10 ? UIColor::warning_txt : UIColor::secondary_txt); d.drawTextRightAlign(UI_RX(120), 109, rem); }
 #endif
 #ifdef TDECK_SHOT
@@ -495,13 +498,15 @@ int UITask::renderMsgPage(DisplayDriver& display) {
     snprintf(title, sizeof(title), "%s%s", c.chan && c.title[0] != '#' ? "#" : "", c.title);
     d.translateUTF8ToBlocks(t, title, sizeof(t));
     d.setColor(c.unread ? THEME_ACCENT : UIColor::primary_txt);
-    d.drawTextEllipsized(8, y + 3, UI_W - 16 - rw, t);
+    d.setTextSize(SF32Display::TEXT_MID);
+    d.drawTextEllipsized(8, y + 1, UI_W - 16 - rw, t);
+    d.setTextSize(1);
     d.setColor(c.unread ? THEME_ACCENT : UIColor::secondary_txt);
     if (right[0]) d.drawTextRightAlign(UI_RX(120), y + 3, right);
     char last[sizeof(c.last) + 8];
     d.translateUTF8ToBlocks(last, c.last, sizeof(last));
     d.setColor(UIColor::secondary_txt);
-    d.drawTextEllipsized(8, y + 12, UI_W - 16, last);
+    d.drawTextEllipsized(8, y + 13, UI_W - 16, last);
   }
   if (total > _page_convs) {
     char more[40];

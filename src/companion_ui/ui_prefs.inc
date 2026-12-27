@@ -48,7 +48,18 @@ static UiPrefsLimits uiPrefsLimits() {
   return lim;
 }
 
+// Has Vesper run here before? Any file it leaves says so (a settings file too: also one that can't
+// be read), its record of how it last stopped above all: written at every start, but only once the
+// screens are up (the board's loop), so not yet on the first. In doubt: yes, and nothing changes.
+static bool vesperRanBefore() {
+  static const char* const LEFT[] = {SF32_UI_PREFS_FILE, PAGE_ORDER_FILE, "/sf32_boot", "/sf32_log", "/sf32_batt",
+                                     "/sf32_snd", "/sf32_pet", "/sf32_hsz", "/sf32_finds", "/sf32_mute", "/sf32_timeok"};
+  for (const char* f : LEFT) if (InternalFS.exists(f)) return true;
+  return false;
+}
+
 void UITask::loadUIPrefs() {
+  const bool fresh = !vesperRanBefore();  // (before anything here writes a file)
   File f = InternalFS.open(SF32_UI_PREFS_FILE, "r");
   SF32UIPrefs p;
   int n = f ? f.read((uint8_t*)&p, sizeof(p)) : 0;
@@ -73,6 +84,13 @@ void UITask::loadUIPrefs() {
   for (int t = 0; t < NUM_THEMES; t++) if (THEMES[t].rainbow) applyTheme(t);  // test builds: show Rainbow without saving it
 #endif
   uiPrefsFinish(_ui_prefs, p, n, lim);
+  if (fresh) {
+    int night = 0;
+    for (int t = 0; t < NUM_THEMES; t++) if (strcmp(THEMES[t].name, "Night") == 0) night = t;
+    uiPrefsNewBoard(_ui_prefs, night, HomeScreen::extraPages());
+    applyStyle();
+    saveUIPrefs();  // (now: from the next start on it isn't new)
+  }
   applyBrightness();
 }
 

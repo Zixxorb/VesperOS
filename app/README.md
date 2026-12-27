@@ -5,8 +5,8 @@ MeshCore app. It talks to the board over the same Bluetooth link as the MeshCore
 a time: disconnect the MeshCore app first. Boards running plain MeshCore (a T1000-E, say) work
 too, with MeshCore's own settings only.
 
-**Not published yet:** there's no app in a release, so build it yourself (below). Publishing it
-is planned.
+**Getting it:** the APK on the GitHub release, from v1.6.0 (its betas too). Before that, build it
+yourself (below). What it stores and sends: [PRIVACY.md](PRIVACY.md).
 
 | Part | What it does |
 |---|---|
@@ -25,8 +25,8 @@ is planned.
   the board again for up to 5 minutes. The last board is connected again when the app opens (unless you left it with Back).
 - **The board's clock** is set to the phone's on each connect.
 - **Privacy**: positions show on the map only, never as numbers. Map tiles and heights come from
-  the servers above (or saved areas); the update check asks GitHub for the latest release, at
-  most once a day, and sends nothing about you or the board.
+  the servers above (or saved areas); the update check asks GitHub for the latest release, once
+  a day at most (again on the next connect if it failed), and sends nothing about you or the board.
 
 ## Firmware updates over Bluetooth
 

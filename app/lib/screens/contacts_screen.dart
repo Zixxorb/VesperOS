@@ -26,7 +26,7 @@ String agoText(int unixSeconds) {
 }
 
 String routeText(Contact c) {
-  if (!c.routeKnown) return 'Not known: messages flood';
+  if (!c.routeKnown) return 'No route yet';
   if (c.hops == 0) return 'Direct';
   return '${c.hops} ${c.hops == 1 ? 'hop' : 'hops'}';
 }
@@ -101,17 +101,21 @@ class _ContactsScreenState extends State<ContactsScreen> {
         final max = _s.device?.maxContacts ?? 0;
         final full = _c.contactsFull || (max > 0 && total >= max);
         Widget tab(String label, int badge) => Tab(
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(label),
-                if (badge > 0) ...[const SizedBox(width: 6), Badge(label: Text(badge > 99 ? '99+' : '$badge'))],
-              ]),
+              // (four across a phone: a long name or large text shrinks to fit)
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(label),
+                  if (badge > 0) ...[const SizedBox(width: 6), Badge(label: Text(badge > 99 ? '99+' : '$badge'))],
+                ]),
+              ),
             );
         return DefaultTabController(
           length: 4,
           child: Scaffold(
             appBar: AppBar(
               title: Text(max > 0 ? 'Contacts  $total / $max' : 'Contacts'),
-              bottom: TabBar(tabs: [
+              bottom: TabBar(labelPadding: const EdgeInsets.symmetric(horizontal: 4), tabs: [
                 tab('People', 0),
                 tab('Repeaters', 0),
                 tab('Rooms', 0),
@@ -279,14 +283,14 @@ class _ContactScreenState extends State<ContactScreen> {
         ListTile(
           leading: const Icon(Icons.login),
           title: const Text('Log in'),
-          subtitle: Text(room ? 'Then its chat opens with the posts since your last visit' : 'Status, telemetry, neighbours, commands'),
+          subtitle: Text(room ? 'Then its chat opens with the posts since your last visit' : 'Status, telemetry, neighbors, commands'),
           enabled: on,
           onTap: () => openLogin(context, _s, c),
         )
       else ...[
         ListTile(
           leading: Icon(room ? Icons.insights_outlined : Icons.cell_tower),
-          title: Text(room ? 'Status' : 'Status, telemetry, neighbours, commands'),
+          title: Text(room ? 'Status' : 'Status, telemetry, neighbors, commands'),
           subtitle: Text('Logged in as ${login.roleName}'),
           enabled: !gone,
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -364,7 +368,7 @@ class _ContactScreenState extends State<ContactScreen> {
             if (c.type == contactRepeater || c.type == contactRoom) ..._remoteRows(context, c, gone),
             SwitchListTile(
               secondary: const Icon(Icons.star_outline),
-              title: const Text('Favourite'),
+              title: const Text('Favorite'),
               subtitle: const Text('Listed first; the board never replaces it when its list is full'),
               value: c.favourite,
               onChanged: can ? (v) => _run(() => _c.setFavourite(c, v)) : null,
@@ -372,7 +376,7 @@ class _ContactScreenState extends State<ContactScreen> {
             ListTile(
               leading: const Icon(Icons.alt_route),
               title: const Text('Reset route'),
-              subtitle: const Text('The next message floods and finds a new route'),
+              subtitle: const Text('The next message goes to the whole mesh and finds a new one'),
               enabled: can && c.routeKnown,
               onTap: () => _run(() => _c.resetRoute(c), done: 'Route reset'),
             ),

@@ -161,6 +161,27 @@ TEST(ui_prefs_pages) {
   CHECK(pageHidden(kept, 20));
 }
 
+// a new board's own look: only what it sets differs from the defaults, and it comes back
+TEST(ui_prefs_new_board) {
+  SF32UIPrefs n, d;
+  uiPrefsNewBoard(n, 5, 1u | 1u << 7 | 1u << 18);
+  CHECK_EQ(n.theme, 5);
+  CHECK_EQ(n.glass_theme, 5);
+  CHECK(!pageHidden(n, 0));  // (the clock: never)
+  for (int p = 1; p < UI_PAGES_MAX; p++) CHECK_EQ(pageHidden(n, p), p == 7 || p == 18);
+  uint8_t f[sizeof(SF32UIPrefs)];
+  SF32UIPrefs back;
+  readFile(back, f, fileOf(f, SF32_UI_PREFS_MAGIC, n, sizeof(n)));
+  CHECK_EQ(back.theme, 5);
+  CHECK_EQ(back.hidden_pages, n.hidden_pages);
+  CHECK_EQ(back.hidden_pages_hi, n.hidden_pages_hi);
+  // the defaults older files fall back on: as they always were
+  CHECK_EQ(d.theme, 0);
+  CHECK_EQ(d.glass_theme, 0);
+  CHECK_EQ(d.hidden_pages, 0);
+  CHECK_EQ(d.hidden_pages_hi, 0);
+}
+
 TEST(ui_prefs_older) {
   SF32UIPrefs s;
   s.theme = 3;

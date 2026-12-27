@@ -149,7 +149,7 @@ class _ChatRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(shortTime(last?.arrived ?? 0),
+          Text(shortTime(last?.shownMs ?? 0),
               style: theme.textTheme.bodySmall?.copyWith(
                   color: unread > 0 ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),

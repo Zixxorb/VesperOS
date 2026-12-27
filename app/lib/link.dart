@@ -103,8 +103,9 @@ class DeviceInfo {
   final String manufacturer;
   final int maxContacts, maxChannels;
   final int repeat; // client repeat on (1) / off (0): echoed when the radio is set (left out = off)
+  final int hashSize; // bytes of its id in its messages' routes, 1-3 (0: an older MeshCore, not said)
   DeviceInfo(this.protocolVersion, this.firmwareVersion, this.manufacturer,
-      {this.maxContacts = 0, this.maxChannels = 0, this.repeat = 0});
+      {this.maxContacts = 0, this.maxChannels = 0, this.repeat = 0, this.hashSize = 0});
 }
 
 class SelfInfo {
@@ -357,7 +358,8 @@ class VesperLink {
     return DeviceInfo(ver, fw, manufacturer,
         maxContacts: r.length > 2 ? r[2] * 2 : 0,
         maxChannels: r.length > 3 ? r[3] : 0,
-        repeat: r.length > 80 ? r[80] : 0);
+        repeat: r.length > 80 ? r[80] : 0,
+        hashSize: r.length > 81 ? r[81] + 1 : 0);
   }
 
   Future<SelfInfo> appStart() async {

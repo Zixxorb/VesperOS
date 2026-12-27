@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../chats.dart';
@@ -111,9 +112,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
   static String _route(Contact? c) {
     if (c == null) return 'Not in the board\'s contacts';
     if (c.type == contactRoom) return 'Room server';
-    if (c.outPathLen == 0xFF) return 'No path yet: messages flood';
+    if (c.outPathLen == 0xFF) return 'No route yet: sent to the whole mesh';
     final hops = c.outPathLen & 63;
-    return hops == 0 ? 'Direct, in range' : 'Path: $hops ${hops == 1 ? 'hop' : 'hops'}';
+    return hops == 0 ? 'Direct, in range' : 'Route: $hops ${hops == 1 ? 'hop' : 'hops'}';
   }
 
   Widget _bubble(BuildContext context, ChatMessage m) {
@@ -145,7 +146,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 Text(m.text, style: theme.textTheme.bodyLarge?.copyWith(color: fg)),
                 const SizedBox(height: 2),
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_time(m.time), style: small),
+                  Text(_time(m.shownMs), style: small),
                   if (mine) ...[
                     const SizedBox(width: 6),
                     Icon(_statusIcon(m.status), size: 15, color: failed ? theme.colorScheme.error : small?.color),
@@ -191,9 +192,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
-  // the sender's clock: "2:05 PM" (or "14:05", as the phone's clock), with the day if not today
-  static String _time(int unixSeconds) {
-    final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  // "2:05 PM" (or "14:05", as the phone's clock), with the day if not today
+  static String _time(int ms) {
+    final t = DateTime.fromMillisecondsSinceEpoch(ms);
     final hm = clockTime(t);
     final now = DateTime.now();
     if (t.year == now.year && t.month == now.month && t.day == now.day) return hm;
@@ -246,10 +247,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (k, v) in rows) ListTile(dense: true, title: Text(k), trailing: Text(v)),
-          const SizedBox(height: 8),
-        ]),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: const Icon(Icons.copy),
+              title: const Text('Copy text'),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await Clipboard.setData(ClipboardData(text: m.text));
+                if (context.mounted) {
+                  // (short: it's over the text field)
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Message copied'), duration: Duration(milliseconds: 1500)));
+                }
+              },
+            ),
+            const Divider(height: 1),
+            for (final (k, v) in rows) ListTile(dense: true, title: Text(k), trailing: Text(v)),
+            const SizedBox(height: 8),
+          ]),
+        ),
       ),
     );
   }

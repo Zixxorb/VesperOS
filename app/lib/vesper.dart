@@ -56,8 +56,9 @@ class VesperInfo {
   final int count;
   final String? ota; // the board's build, when it takes firmware updates over Bluetooth (update.dart)
   final String? id; // the board as update packages name it (newer firmware)
+  final bool battery; // it says its charge in % ("batt")
   final bool wifi; // it can be reached over Wi-Fi (wifi_remote.dart)
-  VesperInfo(this.api, this.version, this.board, this.count, {this.ota, this.id, bool? wifi})
+  VesperInfo(this.api, this.version, this.board, this.count, {this.ota, this.id, bool? wifi, this.battery = false})
       : wifi = wifi ?? (id == null && board == 'T-Deck'); // (a T-Deck from before id= and wifi=)
 }
 
@@ -104,7 +105,14 @@ class Vesper {
         int.tryParse(kv['n'] ?? '') ?? 0,
         ota: kv['ota'],
         id: kv['id'],
+        battery: kv['batt'] == '1',
         wifi: kv['id'] == null ? null : kv['wifi'] == '1');
+  }
+
+  // The charge in %, as the board's own screen shows it (it knows its battery and its charger)
+  Future<int?> batteryPercent() async {
+    final v = int.tryParse(await _cmd('batt'));
+    return v != null && v >= 0 && v <= 100 ? v : null;
   }
 
   // All the board's settings, in its order; [progress] gets (done, total).

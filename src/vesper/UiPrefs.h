@@ -128,6 +128,11 @@ inline void togglePageHidden(SF32UIPrefs& ui, int page) {
 }
 
 
+// A board Vesper never ran on: its own first look (theme, for both styles) and fewer pages (`hide`:
+// a bit per page; Settings > Pages shows them). Apart from the defaults above on purpose: older
+// files fall back on those, and a board in use must look as it did after an update.
+void uiPrefsNewBoard(SF32UIPrefs& ui, int theme, uint32_t hide);
+
 // Settings > Display > Brightness: 0-3 one of the steps; 10-100 a percentage (the quick settings
 // slider, since 2026-12-03: the same byte, so no new prefs format)
 constexpr uint8_t BRIGHTNESS_STEPS[] = {25, 50, 80, 100};

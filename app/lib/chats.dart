@@ -477,7 +477,7 @@ class ChatsController extends ChangeNotifier {
       final ch = s.channels.where((c) => c.index == r.channel).firstOrNull ?? Channel(r.channel, 'Channel ${r.channel}');
       final (sender, text) = splitSender(r.text);
       _add(conversationForChannel(ch),
-          ChatMessage(outgoing: false, text: text, sender: sender, time: r.time, arrived: _nowMs, pathLen: r.pathLen, snr: r.snr));
+          ChatMessage(outgoing: false, text: text, sender: sender, time: r.time, arrived: _nowMs, waited: syncing, pathLen: r.pathLen, snr: r.snr));
       return;
     }
     // CLI replies and commands (1, 3) are not chat: a reply goes to the Commands tab
@@ -499,7 +499,7 @@ class ChatsController extends ChangeNotifier {
       }
     }
     _add(conv,
-        ChatMessage(outgoing: false, text: r.text, sender: sender, time: r.time, arrived: _nowMs, pathLen: r.pathLen, snr: r.snr),
+        ChatMessage(outgoing: false, text: r.text, sender: sender, time: r.time, arrived: _nowMs, waited: syncing, pathLen: r.pathLen, snr: r.snr),
         fromSelf: mine);
   }
 

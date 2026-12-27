@@ -48,8 +48,6 @@ void main() {
       expect(compassPoint(359), 'N');
       final mid = along(const LatLng(0, 0), const LatLng(0, 2), 0.5);
       expect(mid.longitude, closeTo(1, 1e-9));
-      expect(distanceText(950), '950 m');
-      expect(distanceText(12345), '12.3 km');
     });
 
     test('an area: tile count matches the tiles listed', () {
@@ -301,5 +299,15 @@ void main() {
       expect(r.worst!.index, 50);
       expect(r.minClearPct, closeTo(5 / fresnelRadius(5000, 5000, 910.5) * 100, 1e-6));
     });
+  });
+
+  test('the tile servers are told the app\'s real version', () {
+    final v = RegExp(r'^version: ([^+\s]+)', multiLine: true).firstMatch(File('pubspec.yaml').readAsStringSync())![1];
+    expect(userAgent, startsWith('Vesper/$v '));
+  });
+  test('every map source is credited in About > licences too', () {
+    for (final s in ['openstreetmap.org/copyright', 'Open Database License', 'USGS The National Map', 'Terrain Tiles', 'USDA']) {
+      expect(mapDataCredits, contains(s));
+    }
   });
 }

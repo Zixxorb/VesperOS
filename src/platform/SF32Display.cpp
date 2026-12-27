@@ -397,7 +397,7 @@ static void frost_region(int x0, int y0, int x1, int y1) {
     for (int x = x0; x < x1; x++) {
       int gx = x / 4, tx = x & 3;
       const uint8_t* a = row0 + gx * 3, *b = row1 + gx * 3;
-      uint32_t h = (uint32_t)(x * 73856093) ^ (uint32_t)(y * 19349663);
+      uint32_t h = ((uint32_t)x * 73856093u) ^ ((uint32_t)y * 19349663u);
       h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
       int n = (int)(h & 7) - 3 + glint_add(x, y);  // a fine grain, and the light
       int c[3];
@@ -733,7 +733,9 @@ void SF32Display::clearRows(int y, int h) {
   if (y0 < OFFSET_Y) y0 = OFFSET_Y;
   if (y1 > OFFSET_Y + AREA_H) y1 = OFFSET_Y + AREA_H;
   if (y1 <= y0) return;
-  if (wallNormal()) memcpy(s_fb + y0 * PANEL_W, s_wall + y0 * PANEL_W, (y1 - y0) * PANEL_W * 2);
+  // (in a list's layer the background is enough: composeLayer shows the wallpaper through it. The
+  // layer's rows aren't the screen's: copied by them, a long menu read past the wallpaper's end)
+  if (wallNormal() && s_fb != s_layer) memcpy(s_fb + y0 * PANEL_W, s_wall + y0 * PANEL_W, (y1 - y0) * PANEL_W * 2);
   else fill16(s_fb + y0 * PANEL_W, UIColor::window_bkg, (y1 - y0) * PANEL_W);
 }
 
@@ -1850,11 +1852,50 @@ static inline bool emoji_lead(unsigned char c) { return c >= EMOJI_LEAD && c <= 
 static inline bool emoji_tail(unsigned char c) { return c >= 0x80 && c <= 0xBF; }
 
 int SF32Display::charAdvance(unsigned char c) const {
-  if (c == 0xDB) return (int)(6 * _text_size * SCALE * 16);
-  if (emoji_lead(c)) return (SF32_EMOJI_PX + 2) * _text_size * 16;
+  if (c == 0xDB) return (int)(6 * textCells(_text_size) * SCALE * 16);
+  if (emoji_lead(c)) return (SF32_EMOJI_PX + 2) * emojiScale() * 16;
   if (emoji_tail(c)) return 0;
   const SF32Glyph* g = find_glyph(_text_size, c, nullptr);
   return g ? g->adv : 0;
+}
+
+void SF32Display::drawEvening() {
+  static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  static const float SKY[3][3] = {{0, 0, 0}, {0x15, 0x11, 0x2B}, {0x44, 0x33, 0x7C}};  // top, halfway, the horizon
+  float* far_y = (float*)malloc(sizeof(float) * PANEL_W * 2);  // (the hills' tops; only while it draws: a start screen shouldn't keep RAM)
+  if (!far_y) return;
+  float* near_y = far_y + PANEL_W;
+  for (int x = 0; x < PANEL_W; x++) {
+    float t = (float)x / PANEL_W;
+    far_y[x] = PANEL_H * (0.90f - 0.028f * (sinf(t * 5 + 1.2f) + 0.5f * sinf(t * 11 + 2.4f)));
+    near_y[x] = PANEL_H * (0.965f - 0.020f * (sinf(t * 5 + 3.9f) + 0.5f * sinf(t * 11 + 7.8f)));
+  }
+  auto over = [](float y, int row) { float a = row + 0.5f - y + 0.5f; return a < 0 ? 0.0f : a > 1 ? 1.0f : a; };  // how much of the row is below y
+  for (int y = 0; y < PANEL_H; y++) {
+    float t = (float)y / (PANEL_H * 0.9f), sky[3];
+    if (t > 1) t = 1;
+    int k = t < 0.5f ? 0 : 1;
+    float f = t * 2 - k;
+    for (int c = 0; c < 3; c++) sky[c] = SKY[k][c] + (SKY[k + 1][c] - SKY[k][c]) * f;
+    for (int x = 0; x < PANEL_W; x++) {
+      static const float FAR_C[3] = {0x1B, 0x16, 0x38}, NEAR_C[3] = {0x0D, 0x0A, 0x1C};
+      float a = over(far_y[x], y), b = over(near_y[x], y), d = (BAYER[y & 3][x & 3] + 0.5f) / 16, v[3];
+      for (int c = 0; c < 3; c++) { v[c] = sky[c] + (FAR_C[c] - sky[c]) * a; v[c] += (NEAR_C[c] - v[c]) * b; }
+      // (dithered: 565 has too few dark steps for a smooth sky)
+      s_fb[y * PANEL_W + x] = (uint16_t)(((int)(v[0] * 31 / 255 + d) << 11) | ((int)(v[1] * 63 / 255 + d) << 5) | (int)(v[2] * 31 / 255 + d));
+    }
+  }
+  free(far_y);
+  uint32_t r = 7;  // the same stars every time
+  auto rnd = [&]() { r = r * 1103515245u + 12345u; return ((r >> 16) & 0x7FFF) / 32768.0f; };
+  for (int i = 0; i < 90; i++) {
+    int x = 2 + (int)(rnd() * (PANEL_W - 5)), y = 2 + (int)(rnd() * PANEL_H * 0.74f), g = 90 + (int)(rnd() * 150);
+    if (y > PANEL_H * 0.13f && x > PANEL_W * 0.18f && x < PANEL_W * 0.82f) continue;  // (not behind the logo and the words)
+    if (y > PANEL_H * 0.66f) continue;
+    uint16_t c = (uint16_t)(((g * 31 / 255) << 11) | ((g * 63 / 255) << 5) | 31 * (g + 15) / 255);
+    int n = PANEL_W >= 400 && i % 3 == 0 ? 3 : PANEL_W >= 400 || i % 5 == 0 ? 2 : 1;
+    for (int b = 0; b < n; b++) for (int a = 0; a < n; a++) if (n < 3 || a == 1 || b == 1) s_fb[(y + b) * PANEL_W + x + a] = c;
+  }
 }
 
 int SF32Display::drawLogo(int cx, int y) {
@@ -1884,9 +1925,9 @@ int SF32Display::drawChar(int pen16, int y, unsigned char c, unsigned char next)
   int ox = (pen16 + 8) >> 4, oy = px_y(y);
   if (emoji_lead(c)) {  // a colour picture, scaled up for bigger text
     int idx = ((c - EMOJI_LEAD) << 6) | (next & 0x3F);
-    int k = _text_size < 1 ? 1 : _text_size, n = SF32_EMOJI_PX * k;
+    int k = emojiScale(), n = SF32_EMOJI_PX * k;
     if (!emoji_tail(next) || idx >= SF32_EMOJI_N) return charAdvance(c);
-    int ex = ox + k, ey = oy + ((int)(8 * k * SCALE) - n) / 2;
+    int ex = ox + k, ey = oy + ((int)(8 * textCells(_text_size) * SCALE) - n) / 2;
     int cx0 = CLIP_X0, cx1 = CLIP_X1, cy0 = OFFSET_Y, cy1 = OFFSET_Y + AREA_H;
     if (_clip_on) {
       if (_clip_x0 > cx0) cx0 = _clip_x0;
@@ -1918,7 +1959,7 @@ int SF32Display::drawChar(int pen16, int y, unsigned char c, unsigned char next)
     return charAdvance(c);
   }
   if (c == 0xDB) {  // translateUTF8ToBlocks' placeholder for non-ASCII: a soft block
-    int u = (int)(_text_size * SCALE);
+    int u = (int)(textCells(_text_size) * SCALE);
     fillPhys(ox + u, oy + u, ox + 5 * u, oy + 7 * u, 3);
     return charAdvance(c);
   }
@@ -1965,7 +2006,7 @@ void SF32Display::print(const char* str) {
   for (const char* p = buf; *p; p++) {
     if (*p == '\n') {
       _cx = 0;
-      _cy += 8 * _text_size;
+      _cy += (int)(8 * textCells(_text_size));
       pen = px_x(0) * 16;
       continue;
     }
@@ -1978,8 +2019,11 @@ void SF32Display::print(const char* str) {
 
 // Breaks lines at spaces (or mid-word for words longer than a line); new lines start
 // at the original cursor x, like OLEDDisplay::drawStringMaxWidth.
-void SF32Display::printWordWrap(const char* str, int max_width) {
+// Returns the height it takes; draw = false: only that.
+int SF32Display::wordWrap(const char* str, int max_width, bool draw) {
   PRIM_TIME(5);
+  const int line_h = (int)(8 * textCells(_text_size)) + 1;
+  int height = line_h;
   char buf[256];
   translateUTF8ToBlocks(buf, str, sizeof(buf));
   int left = _pen_valid ? _pen16 : px_x(_cx) * 16;
@@ -1998,16 +2042,21 @@ void SF32Display::printWordWrap(const char* str, int max_width) {
     }
     int take = n;
     if (p[n] && p[n] != '\n' && p[n] != ' ' && last_space > 0) take = last_space;
-    int pen = left;
-    for (int i = 0; i < take; i++) pen += drawChar(pen, _cy, (unsigned char)p[i], (unsigned char)p[i + 1]);
-    _pen16 = pen;
+    if (draw) {
+      int pen = left;
+      for (int i = 0; i < take; i++) pen += drawChar(pen, _cy, (unsigned char)p[i], (unsigned char)p[i + 1]);
+      _pen16 = pen;
+    }
     p += take;
     while (*p == ' ') p++;
     if (*p == '\n') p++;
-    if (*p) _cy += 8 * _text_size + 1;
+    if (*p) { height += line_h; if (draw) _cy += line_h; }
   }
-  _pen_valid = true;
-  _cx = (int)ceilf((_pen16 / 16.0f - OFFSET_X) / SCALE);
+  if (draw) {
+    _pen_valid = true;
+    _cx = (int)ceilf((_pen16 / 16.0f - OFFSET_X) / SCALE);
+  }
+  return height;
 }
 
 // one UTF-8 character: its length (0: not valid UTF-8 here) and code point

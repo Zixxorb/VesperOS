@@ -35,6 +35,7 @@ class BoardSession extends ChangeNotifier {
   VesperInfo? info; // null on a board without Vesper ([plain])
   bool plain = false; // the board runs MeshCore without Vesper: MeshCore's own settings only
   Battery? battery;
+  int? batteryPercent; // (null: the board says only its voltage)
   List<Setting>? settings;
   String? error; // loading failed (null while fine)
   bool lost = false; // the link is down
@@ -135,7 +136,7 @@ class BoardSession extends ChangeNotifier {
       final i = info = await _readInfo();
       unawaited(checkRelease());
       try {
-        battery = await link.battery();
+        await _readBattery();
       } catch (_) {}
       if (i == null) {
         settings = [];
@@ -215,7 +216,7 @@ class BoardSession extends ChangeNotifier {
       info = i;
       unawaited(checkRelease());
       try {
-        battery = await link.battery();
+        await _readBattery();
       } catch (_) {}
       if (i == null) {
         settings = []; // (MeshCore's own settings only)
@@ -274,13 +275,19 @@ class BoardSession extends ChangeNotifier {
     }
   }
 
+  // Its voltage, and from a Vesper that says it, the charge in %
+  Future<void> _readBattery() async {
+    battery = await link.battery();
+    batteryPercent = info?.battery == true ? await vesper.batteryPercent() : null;
+  }
+
   // The board's own details again: name, radio, battery (the dashboard, coming back to it).
   Future<void> refreshSelf() async {
     if (!link.isOpen || _refreshing) return;
     _refreshing = true;
     try {
       self = await link.appStart();
-      battery = await link.battery();
+      await _readBattery();
     } catch (_) {
       // (missed: the next look reads again; a lost link shows its own message)
     } finally {

@@ -174,7 +174,7 @@ int UITask::renderGpsPage(DisplayDriver& display) {
 void UITask::buildGpsMenu(MenuScreen& m) {
   m.begin("GPS");
   m.addSwitch("GPS", ACT_GPS_TOGGLE, sensors.enabled());
-  m.add("Adverts", ACT_GPS_ADV, sensors.advertPosition() ? "GPS" : "App's");
+  m.add("Position sent", ACT_GPS_ADV, sensors.advertPosition() ? "GPS" : "Phone's");
   char v[16];
   if (!sensors.coverageLog()) strcpy(v, "Off");
   else if (!sdcard::mounted()) strcpy(v, "No card");

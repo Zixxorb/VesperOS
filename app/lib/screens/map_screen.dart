@@ -24,6 +24,7 @@ import '../map/my_location.dart';
 import '../map/store_tile_provider.dart';
 import '../map/tiles.dart';
 import '../session.dart';
+import '../units.dart';
 import 'contacts_screen.dart' show ContactScreen, agoText, typeName;
 import 'los_screen.dart';
 import 'map3d_view.dart';
@@ -457,7 +458,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (!_eyeFollow) return 'Eye level, real height\nDrag to look around, pinch to zoom';
     final f = _facing;
     final bits = [
-      if (_loc.accuracyM != null) 'GPS ±${_loc.accuracyM!.round()} m',
+      if (_loc.accuracyM != null) 'GPS ±${heightText(_loc.accuracyM!)}',
       if (_compass && _accText(f) != null) 'compass ${_accText(f)}',
     ];
     final head = 'Eye level where you are${bits.isEmpty ? '' : ' (${bits.join(', ')})'}';
@@ -751,7 +752,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                       // (the antenna top above sea level: repeaters only)
                       if (n.kind == NodeKind.repeater && _top[_topKey(n)] != null)
-                        Text(' · ${_top[_topKey(n)]!.round()} m',
+                        Text(' · ${heightText(_top[_topKey(n)]!)}',
                             style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500)),
                     ]),
                   ),
@@ -906,17 +907,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   if (_in3d && _los != null)
-                    Positioned(left: 8, right: 84, bottom: 22, child: _losPanel(context, _los!)),
-                  // (the sources' credit, as their terms ask)
+                    Positioned(left: 8, right: 84, bottom: 22 + MediaQuery.paddingOf(context).bottom, child: _losPanel(context, _los!)),
+                  // (the sources' credit, as their terms ask: always in full view, so above the phone's
+                  // navigation bar, on two lines if it must; more in About > licences: mapDataCredits)
                   Positioned(
                     left: 0,
-                    bottom: 0,
-                    child: Container(
+                    right: 84,
+                    bottom: MediaQuery.paddingOf(context).bottom,
+                    child: Align(alignment: Alignment.bottomLeft, heightFactor: 1, child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       color: Colors.black.withValues(alpha: 0.55),
-                      child: Text('${_style.attribution} · ${elevationSource.attribution}',
-                          style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                    ),
+                      child: Text('${(_in3d ? _style3d : _style).attribution} · ${elevationSource.attribution}',
+                          style: const TextStyle(color: Colors.white, fontSize: 10)),
+                    )),
                   ),
                   Positioned(
                     left: 8,
@@ -1117,7 +1120,7 @@ class _SpotCardState extends State<_SpotCard> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.terrain_outlined),
             title: Text(_ground != null
-                ? 'Ground ${_ground!.round()} m above sea level'
+                ? 'Ground ${heightText(_ground!)} above sea level'
                 : (_groundFailed ? 'Ground height: not available offline here' : 'Ground height…')),
             subtitle: const Text('From elevation data (bare ground)'),
           ),
@@ -1126,9 +1129,9 @@ class _SpotCardState extends State<_SpotCard> {
             leading: const Icon(Icons.height),
             title: Text(_antenna == null
                 ? 'Antenna height…'
-                : 'Antenna ${_fmtM(_antenna!)} above the ground${_antennaSet ? '' : ' (a guess)'}'),
+                : 'Antenna ${heightText(_antenna!, fine: true)} above the ground${_antennaSet ? '' : ' (a guess)'}'),
             subtitle: Text(_ground != null && _antenna != null
-                ? 'Top at ${(_ground! + _antenna!).round()} m above sea level · tap to change'
+                ? 'Top at ${heightText(_ground! + _antenna!)} above sea level · tap to change'
                 : 'Tap to change'),
             onTap: _editAntenna,
           ),
@@ -1203,11 +1206,10 @@ String _exText(double v) {
   return s.endsWith('.') ? s.substring(0, s.length - 1) : s;
 }
 
-String _fmtM(double m) => m == m.roundToDouble() ? '${m.round()} m' : '${m.toStringAsFixed(1)} m';
-
-// A number of metres (0 to 300), or null if cancelled
+// An antenna's height in meters (0 to 300; typed in the unit shown), or null if cancelled
 Future<double?> askAntennaHeight(BuildContext context, String name, double current) async {
-  final c = TextEditingController(text: _fmtM(current).replaceAll(' m', ''));
+  final first = heightNumber(current, fine: true);
+  final c = TextEditingController(text: first);
   final r = await showDialog<double>(
     context: context,
     builder: (context) {
@@ -1215,24 +1217,25 @@ Future<double?> askAntennaHeight(BuildContext context, String name, double curre
       return StatefulBuilder(builder: (context, set) {
         void ok() {
           final v = double.tryParse(c.text.trim().replaceAll(',', '.'));
-          if (v == null || v < 0 || v > 300) {
-            set(() => error = 'A height from 0 to 300 m');
+          if (v == null || v < 0 || heightMeters(v) > 300) {
+            set(() => error = 'A height from 0 to ${Units.feet.value ? '984 ft' : '300 m'}');
             return;
           }
-          Navigator.pop(context, v);
+          // (not touched: as it was, not the rounded number shown)
+          Navigator.pop(context, c.text.trim() == first ? current : heightMeters(v));
         }
 
         return AlertDialog(
           title: Text('Antenna height: $name'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('How high the antenna is above the ground: a handheld about 1.5 m, a roof 6 to 10 m, '
-                'a tower more.'),
+            Text('How high the antenna is above the ground: a handheld about ${Units.feet.value ? '5 ft' : '1.5 m'}, '
+                'a roof ${Units.feet.value ? '20 to 30 ft' : '6 to 10 m'}, a tower more.'),
             const SizedBox(height: 12),
             TextField(
               controller: c,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(suffixText: 'm', errorText: error),
+              decoration: InputDecoration(suffixText: heightUnit, errorText: error),
               onSubmitted: (_) => ok(),
             ),
           ]),

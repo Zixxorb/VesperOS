@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../version.dart';
 import 'geo.dart';
 
 class TileSource {
@@ -96,7 +97,42 @@ const dimPhotoMatrix = <double>[
 ];
 List<double> darkMatrixFor(TileSource s) => s.id == imagerySource.id ? dimPhotoMatrix : darkPaperMatrix;
 
-const userAgent = 'Vesper/1.0 (MeshCore companion app)';
+// (the version: pubspec.yaml's, map_test.dart checks. The address: the tile servers ask who's calling)
+const userAgent = 'Vesper/$appVersion (+https://github.com/Zixxorb/VesperOS)';
+
+// Where the maps come from and their licences: About > licences > Map data (main.dart). The terrain
+// list is the one its makers ask for (github.com/tilezen/joerd, docs/attribution.md).
+const mapDataCredits = '''
+Street map: © OpenStreetMap contributors. The data is available under the Open Database License (ODbL): https://www.openstreetmap.org/copyright
+
+Topographic map: USGS The National Map. Map services and data are in the public domain.
+
+Satellite: USDA, USGS The National Map: Orthoimagery. Public domain.
+
+Ground heights: Terrain Tiles (Mapzen, hosted by AWS Open Data), made from:
+
+ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736.
+
+Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017.
+
+Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich.
+
+Canada terrain data contains information licensed under the Open Government Licence – Canada.
+
+Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers.
+
+Global ETOPO1 terrain data: U.S. National Oceanic and Atmospheric Administration.
+
+Mexico terrain data source: INEGI, Continental relief, 2016.
+
+New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved).
+
+Norway terrain data © Kartverket.
+
+United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved.
+
+United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+''';
 
 // Fetches one tile's bytes; null: none there (404) or no answer. Tests pass their own.
 typedef TileFetcher = Future<Uint8List?> Function(Uri url);

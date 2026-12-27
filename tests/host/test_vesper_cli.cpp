@@ -192,7 +192,7 @@ TEST(vesper_cli_table) {
     hs ^= (unsigned char)s.type;
     hs *= 16777619u;
   }
-  CHECK_EQ(hs, 0x35050D19u);  // (keys, groups, labels and types, in order)
+  CHECK_EQ(hs, 0x941159FDu);  // (keys, groups, labels and types, in order; 2026-12-26: five labels in plainer words)
   // options listed in another order than stored
   CHECK_EQ(vsIndexOf(VS_VOLUME_ORDER, 4, 3), 2);  // Mid
   CHECK_EQ(vsIndexOf(VS_VOLUME_ORDER, 4, 2), 3);  // High

@@ -1,0 +1,5 @@
+// PC simulator: one thread, so there are no interrupts to mask.
+#pragma once
+#include <rtthread.h>
+static inline rt_base_t rt_hw_interrupt_disable(void) { return 0; }
+static inline void rt_hw_interrupt_enable(rt_base_t) {}

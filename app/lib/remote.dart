@@ -300,11 +300,11 @@ class RemoteController extends ChangeNotifier {
         return await c.future.timeout(wait, onTimeout: () {
           final secs = DateTime.now().difference(t0).inSeconds;
           final heard = _seen.isEmpty ? 'nothing' : _seen.join(', ');
-          final detail = '\n\n(Sent ${sent.flood ? 'by flood' : 'direct'}, board estimate '
+          final detail = '\n\n(Sent ${sent.flood ? 'to the whole mesh' : 'direct'}, board estimate '
               '${(sent.timeoutMs / 1000).toStringAsFixed(1)} s, waited $secs s. The board sent: $heard.)';
           throw RemoteException((noAnswer ??
                   (sent.flood
-                      ? 'No answer. It may be out of range (the request went by flood).'
+                      ? 'No answer. It may be out of range (the request went to the whole mesh).'
                       : 'No answer. It may be out of range, or its route changed: try Reset route.')) +
               detail);
         });
@@ -375,7 +375,7 @@ class RemoteController extends ChangeNotifier {
     ];
     final f = await _ask(() => link.sendBinaryReq(c.publicKey, req), _tagged, minWait: slowNode);
     final p = NeighbourPage.parse(Uint8List.sublistView(f, 6), neighbourPrefix);
-    if (p == null) throw RemoteException('A neighbours reply too short to read');
+    if (p == null) throw RemoteException('A neighbors reply too short to read');
     return p;
   }
 

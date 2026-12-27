@@ -21,9 +21,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 SCALE = float(os.environ.get("SCALE", "3.5"))  # must match SF32Display::SCALE
 # text size -> characters (None = all printable ASCII), or (characters, scale) for a set drawn
-# at another scale than its number. Size 5 is the clock's digits; "size" 9 is the clock
-# page's battery % at 1.5x (SF32Display::TEXT_BATTERY), between sizes 1 and 2.
-SIZES = {1: None, 2: None, 3: None, 5: "0123456789:- ", 9: ("0123456789%- ", 1.5)}
+# at another scale than its number. Size 5 is the clock's digits; "size" 9 is between sizes 1
+# and 2, at 1.5x (SF32Display::TEXT_MID): menu rows and messages.
+SIZES = {1: None, 2: None, 3: None, 5: "0123456789:- ", 9: (None, 1.5)}
 FIRST, LAST = 32, 126
 FONT = "/usr/share/fonts/noto/NotoSans-Medium.ttf"
 OUT = os.environ.get("OUT") or os.path.join(os.path.dirname(__file__), "..", "src", "platform", "SF32Font.h")

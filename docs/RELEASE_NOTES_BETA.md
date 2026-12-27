@@ -6,10 +6,10 @@ MeshCore v1.19 is underneath now (was v1.18). Everything below is since v1.5.0. 
 this tag.
 
 **The Vesper app (Android), for the first time**
-- **`vesper-app-1.2.2.apk`:** the board's settings, messages and a map from your phone, and firmware
+- **`vesper-app-1.5.0.apk`:** the board's settings, messages and a map from your phone, and firmware
   updates over Bluetooth or Wi-Fi (Settings > About > Update firmware, with the `.vup` file below).
   For 64-bit phones. Android asks to allow installing from your browser. It's one app at a time:
-  disconnect the MeshCore app first.
+  disconnect the MeshCore app first. What it stores and sends: `app/PRIVACY.md`.
 - Coming from v1.5.0: over Wi-Fi from the app (Settings > Connections > Wi-Fi > Remote access on the
   T-Deck), or by USB. Bluetooth updates start with this version.
 
@@ -22,7 +22,7 @@ this tag.
 - **Quick settings:** swipe down from the top for brightness and the common switches.
 - **Spam filter** (Settings > Messages): blocked senders, words and repeats, with a Hidden list. It
   never hides an SOS or emergency traffic. Off until you turn it on.
-- **Themes and clock faces:** Sakura, Anime, Magic and Alchemy, the Arcane and Alchemy faces,
+- **Themes and clock faces:** Night, Dusk, Afterglow, Sakura, Anime, Magic and Alchemy, the Arcane and Alchemy faces,
   and wallpapers.
 - **Settings regrouped** into short menus with switches, and gestures closer to a phone's: swipe
   back from the edge, Back returns to the row you left.

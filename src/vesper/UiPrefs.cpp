@@ -189,6 +189,13 @@ void uiPrefsLoad(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimi
   if (ui.sos_press > 1) ui.sos_press = SF32UIPrefs().sos_press;
 }
 
+void uiPrefsNewBoard(SF32UIPrefs& ui, int theme, uint32_t hide) {
+  ui.theme = ui.glass_theme = (uint8_t)theme;
+  hide &= ~1u;  // (the clock is always there)
+  ui.hidden_pages = (uint16_t)hide;
+  ui.hidden_pages_hi = (uint16_t)(hide >> 16);
+}
+
 void uiPrefsFinish(SF32UIPrefs& ui, const SF32UIPrefs& p, int n, const UiPrefsLimits& lim) {
   if (ui.brightness_idx >= sizeof(BRIGHTNESS_STEPS) &&
       (ui.brightness_idx < BRIGHTNESS_MIN_PCT || ui.brightness_idx > 100)) ui.brightness_idx = 2;

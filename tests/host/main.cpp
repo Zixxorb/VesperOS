@@ -85,6 +85,7 @@ int main() {
   RUN(ui_prefs_current);
   RUN(ui_prefs_60_bytes);
   RUN(ui_prefs_pages);
+  RUN(ui_prefs_new_board);
   RUN(ui_prefs_older);
   RUN(ui_prefs_checks);
   RUN(ui_prefs_every_version);

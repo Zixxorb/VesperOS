@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../map/areas.dart';
 import '../map/geo.dart';
 import '../map/tiles.dart';
+import '../units.dart';
 
 String sizeText(int bytes) {
   if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';

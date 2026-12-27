@@ -140,15 +140,12 @@ static void iconArc(SF32Display& d, float cx, float cy, float r, float from_deg,
   }
 }
 
-// The icons used big on a page: a pane and strokes in Glass, the bitmap otherwise. In the
-// colour given; greys would be lost on glass, so they go a step lighter.
-#ifdef VESPER_TDECK
-// (T-Deck: always the strokes, 1.4x to the bitmap's size: the 32 px bitmap at 1.5 comes out at
-// 2.8 panel px per pixel there, so its rows and columns are uneven, 2 and 3 px.)
-static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, const uint8_t* bits, ColorVal color) {
+// The icons used big on a page: smooth strokes, on a round pane in Glass. In the colour given;
+// greys would be lost on glass, so they go a step lighter.
+static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, ColorVal color) {
   SF32Display& d = (SF32Display&)display;
   const bool glass = d.glassOn();
-  const float k = 1.4f, cx = UI_CX, cy = 54;
+  const float k = glass ? 1.2f : 1.4f, cx = UI_CX, cy = 54;  // (Glass: clear of its pane's edge)
   auto line = [&](float x0, float y0, float x1, float y1, float w) {
     d.drawLineAA(cx + x0 * k, cy + y0 * k, cx + x1 * k, cy + y1 * k, w * k);
   };
@@ -204,63 +201,6 @@ static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, const uint8_t* 
       break;
   }
 }
-#else
-static void themeBigIcon(DisplayDriver& display, ThemeIcon icon, const uint8_t* bits, ColorVal color) {
-  SF32Display& d = (SF32Display&)display;
-  if (!d.glassOn()) {
-    display.setColor(color);
-    d.drawXbmScaled(UI_CX - 24, 30, bits, 32, 32, 1.5f);
-    return;
-  }
-  const float cx = UI_CX, cy = 54;
-  d.glassBadge(UI_CX - 26, 28, 52);
-  display.setColor(color == UIColor::secondary_txt ? UIColor::primary_txt : (color == THEME_DIM ? UIColor::secondary_txt : color));
-  switch (icon) {
-    case ICON_ADVERT:
-      d.drawLineAA(cx, cy, cx, cy, 6.5f);
-      iconArc(d, cx, cy, 10, 52, 128, 2.6f);
-      iconArc(d, cx, cy, 10, -52, -128, 2.6f);
-      iconArc(d, cx, cy, 17, 56, 124, 2.6f);
-      iconArc(d, cx, cy, 17, -56, -124, 2.6f);
-      break;
-    case ICON_POWER:
-      iconArc(d, cx, cy + 1, 13, 38, 322, 3);
-      d.drawLineAA(cx, cy - 15, cx, cy - 2, 3);
-      break;
-    case ICON_BLUETOOTH_OFF:
-      d.drawLineAA(cx - 13, cy - 13, cx + 13, cy + 13, 2.6f);
-      // fall through: the same symbol, struck out
-    case ICON_BLUETOOTH:
-      d.drawLineAA(cx - 8, cy - 8, cx + 8, cy + 8, 2.8f);
-      d.drawLineAA(cx + 8, cy + 8, cx, cy + 16, 2.8f);
-      d.drawLineAA(cx, cy + 16, cx, cy - 16, 2.8f);
-      d.drawLineAA(cx, cy - 16, cx + 8, cy - 8, 2.8f);
-      d.drawLineAA(cx + 8, cy - 8, cx - 8, cy + 8, 2.8f);
-      break;
-    case ICON_BOT:
-      d.drawLineAA(cx - 12, cy - 6, cx + 12, cy - 6, 2.6f);
-      d.drawLineAA(cx + 12, cy - 6, cx + 12, cy + 12, 2.6f);
-      d.drawLineAA(cx + 12, cy + 12, cx - 12, cy + 12, 2.6f);
-      d.drawLineAA(cx - 12, cy + 12, cx - 12, cy - 6, 2.6f);
-      d.drawLineAA(cx, cy - 6, cx, cy - 13, 2.6f);
-      d.drawLineAA(cx, cy - 15, cx, cy - 15, 4.5f);
-      d.drawLineAA(cx - 5, cy + 1, cx - 5, cy + 1, 4.5f);
-      d.drawLineAA(cx + 5, cy + 1, cx + 5, cy + 1, 4.5f);
-      d.drawLineAA(cx - 4, cy + 7, cx + 4, cy + 7, 2);
-      break;
-    case ICON_DISCOVER:  // a magnifying glass
-      iconArc(d, cx - 3, cy - 3, 8.5f, 0, 360, 3);
-      d.drawLineAA(cx + 3.6f, cy + 3.6f, cx + 10.5f, cy + 10.5f, 4.2f);
-      break;
-    case ICON_SIGNAL:  // signal bars
-      d.drawLineAA(cx - 9, cy + 7, cx - 9, cy + 9, 4);
-      d.drawLineAA(cx - 3, cy + 2, cx - 3, cy + 9, 4);
-      d.drawLineAA(cx + 3, cy - 3, cx + 3, cy + 9, 4);
-      d.drawLineAA(cx + 9, cy - 8, cx + 9, cy + 9, 4);
-      break;
-  }
-}
-#endif
 
 // The small charging bolt (8 x 8 at x, y) and the unread envelope (16 x 12): smooth in Glass.
 static void themeBolt(DisplayDriver& display, int x, int y) {
@@ -338,13 +278,12 @@ static int themeStatus(DisplayDriver& d, int right, int y, int min_x, uint8_t bi
   }
   return x;
 }
-static void themeEnvelope(DisplayDriver& display, int x, int y, const uint8_t* envelope) {
+static void themeEnvelope(DisplayDriver& display, int x, int y) {  // 16 x 12, in strokes as the page icons
   SF32Display& d = (SF32Display&)display;
-  if (!d.glassOn()) { display.drawXbm(x, y, envelope, 16, 12); return; }
   float x0 = x + 1, x1 = x + 15, y0 = y + 1, y1 = y + 11;
-  d.drawLineAA(x0, y0, x1, y0, 1.3f); d.drawLineAA(x1, y0, x1, y1, 1.3f);
-  d.drawLineAA(x1, y1, x0, y1, 1.3f); d.drawLineAA(x0, y1, x0, y0, 1.3f);
-  d.drawLineAA(x0, y0, x + 8, y + 7, 1.3f); d.drawLineAA(x + 8, y + 7, x1, y0, 1.3f);
+  d.drawLineAA(x0, y0, x1, y0, 1.5f); d.drawLineAA(x1, y0, x1, y1, 1.5f);
+  d.drawLineAA(x1, y1, x0, y1, 1.5f); d.drawLineAA(x0, y1, x0, y0, 1.5f);
+  d.drawLineAA(x0, y0, x + 8, y + 7, 1.5f); d.drawLineAA(x + 8, y + 7, x1, y0, 1.5f);
 }
 
 // The Anime theme's cel look (applyTheme sets these): flat two-tone shading on cards (a lighter
@@ -390,15 +329,9 @@ static void themeLabel(DisplayDriver& d, int x, int y, const char* text) {
   d.print(text);
 }
 
-static void themeHeader(DisplayDriver& d, const char* title, uint16_t mv) {
-  d.setTextSize(2);
-  d.setColor(UIColor::primary_txt);
-  d.setCursor(4, 3);
-  d.print(title);
-  d.setColor(THEME_ACCENT);
-  d.fillRect(4, 21, 12, 2);
-
-  // compact battery: [icon] with % to its left, bolt on USB power
+// The compact battery at the top right, the same in the page headers and on the clock: [icon] with
+// the % to its left, then the status icons, as far as they fit right of min_x: the % goes first.
+static void themeBattery(DisplayDriver& d, uint16_t mv, int min_x, uint8_t status) {
   int bx = g_batt_icon ? UI_W - 4 - 2 - 14 : UI_W - 4 + 3, by = 7;  // no icon: the % ends at the right margin
   char tmp[8];
   int pct = mv > 0 ? sf32ShownPercent(mv) : -1;
@@ -415,18 +348,26 @@ static void themeHeader(DisplayDriver& d, const char* title, uint16_t mv) {
   } else {
     strcpy(tmp, "--");
   }
-  // the % and the status icons, as far as they fit next to the title: the % goes first
-  d.setTextSize(2);
-  int title_end = 4 + d.getTextWidth(title) + 4;
   d.setTextSize(1);
   int tw = d.getTextWidth(tmp), right = bx - 3;
-  if (right - tw - themeStatusWidth(g_status & (ST_USB | ST_LOWPOWER | ST_DND)) >= title_end) {  // mail, Bluetooth: if room
+  if (right - tw - themeStatusWidth(status & (ST_USB | ST_LOWPOWER | ST_DND)) >= min_x) {  // mail, Bluetooth: if room
     d.setColor(pct >= 0 ? battColor(pct, UIColor::secondary_txt) : outline);  // low shows even without the icon
     d.setCursor(right - tw, by);
     d.print(tmp);
     right -= tw + 3;
   }
-  themeStatus(d, right, by, title_end, g_status);
+  themeStatus(d, right, by, min_x, status);
+}
+
+static void themeHeader(DisplayDriver& d, const char* title, uint16_t mv) {
+  d.setTextSize(2);
+  d.setColor(UIColor::primary_txt);
+  d.setCursor(4, 3);
+  d.print(title);
+  int title_end = 4 + d.getTextWidth(title) + 4;
+  d.setColor(THEME_ACCENT);
+  d.fillRect(4, 21, 12, 2);
+  themeBattery(d, mv, title_end, g_status);
 }
 
 // a size-2 value with a small unit after it, on the same baseline

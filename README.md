@@ -377,8 +377,9 @@ Saved in `/sf32_ui` on the board.
 ## The Vesper app
 
 An Android app for Vesper boards, used next to the official MeshCore app (one app connected to
-the board at a time). Its source is in [`app/`](app) (Flutter). It isn't published yet (that's
-planned), so for now build it yourself: [app/README.md](app/README.md).
+the board at a time). Its source is in [`app/`](app) (Flutter). It comes with the releases
+from v1.6.0 on (its betas too); before that, build it yourself: [app/README.md](app/README.md). What it
+stores and sends: [app/PRIVACY.md](app/PRIVACY.md).
 
 | Part | What it does |
 |---|---|
@@ -683,7 +684,7 @@ new MS-DOS (MBR) partition table with one FAT32 partition.
   behind them. It lights more of the screen than Normal, so it uses more power while the
   screen is on. The always-on clock stays on black. **Tilt light**: a glint on the glass
   that follows how you tilt the board.
-- **Themes**: MeshCore blue, cyan, teal, green, purple, pink, red, orange, mono,
+- **Themes**: Vesper's own Night (a new board's), Dusk and Afterglow; MeshCore blue, cyan, teal, green, purple, pink, red, orange, mono,
   Rainbow (every page in its own hue), and ChattaMesh ([chattamesh.com](https://chattamesh.com)'s
   colours in full: navy background, periwinkle, gold and green; the navy lights the whole
   panel, so it uses a little more power with the screen on than the black-background themes).

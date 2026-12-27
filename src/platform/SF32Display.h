@@ -111,6 +111,8 @@ public:
   // the Vesper logo (boot screen; SF32Logo.h), centred on logical x, its top at logical y;
   // returns its height in logical px
   int drawLogo(int cx, int y);
+  // the evening behind it, over the whole panel: Vesper's own colours (the Night look), whatever the theme
+  void drawEvening();
 
   // The Glass style: a wallpaper behind everything (background: 0 aurora, 1 dunes, 2 gradient, 3 none),
   // in colours taken from `accent` (multi: several hues), and cards (fillRect in the card or popup colour) become frosted panes: a
@@ -136,12 +138,14 @@ public:
   void turnOff() override;
   void clear() override;
   void startFrame(ColorVal bkg = UIColor::window_bkg) override;
-  static constexpr int TEXT_BATTERY = 9;  // text size: the clock page's battery % (1.5x; digits, %, - only)
+  static constexpr int TEXT_MID = 9;  // text size: between 1 and 2 (1.5x): menu rows, messages
+  static constexpr float textCells(int sz) { return sz == TEXT_MID ? 1.5f : (float)sz; }  // a size's real scale
   void setTextSize(int sz) override { _text_size = sz < 1 ? 1 : sz; }
   void setColor(ColorVal c) override { _color = c; }
   void setCursor(int x, int y) override { _cx = x; _cy = y; _pen_valid = false; }
   void print(const char* str) override;
-  void printWordWrap(const char* str, int max_width) override;
+  void printWordWrap(const char* str, int max_width) override { wordWrap(str, max_width, true); }
+  int wrapHeight(const char* str, int max_width) { return wordWrap(str, max_width, false); }  // the height it takes from the cursor (logical)
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
@@ -184,6 +188,8 @@ private:
   int _clip_x0 = 0, _clip_y0 = 0, _clip_x1 = 0, _clip_y1 = 0;  // physical
   bool _saved_on = false;
   int _saved_x0 = 0, _saved_y0 = 0, _saved_x1 = 0, _saved_y1 = 0;  // powered on, dark until the first new frame
+  int wordWrap(const char* str, int max_width, bool draw);
+  int emojiScale() const { return _text_size == TEXT_MID || _text_size < 1 ? 1 : _text_size; }  // (whole steps only)
   int _cx = 0, _cy = 0, _text_size = 1;
   int _pen16 = 0;           // physical x (1/16 px) where the last print() stopped
   bool _pen_valid = false;  // consecutive prints continue from _pen16

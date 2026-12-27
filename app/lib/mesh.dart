@@ -251,6 +251,7 @@ class ChatMessage {
   final String? sender; // a channel's sender, a room post's author
   int time; // the sender's clock (unix s); a resend gets a new one
   final int arrived; // the phone's clock (ms): the order shown
+  final bool waited; // received: it was waiting on the board when the app connected
   final int? pathLen; // received: 0xFF direct, else hops in bits 0-5
   final double? snr;
   MsgStatus status;
@@ -265,11 +266,21 @@ class ChatMessage {
       this.sender,
       required this.time,
       required this.arrived,
+      this.waited = false,
       this.pathLen,
       this.snr,
       this.status = MsgStatus.received,
       this.attempt = 0,
       this.roundTripMs});
+
+  // The time shown for it (ms), the same in the Chats list and in the chat: when it came in, as
+  // senders' clocks are often wrong. One that waited on the board came in at some time not known:
+  // the sender's, unless that can't be right (after it was read, or over 30 days before).
+  int get shownMs {
+    final sent = time * 1000;
+    if (outgoing) return sent;
+    return waited && sent <= arrived && arrived - sent < const Duration(days: 30).inMilliseconds ? sent : arrived;
+  }
 
   Map<String, Object?> toJson() => {
         'o': outgoing ? 1 : 0,
@@ -277,6 +288,7 @@ class ChatMessage {
         if (sender != null) 's': sender,
         't': time,
         'a': arrived,
+        if (waited) 'k': 1,
         if (pathLen != null) 'p': pathLen,
         if (snr != null) 'q': snr,
         'st': status.index,
@@ -295,6 +307,7 @@ class ChatMessage {
         sender: j['s'] as String?,
         time: j['t'] as int,
         arrived: j['a'] as int,
+        waited: j['k'] == 1,
         pathLen: j['p'] as int?,
         snr: (j['q'] as num?)?.toDouble(),
         status: st,

@@ -87,6 +87,7 @@ public:
 
   // (seed / kind_of: another look, e.g. a friend's pet; 0 / -1: this one's)
   // hsz: its node's path-hash size (0 not known): a faint aura in its colour
+  // (the phone app draws the same one: app/lib/starlit.dart. Change them together)
   void draw(DisplayDriver& d, float cx, float cy, float size, bool still, uint32_t seed = 0, int kind_of = -1, int hsz = 0) {
     SF32Display& sd = (SF32Display&)d;
     const uint32_t sd0 = seed ? seed : stats().seed;
@@ -735,7 +736,7 @@ public:
       int hops = node_ping.n / 2;
       if (hops == 0) strcpy(tmp, "direct");
       else sprintf(tmp, "via %d repeater%s", hops, hops == 1 ? "" : "s");
-      d.setColor(THEME_DIM);
+      d.setColor(UIColor::secondary_txt);
       d.drawTextCentered(UI_CX, 70, tmp);
       return 250;
     }
@@ -745,7 +746,7 @@ public:
       d.setColor(UIColor::secondary_txt);
       d.drawTextCentered(UI_CX, 68, "out of range, busy, or the");
       d.drawTextCentered(UI_CX, 78, "route has changed");
-      d.setColor(THEME_DIM);
+      d.setColor(UIColor::secondary_txt);
       d.drawTextCentered(UI_CX, 112, "tap to ping again");
       return 1000;
     }
@@ -760,13 +761,13 @@ public:
       for (int r = 0; r < rows; r++, y += 10) pingRow(d, r, y, c);
     } else {  // a long route: the first three links and the last two
       for (int r = 0; r < 3; r++, y += 10) pingRow(d, r, y, c);
-      d.setColor(THEME_DIM);
+      d.setColor(UIColor::secondary_txt);
       d.drawTextCentered(UI_CX, y, "...");
       y += 10;
       for (int r = rows - 2; r < rows; r++, y += 10) pingRow(d, r, y, c);
     }
     if (rows <= 5) {
-      d.setColor(THEME_DIM);
+      d.setColor(UIColor::secondary_txt);
       d.drawTextCentered(UI_CX, 118, "tap to ping again");
     }
     return 60000;
