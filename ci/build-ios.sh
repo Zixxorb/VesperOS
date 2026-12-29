@@ -53,7 +53,13 @@ print(max(found)[2])' "$1"; }
     xcrun simctl bootstatus "$dev" -b >/dev/null
     if [ "$kind" = iPhone ]; then
       echo "== Swift tests"
-      xcodebuild test -quiet -workspace ios/Runner.xcworkspace -scheme Runner -destination "id=$dev" || failed=1
+      if xcodebuild test -quiet -parallel-testing-enabled NO -workspace ios/Runner.xcworkspace -scheme Runner \
+          -destination "id=$dev"; then echo "Swift tests: passed"
+      else
+        echo "Swift tests: failed" >&2
+        failed=1
+      fi
+      xcrun simctl bootstatus "$dev" -b >/dev/null  # (the tests can leave it switched off)
     fi
     xcrun simctl install "$dev" build/ios/iphonesimulator/Runner.app
     pid=$(xcrun simctl launch "$dev" "$ID" | awk '{print $NF}')

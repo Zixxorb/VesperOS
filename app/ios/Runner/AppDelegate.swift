@@ -13,7 +13,7 @@ import flutter_foreground_task
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // A message's notification while the app is open, and a tap on one (flutter_local_notifications)
-    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    UNUserNotificationCenter.current().delegate = self
     // flutter_foreground_task is only used on Android, but it registers a background task here as well, and
     // iOS ends an app that does that after its launch, which is when the plugins now start. Done here, in time,
     // the plugin doesn't try again. The task never runs: Info.plist has no "fetch" background mode.
