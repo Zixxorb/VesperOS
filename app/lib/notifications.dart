@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'chats.dart';
 import 'mesh.dart';
 import 'notify_rules.dart';
+import 'platform.dart';
 
 // A tap's payload for the summary (a conversation's is its id)
 const tapChats = 'chats';
@@ -47,13 +48,16 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
     } catch (_) {
       // (no settings store: both stay on)
     }
-    if (!_android) return;
+    if (!_android && !onIos) return;
     try {
       await _plugin.initialize(
         // (the mark alone, on transparent: the launcher icon has a solid background, a white square
         // in the status bar)
         settings: const InitializationSettings(
-            android: AndroidInitializationSettings('@drawable/ic_launcher_foreground')),
+            android: AndroidInitializationSettings('@drawable/ic_launcher_foreground'),
+            // (asked for in askPermission, not at the start)
+            iOS: DarwinInitializationSettings(
+                requestAlertPermission: false, requestSoundPermission: false, requestBadgePermission: false)),
         // (a tap while the app runs; a killed app just opens)
         onDidReceiveNotificationResponse: (r) {
           final p = r.payload;
@@ -72,10 +76,17 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
   }
 
   // Android 13+: asked once a run (the first screen); a no is kept quietly. Settings > Messages
-  // shows whether they're allowed and opens Android's page for them.
+  // shows whether they're allowed and opens the phone's page for them. (iOS asks only once ever.)
   bool? allowed; // null: not known yet
 
   Future<bool> checkPermission() async {
+    if (onIos) {
+      try {
+        allowed = (await _ios?.checkPermissions())?.isEnabled;
+      } catch (_) {}
+      notifyListeners();
+      return allowed ?? false;
+    }
     if (!_android) return true;
     try {
       allowed = await FlutterForegroundTask.checkNotificationPermission() == NotificationPermission.granted;
@@ -91,9 +102,16 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
   }
 
   Future<void> askPermission({bool again = false}) async {
-    if (!_android || (_asked && !again)) return;
+    if ((!_android && !onIos) || (_asked && !again)) return;
     _asked = true;
     if (await checkPermission()) return;
+    if (onIos) {
+      try {
+        await _ios?.requestPermissions(alert: true, sound: true);
+      } catch (_) {}
+      await checkPermission();
+      return;
+    }
     try {
       // (the foreground service package's request: answers with the result, unlike a request
       // made while another permission prompt was still open)
@@ -108,7 +126,10 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
     await checkPermission();
   }
 
-  // Android's notification page for this app (after a refusal Android won't ask again)
+  static IOSFlutterLocalNotificationsPlugin? get _ios =>
+      instance._plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+
+  // The phone's notification page for this app (after a refusal it won't ask again)
   static const _system = MethodChannel('vesper/system');
   Future<void> openSettings() async {
     try {
@@ -178,6 +199,7 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(_lostChannel.id, _lostChannel.name,
               channelDescription: _lostChannel.description, category: AndroidNotificationCategory.status),
+          iOS: const DarwinNotificationDetails(threadIdentifier: 'connection_lost'),
         ),
       );
     } catch (_) {}
@@ -214,7 +236,7 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
         await _plugin.show(
           id: a.id,
           title: a.title,
-          body: a.body,
+          body: onIos && a.lines.length > 1 ? a.lines.join('\n') : a.body, // (iOS has no list style)
           payload: a.conversationId,
           notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(ch.id, ch.name,
@@ -227,6 +249,7 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
                 styleInformation: a.lines.length > 1
                     ? InboxStyleInformation(a.lines, contentTitle: a.title, summaryText: many)
                     : BigTextStyleInformation(a.body)),
+            iOS: DarwinNotificationDetails(threadIdentifier: a.conversationId),
           ),
         );
       case ShowSummary():
@@ -242,6 +265,7 @@ class Notifications extends ChangeNotifier with WidgetsBindingObserver implement
                 importance: ch.importance,
                 category: AndroidNotificationCategory.message,
                 number: a.messages),
+            iOS: const DarwinNotificationDetails(threadIdentifier: tapChats),
           ),
         );
       case CancelConversation():

@@ -15,11 +15,13 @@ class FlakyBoard extends VesperLink {
   int failures = 0; // reopen() fails this many times, then works
   int tries = 0;
   final waited = <bool>[]; // autoConnect, per try
+  final timeouts = <Duration>[];
 
   @override
   Future<void> reopen({bool autoConnect = false, Duration timeout = const Duration(seconds: 15)}) async {
     tries++;
     waited.add(autoConnect);
+    timeouts.add(timeout);
     if (failures > 0) {
       failures--;
       throw LinkException('not in range');

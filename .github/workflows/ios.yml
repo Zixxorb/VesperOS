@@ -1,0 +1,31 @@
+name: iPhone app
+
+# The Vesper app for iPhone and iPad: only a Mac can build it. In testing: nothing here is released.
+on:
+  push:
+    branches: [ios]
+    paths: ['app/**', 'ci/build-ios.sh', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [device, simulator]
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: ci/build-ios.sh ${{ matrix.what }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-${{ matrix.what }}
+          path: dist/*

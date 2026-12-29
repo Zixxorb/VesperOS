@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../platform.dart';
 import '../version.dart';
 import 'geo.dart';
 
@@ -158,7 +159,7 @@ class TileStore {
   static Future<TileStore> open() async {
     if (_instance != null) return _instance!;
     final cache = Directory('${(await getApplicationCacheDirectory()).path}/map_tiles');
-    final files = Directory('${(await getApplicationSupportDirectory()).path}/map_offline');
+    final files = Directory('${(await privateStorage()).path}/map_offline');
     _instance = TileStore(cache, files);
     unawaited(_instance!.trimCache());
     return _instance!;

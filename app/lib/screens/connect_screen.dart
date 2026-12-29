@@ -10,9 +10,13 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../link.dart';
 import '../notifications.dart';
+import '../platform.dart';
+import '../session.dart';
+import '../store.dart';
 import '../version.dart';
 import 'home_screen.dart';
 import 'look_picker.dart';
+import 'map_screen.dart';
 import 'wifi_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -46,16 +50,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
     _lastId = p.getString(_kId);
     _lastName = p.getString(_kName);
     if (mounted) setState(() {});
-    if (_lastId != null && (p.getBool(_kAuto) ?? false) && !_wifiOpen) {
+    if (_lastId != null && (p.getBool(_kAuto) ?? false) && !_asideOpen) {
       try {
         await UniversalBle.requestPermissions();
         await Notifications.instance.askPermission();
-        if (await UniversalBle.getBluetoothAvailabilityState() != AvailabilityState.poweredOff && !_wifiOpen) {
+        if (await UniversalBle.getBluetoothAvailabilityState() != AvailabilityState.poweredOff && !_asideOpen) {
           if (await _connectTo(_lastId!, _lastName ?? 'Board', auto: true)) return;
         }
       } catch (_) {}
     }
-    if (mounted && !_wifiOpen) await _scan();
+    if (mounted && !_asideOpen) await _scan();
   }
 
   static Future<void> _remember(String id, String name, bool auto) async {
@@ -99,7 +103,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
       _stopTimer?.cancel();
       _stopTimer = Timer(const Duration(seconds: 12), _stop);
     } catch (e) {
-      setState(() => _error = 'Can\'t scan: $e');
+      if (!mounted) return;
+      final refused = onIos && '$e'.toLowerCase().contains('not authorized');
+      setState(() => _error = refused
+          ? 'Vesper isn\'t allowed to use Bluetooth. Turn it on in Settings > Privacy & Security > Bluetooth.'
+          : 'Can\'t scan: $e');
     }
   }
 
@@ -165,13 +173,18 @@ class _ConnectScreenState extends State<ConnectScreen> {
     await _link?.close();
   }
 
-  // A board over Wi-Fi: no Bluetooth needed. A board being connected is given up first (it would
+  // A board over Wi-Fi, or the Map: no Bluetooth needed. A board being connected is given up first (it would
   // open its dashboard on top), without changing that it's tried again the next time the app opens.
-  bool _wifiOpen = false;
+  bool _asideOpen = false;
 
-  Future<void> _openWifi() async {
-    if (_wifiOpen) return;
-    _wifiOpen = true;
+  Future<void> _openWifi() => _openAside(() async => const WifiScreen());
+
+  // The Map without a board: the nodes saved from the last one
+  Future<void> _openMap() => _openAside(() async => _SavedMap(await ChatStore.latest()));
+
+  Future<void> _openAside(Future<Widget> Function() screen) async {
+    if (_asideOpen) return;
+    _asideOpen = true;
     try {
       if (_connecting != null) {
         _cancelled = true;
@@ -182,9 +195,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
       }
       await _stop();
       if (!mounted || _connecting != null || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WifiScreen()));
+      final page = await screen();
+      if (!mounted || _connecting != null) return; // (a board tapped meanwhile)
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     } finally {
-      _wifiOpen = false;
+      _asideOpen = false;
     }
   }
 
@@ -244,6 +259,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: _openWifi,
           ),
+          if (_lastId != null)
+            ListTile(
+              leading: const Icon(Icons.map_outlined),
+              title: const Text('Map'),
+              subtitle: const Text('The nodes saved from your last board, without connecting'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openMap,
+            ),
           if (_scanning) const LinearProgressIndicator(),
           Expanded(
             child: devices.isEmpty
@@ -275,4 +298,26 @@ class _ConnectScreenState extends State<ConnectScreen> {
       ),
     );
   }
+}
+
+// The Map on what was saved from the last board: a session that never connects, gone with the page
+class _SavedMap extends StatefulWidget {
+  final ChatStore? store;
+  const _SavedMap(this.store);
+
+  @override
+  State<_SavedMap> createState() => _SavedMapState();
+}
+
+class _SavedMapState extends State<_SavedMap> {
+  late final _s = BoardSession(VesperLink(''), '')..chats.store = widget.store;
+
+  @override
+  void dispose() {
+    _s.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MapScreen(session: _s, saved: true);
 }

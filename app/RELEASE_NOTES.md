@@ -12,7 +12,7 @@ File: `vesper-app-1.6.0.apk`
   and rooms.
 - **Map:** nodes that share a position, on a topographic, satellite or street map. It shows distance,
   direction, ground height and line of sight, and has a 3D view. You can save areas for places without
-  signal.
+  signal. It also opens without a board, with the nodes saved from your last one.
 - **Settings:** change your board's settings from the phone. This includes text a board without a
   keyboard can't type.
 - **Firmware updates:** over Bluetooth for the T-Deck, or over Wi-Fi for a board with Remote access on.

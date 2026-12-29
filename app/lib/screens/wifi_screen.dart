@@ -12,11 +12,11 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dates.dart';
 import '../keep_alive.dart';
+import '../platform.dart';
 import '../update.dart' show UpdatePackage, buildName, compareVersions;
 import '../vup_check.dart';
 import '../wifi_files.dart';
@@ -47,7 +47,7 @@ class WifiScreen extends StatefulWidget {
     this.connect = _connect,
     this.pickFile = _pickFile,
     this.saveFile = _saveFile,
-    this.storage = getApplicationSupportDirectory,
+    this.storage = privateStorage,
     this.publicKey = vesperUpdateKey,
   });
 
@@ -449,8 +449,13 @@ class _WifiScreenState extends State<WifiScreen> {
       shape: const Border(),
       childrenPadding: const EdgeInsets.only(top: 4),
       children: [
-        step(Icons.wifi_tethering, 'On this phone, turn on the hotspot and set its band to 2.4 GHz: most boards have no 5 GHz. '
-            '(Or have both on the same Wi-Fi.)'),
+        step(
+            Icons.wifi_tethering,
+            onIos
+                ? 'In Settings > Personal Hotspot, turn on Allow Others to Join and Maximize Compatibility (most boards have '
+                    'no 5 GHz), and stay on that page until the board has joined. (Or have both on the same Wi-Fi.)'
+                : 'On this phone, turn on the hotspot and set its band to 2.4 GHz: most boards have no 5 GHz. '
+                    '(Or have both on the same Wi-Fi.)'),
         step(Icons.wifi, 'On the board: Settings > Connections > Wi-Fi > Networks > Add network, and pick the hotspot.'),
         step(Icons.lock_open, 'On the same Wi-Fi page, switch Remote access on. It shows an Address and a Key.'),
         step(Icons.power, 'Keep the board plugged in: on a low battery its Wi-Fi may not start.'),
@@ -469,7 +474,7 @@ class _WifiScreenState extends State<WifiScreen> {
             onChanged: (_) => setState(() => _addressError = null),
             decoration: InputDecoration(
               labelText: 'Address',
-              hintText: '192.168.…',
+              hintText: onIos ? '172.20.10.…' : '192.168.…',
               errorText: _addressError,
               errorMaxLines: 3,
               border: const OutlineInputBorder(),

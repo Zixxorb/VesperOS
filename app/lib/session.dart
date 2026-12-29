@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'chats.dart';
+import 'platform.dart';
 import 'remote.dart';
 import 'update.dart';
 import 'link.dart';
@@ -93,7 +94,10 @@ class BoardSession extends ChangeNotifier {
       final left = end.difference(DateTime.now());
       final wait = n > quickTries;
       try {
-        await link.reopen(autoConnect: wait, timeout: wait ? left : const Duration(seconds: 15));
+        // (iOS keeps looking for as long as it's let, and wakes the app when the board shows up; the
+        // app's own timers stop in the background, so it waits from the first try on. Not autoConnect
+        // there: iOS would then reconnect by itself later, without the board's services.)
+        await link.reopen(autoConnect: wait && !onIos, timeout: wait || onIos ? left : const Duration(seconds: 15));
         back = true;
       } catch (e) {
         // (the reason, in the phone's log for a USB look; the board's address left out)

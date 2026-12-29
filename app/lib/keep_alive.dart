@@ -8,6 +8,9 @@
 // <board>" meanwhile (the service staying up keeps the app alive to do it). Given up: the service
 // ends and, in the background, a "Disconnected" notification says so once. Nothing is ever sent
 // from here.
+//
+// iOS has no such service: it wakes the app for the board's Bluetooth by itself (Info.plist's
+// bluetooth-central) and shows nothing. Given up in the background: the same notification.
 
 import 'dart:async';
 
@@ -19,6 +22,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import 'notifications.dart';
 import 'notify_rules.dart';
+import 'platform.dart';
 import 'session.dart';
 
 class BoardKeepAlive {
@@ -71,8 +75,9 @@ class BoardKeepAlive {
 
   Future<void> _start() async {
     await Notifications.instance.askPermission(); // (the "Connected" notice needs it on Android 13+)
-    if (!_android || _stopped || !session.link.isOpen) return;
+    if (_stopped || !session.link.isOpen) return;
     unawaited(Notifications.instance.clearDisconnected());
+    if (!_android) return; // (iOS: see the top)
     _init();
     try {
       _shown = session.name;
@@ -187,10 +192,11 @@ class WifiKeepAlive {
 
   static Future<void> start() async {
     busy = true;
-    if (!BoardKeepAlive._android) return;
+    if (!BoardKeepAlive._android && !onIos) return;
     try {
       await _system.invokeMethod<void>('keepScreenOn', true);
     } catch (_) {}
+    if (onIos) return;
     try {
       if (await FlutterForegroundTask.isRunningService) return;
       // (Android 14+ refuses this kind of service without the Bluetooth permission, and may close the
@@ -212,7 +218,7 @@ class WifiKeepAlive {
 
   static Future<void> stop() async {
     busy = false;
-    if (!BoardKeepAlive._android) return;
+    if (!BoardKeepAlive._android && !onIos) return;
     try {
       await _system.invokeMethod<void>('keepScreenOn', false);
     } catch (_) {}

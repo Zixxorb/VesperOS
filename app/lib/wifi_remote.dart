@@ -19,6 +19,8 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'platform.dart';
+
 const wifiRemotePort = 7337;
 const wifiFrameMax = 4096;
 const _tagLen = 16;
@@ -251,7 +253,11 @@ class WifiRemote {
     _socket.done.then((_) {}, onError: (_) => _in.end());
   }
 
-  static const _unreachable = 'Can\'t reach the board at that address.';
+  // (iOS asks about the local network at the first try, which fails while it's asking)
+  static String get _unreachable => onIos
+      ? 'Can\'t reach the board at that address. If you were just asked about devices on your local network, allow it '
+          'and try again (it\'s also in Settings > Privacy & Security > Local Network).'
+      : 'Can\'t reach the board at that address.';
 
   // Connects and proves the key. [allowLoopback], [port], [random], [keyPair]: tests only.
   // [onSocket]: called as soon as there's something to cancel.
@@ -285,7 +291,7 @@ class WifiRemote {
     try {
       s = await Socket.connect(ip, port, timeout: limits.connect);
     } catch (_) {
-      throw const WifiRemoteException(WifiRemoteError.unreachable, _unreachable);
+      throw WifiRemoteException(WifiRemoteError.unreachable, _unreachable);
     }
     final r = WifiRemote._(s, limits);
     onSocket?.call(r);
@@ -294,6 +300,8 @@ class WifiRemote {
       if (Platform.isAndroid || Platform.isLinux) {
         // (SO_SNDBUF small: what's been "sent" is then nearly what the board has, for the progress)
         s.setRawOption(RawSocketOption.fromInt(1, 7, 32768));
+      } else if (Platform.isIOS || Platform.isMacOS) {
+        s.setRawOption(RawSocketOption.fromInt(0xffff, 0x1001, 32768)); // (the same, by its numbers there)
       }
     } catch (_) {}
     try {

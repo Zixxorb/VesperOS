@@ -4,6 +4,19 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Vesper uses Bluetooth to connect to your Vesper board.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>The Map shows where you are, and distances, directions and line of sight from you. Your position stays on this device.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Vesper connects to your board over Wi-Fi to read its logs or update it, at the address you type.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
+	<!-- (flutter_foreground_task's, never run: AppDelegate.swift) -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.pravera.flutter_foreground_task.refresh</string>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

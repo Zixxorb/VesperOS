@@ -38,6 +38,28 @@ class ChatStore {
     return s;
   }
 
+  // The board used last (its folder written last); null: none yet. Only read: nothing is written
+  // unless something is changed in it.
+  static Future<ChatStore?> latest({Directory? root}) async {
+    try {
+      final base = root ?? await getApplicationDocumentsDirectory();
+      Directory? newest;
+      DateTime? at;
+      await for (final d in Directory('${base.path}/chats').list()) {
+        final f = File('${d.path}/state.json');
+        if (d is! Directory || !await f.exists()) continue;
+        final t = await f.lastModified();
+        if (at == null || t.isAfter(at)) (newest, at) = (d, t);
+      }
+      if (newest == null) return null;
+      final s = ChatStore(newest);
+      await s.load();
+      return s;
+    } catch (_) {
+      return null; // (no folder yet)
+    }
+  }
+
   File get _stateFile => File('${dir.path}/state.json');
   File _convFile(String id) => File('${dir.path}/m_${hexOf(utf8.encode(id))}.json');
 

@@ -11,10 +11,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'link.dart';
 import 'mesh.dart';
+import 'platform.dart';
 
 class RemoteException implements Exception {
   final String message;
@@ -418,11 +418,12 @@ class RemoteController extends ChangeNotifier {
   }
 
   // ---- Remembered passwords: their own file in the app's private storage, left out of Android's
-  // backups (res/xml/backup_rules.xml, data_extraction_rules.xml) so they stay on this phone ----
+  // backups (res/xml/backup_rules.xml, data_extraction_rules.xml) and iOS's (platform.dart) so they
+  // stay on this phone ----
 
   static Map<String, String>? _pw;
 
-  static Future<File> _pwFile() async => File('${(await getApplicationSupportDirectory()).path}/node_passwords.json');
+  static Future<File> _pwFile() async => File('${(await privateStorage()).path}/node_passwords.json');
 
   static Future<Map<String, String>> _passwords() async {
     if (_pw != null) return _pw!;

@@ -13,6 +13,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:universal_ble/universal_ble.dart';
 
+import 'platform.dart';
+
 const nusService = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const nusRx = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // the phone writes
 const nusTx = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // the board notifies
@@ -209,6 +211,23 @@ class VesperLink {
       // (iOS picks its own; others keep the default and long replies just take longer)
     }
     _notes = UniversalBle.characteristicValueStream(deviceId, nusTx, serviceId: nusService).listen(_onFrame);
+    if (onIos) {
+      // iOS has no pairing of its own to ask for: it shows the PIN prompt itself at the first thing
+      // that needs an encrypted link, and carries on once it's typed. On Vesper's boards that isn't
+      // the notifications (open, as on MeshCore's ESP32 ones) but the first command: so one that only
+      // asks about the board goes out here, with time to type a PIN. (Its reply is let go of: nothing
+      // waits for it yet.)
+      const typing = Duration(seconds: 60);
+      try {
+        await UniversalBle.subscribeNotifications(deviceId, nusService, nusTx, timeout: typing);
+        await UniversalBle.write(deviceId, nusService, nusRx, Uint8List.fromList([cmdDeviceQuery, 3]), timeout: typing);
+      } catch (e) {
+        throw LinkException('The board didn\'t pair. Type the PIN it shows when asked. If you aren\'t asked, forget the board '
+            'in Settings > Bluetooth and try again. ($e)');
+      }
+      _open = true;
+      return;
+    }
     try {
       await UniversalBle.subscribeNotifications(deviceId, nusService, nusTx);
     } catch (_) {

@@ -1,5 +1,6 @@
 // flutter_map's tiles through the app's TileStore (downloaded areas, the cache, then the server).
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -32,9 +33,16 @@ class _StoreTile extends ImageProvider<_StoreTile> {
       MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1);
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
-    final bytes = await store.get(source, z, x, y);
-    if (bytes == null) throw StateError('No tile'); // (flutter_map leaves the square empty)
-    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    try {
+      final bytes = await store.get(source, z, x, y);
+      if (bytes == null) throw StateError('No tile'); // (flutter_map leaves the square empty)
+      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    } catch (_) {
+      // Forgotten, so it's asked for again the next time it's wanted (kept, a tile missed once with no
+      // signal stayed missing until the app was restarted)
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
+      rethrow;
+    }
   }
 
   @override

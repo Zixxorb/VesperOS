@@ -55,7 +55,8 @@ String kindPlural(NodeKind k) => switch (k) {
 class MapScreen extends StatefulWidget {
   final BoardSession session;
   final Contact? at; // opened on this node (its page's Position)
-  const MapScreen({super.key, required this.session, this.at});
+  final bool saved; // without a board: the nodes saved from the last one (connect_screen.dart)
+  const MapScreen({super.key, required this.session, this.at, this.saved = false});
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -173,17 +174,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (p != null && _eye && _eyeFollow && _loc.usable) unawaited(_followTo(p));
     if (p != null && !_centred && !_moved && _ready) {
       _centred = true;
-      // (after the frame: the map may not be laid out yet)
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_moved) _map.move(p, 12);
-      });
+      // (after the frame: the map may not be laid out yet. And after everything else that waits for
+      // that frame: the map tells its tiles its size there, with where it was before this move. Coming
+      // second, that threw away the tiles for here, and the map stayed blurry until it was moved)
+      WidgetsBinding.instance.addPostFrameCallback((_) => Future(() {
+            if (mounted && !_moved) _map.move(p, 12);
+          }));
     }
   }
 
-  // Where the map opens: the board's own position, else the nodes, else the whole country
+  // Where the map opens: you if that's known already, the board's own position, else the nodes, else
+  // the whole country
   (LatLng, double) _start(List<MapNode> nodes) {
     final at = widget.at;
     if (at != null) return (LatLng(at.latE6 / 1e6, at.lonE6 / 1e6), 13);
+    final you = _loc.position;
+    if (you != null) return (you, 12); // (as _onLocation: no tiles fetched for somewhere it's about to leave)
     final me = _s.self;
     if (me != null && (me.latE6 != 0 || me.lonE6 != 0)) return (LatLng(me.latE6 / 1e6, me.lonE6 / 1e6), 11);
     final reps = nodes.where((n) => n.kind == NodeKind.repeater).toList();
@@ -690,7 +696,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         antennaDefault: AntennaHeights.defaultFor(n.kind),
         onLineOfSight:
             _in3d ? () => _startLos3d(n.position, n.name, n.keyHex, AntennaHeights.defaultFor(n.kind)) : null,
-        onContact: n.saved
+        onContact: n.saved && !widget.saved // (its page needs the board)
             ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => ContactScreen(session: _s, contact: n.contact, fromMap: true),
                 ))
@@ -1001,10 +1007,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         Material(
                           color: Theme.of(context).colorScheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(12),
-                          child: const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: Text('No contacts share a position yet. Nodes appear here when their adverts '
-                                'include one.'),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(widget.saved
+                                ? 'None of the nodes saved from your last board share a position.'
+                                : 'No contacts share a position yet. Nodes appear here when their adverts '
+                                    'include one.'),
                           ),
                         ),
                       ],

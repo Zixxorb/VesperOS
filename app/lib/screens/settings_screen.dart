@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
 import '../notifications.dart';
+import '../platform.dart';
 import '../session.dart';
 import '../units.dart';
 import '../version.dart';
@@ -300,10 +301,10 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
         final i = _s.info;
         final d = _s.device;
         return [
-          const ListTile(
-            leading: Icon(Icons.phone_android),
-            title: Text('Vesper app'),
-            subtitle: Text('Version $appVersion'),
+          ListTile(
+            leading: Icon(onIos ? Icons.phone_iphone : Icons.phone_android),
+            title: const Text('Vesper app'),
+            subtitle: const Text('Version $appVersion'),
           ),
           ListTile(
             leading: const Icon(Icons.memory),
@@ -361,10 +362,10 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
         ListTile(
           leading: Icon(Icons.notifications_off_outlined, color: Theme.of(context).colorScheme.error),
           title: const Text('Notifications are off for this app'),
-          subtitle: const Text('Tap to allow them (needed to stay connected in the background too)'),
+          subtitle: Text(onIos ? 'Tap to allow them' : 'Tap to allow them (needed to stay connected in the background too)'),
           onTap: () async {
             await n.askPermission(again: true);
-            if (n.allowed == false) await n.openSettings(); // (refused before: Android's own page)
+            if (n.allowed == false) await n.openSettings(); // (refused before: the phone's own page)
           },
         ),
       SwitchListTile(
